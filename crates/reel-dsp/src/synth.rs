@@ -8,6 +8,8 @@ use crate::string::StringVoice;
 pub const MAX_VOICES: usize = 8;
 pub const MAX_OVERSAMPLE: usize = 16;
 const VOICE_GAIN: f32 = 0.12;
+/// How much a soft key is quieter than a hard one: velocity 0 plays at 1 minus this.
+pub const VELOCITY_CURVE: f32 = 0.7;
 const BLOCK: usize = 64;
 /// Keys remembered for mono, legato and unison, so releasing one returns to the one before.
 const HELD: usize = 16;
@@ -180,6 +182,8 @@ pub struct Synth {
     bend: f32,
     held: [(u8, f32); HELD],
     n_held: usize,
+    pitch_offset: f64,
+    curve: f32,
 }
 
 pub fn note_hz(note: f32) -> f32 {
@@ -208,6 +212,8 @@ impl Synth {
             bend: 0.0,
             held: [(0, 0.0); HELD],
             n_held: 0,
+            pitch_offset: 0.0,
+            curve: VELOCITY_CURVE,
         }
     }
 
@@ -228,6 +234,25 @@ impl Synth {
     /// Pitch bend from -1 (down by the bend range) to 1 (up by it).
     pub fn set_bend(&mut self, amount: f32) {
         self.bend = if amount.is_finite() { amount.clamp(-1.0, 1.0) } else { 0.0 };
+    }
+
+    /// Moves every voice's pitch by `semis` semitones (a modulator), from the next block.
+    pub fn set_pitch_offset(&mut self, semis: f64) {
+        self.pitch_offset = if semis.is_finite() { semis.clamp(-48.0, 48.0) } else { 0.0 };
+    }
+
+    /// How much velocity changes a note's level, 0 (not at all) to 1 (velocity 0 is silent).
+    pub fn set_velocity_curve(&mut self, curve: f32) {
+        self.curve = if curve.is_finite() { curve.clamp(0.0, 1.0) } else { VELOCITY_CURVE };
+    }
+
+    /// New envelope times and sustain for sounding voices too, keeping where each one is.
+    pub fn set_env_live(&mut self, env: Env) {
+        self.env = env;
+        let sr = self.internal_rate();
+        for s in self.slots.iter_mut().filter(|s| s.sounding()) {
+            s.env.retune(env, sr);
+        }
     }
 
     /// Releases every voice and forgets held keys.
@@ -281,7 +306,7 @@ impl Synth {
     }
 
     fn velocity_gain(&self, velocity: f32) -> f32 {
-        let g = VOICE_GAIN * (0.3 + 0.7 * velocity.clamp(0.0, 1.0));
+        let g = VOICE_GAIN * ((1.0 - self.curve) + self.curve * velocity.clamp(0.0, 1.0));
         if self.play.mode == PlayMode::Unison { g * UNISON_GAIN } else { g }
     }
 
@@ -308,12 +333,12 @@ impl Synth {
         s.env = Adsr::new(self.env, sr);
         s.env.gate_on();
         s.note = note;
-        s.gain = VOICE_GAIN * (0.3 + 0.7 * velocity.clamp(0.0, 1.0));
+        s.gain = VOICE_GAIN * ((1.0 - self.curve) + self.curve * velocity.clamp(0.0, 1.0));
         s.age = clock;
         s.held = true;
         let n = note as f64;
         (s.base, s.pitch, s.target, s.glide, s.detune, s.applied) = (n, n, n, 0.0, 0.0, n);
-        s.apply_pitch(self.bend as f64 * self.play.bend_range as f64);
+        s.apply_pitch(self.bend as f64 * self.play.bend_range as f64 + self.pitch_offset);
     }
 
     fn voices(&self) -> usize {
@@ -374,7 +399,7 @@ impl Synth {
         let (p, sr, env, clock) = (self.params, self.internal_rate(), self.env, self.clock);
         let n = self.voices();
         let frames = (self.play.portamento * self.sr) as f64;
-        let bend = self.bend as f64 * self.play.bend_range as f64;
+        let bend = self.bend as f64 * self.play.bend_range as f64 + self.pitch_offset;
         let spread = self.play.spread as f64;
         let gain = self.velocity_gain(velocity);
         let slots = &self.slots;
@@ -446,7 +471,7 @@ impl Synth {
             let scratch = &mut self.scratch[..n];
             scratch.fill(0.0);
             let p = self.params;
-            let bend = self.bend as f64 * self.play.bend_range as f64;
+            let bend = self.bend as f64 * self.play.bend_range as f64 + self.pitch_offset;
             for &i in &self.order {
                 let s = &mut self.slots[i];
                 if s.env.stage == Stage::Idle {

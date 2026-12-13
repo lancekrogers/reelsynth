@@ -4,6 +4,8 @@ pub mod analysis;
 mod decimate;
 mod env;
 mod fm;
+pub mod fx;
+pub mod lfo;
 pub mod measure;
 mod phase;
 mod play;
@@ -16,7 +18,9 @@ pub use env::{Adsr, Env, Stage};
 pub use fm::{FM_RATIOS, Topology, ratio_from_param as fm_ratio};
 pub use phase::PhaseVoice;
 pub use play::{Play, PlayMode};
-pub use synth::{Event, Kind, MAX_OVERSAMPLE, MAX_VOICES, Params, Synth, note_hz, render, render_with, seconds};
+pub use synth::{
+    Event, Kind, MAX_OVERSAMPLE, MAX_VOICES, Params, Synth, VELOCITY_CURVE, note_hz, render, render_with, seconds,
+};
 
 pub type Frame = [f32; 2];
 pub const SR: f32 = 44_100.0;

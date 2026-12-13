@@ -14,6 +14,14 @@ pub enum EffectKind {
 impl EffectKind {
     pub const ALL: [EffectKind; 3] = [EffectKind::Delay, EffectKind::Reverb, EffectKind::LowPassDrive];
 
+    pub fn fx(self) -> reel_dsp::fx::FxKind {
+        match self {
+            EffectKind::Delay => reel_dsp::fx::FxKind::Delay,
+            EffectKind::Reverb => reel_dsp::fx::FxKind::Reverb,
+            EffectKind::LowPassDrive => reel_dsp::fx::FxKind::Drive,
+        }
+    }
+
     /// Identifier in sound files; never changes.
     pub fn id(self) -> &'static str {
         match self {
@@ -53,17 +61,46 @@ pub fn engine_from_id(s: &str) -> Option<Kind> {
     Kind::ALL.into_iter().find(|k| k.name() == s)
 }
 
-/// The effect or modulator module of a sound: which one, its four values, and whether it is on.
+/// The effect or modulator module of a sound: which one, its four values and the four the
+/// SHIFT row turns, and whether it is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Module<K> {
     pub kind: K,
     pub params: [f32; 4],
+    pub shifted: [f32; 4],
     pub on: bool,
 }
 
-impl<K> Module<K> {
+/// A kind of module with the values it starts with, chosen so it is heard when switched on.
+pub trait Starting: Copy {
+    fn starting(self) -> ([f32; 4], [f32; 4]);
+}
+
+impl Starting for EffectKind {
+    fn starting(self) -> ([f32; 4], [f32; 4]) {
+        match self {
+            EffectKind::Delay => ([0.6, 0.0, 0.45, 0.5], [0.0; 4]),
+            EffectKind::Reverb => ([0.6, 0.55, 0.35, 0.35], [0.0; 4]),
+            EffectKind::LowPassDrive => ([0.4, 0.35, 0.35, 0.7], [0.0; 4]),
+        }
+    }
+}
+
+impl Starting for ModKind {
+    fn starting(self) -> ([f32; 4], [f32; 4]) {
+        match self {
+            ModKind::Value => ([0.45, 0.8, 0.0, 0.0], [0.0; 4]),
+            ModKind::Tremolo => ([0.75, 0.5, 0.9, 0.0], [0.0; 4]),
+            ModKind::Velocity => ([0.8, 0.7, 0.0, 0.0], [0.0; 4]),
+        }
+    }
+}
+
+impl<K: Starting> Module<K> {
+    /// `kind` with its starting values, switched off.
     pub fn off(kind: K) -> Self {
-        Module { kind, params: [0.5; 4], on: false }
+        let (params, shifted) = kind.starting();
+        Module { kind, params, shifted, on: false }
     }
 }
 
@@ -95,6 +132,18 @@ impl Sound {
         }
     }
 
+    /// The command that makes the instrument play this sound.
+    pub fn command(&self) -> crate::Command {
+        crate::Command::Sound(crate::Voice {
+            engine: self.engine,
+            params: self.params,
+            env: self.env,
+            play: self.play,
+            effect: self.effect,
+            modulator: self.modulator,
+        })
+    }
+
     /// A voice pool playing this sound at `sr`.
     pub fn synth(&self, sr: f32) -> Synth {
         let mut s = Synth::new(self.engine, self.params, self.env, sr);
@@ -114,7 +163,8 @@ impl Sound {
         let time = |x: f32| if x.is_finite() { x.clamp(0.0, MAX_TIME) } else { 0.0 };
         let mut s = self.clone();
         s.name = clean_name(&s.name).unwrap_or_else(|| "untitled".into());
-        for v in s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params) {
+        let all = s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params);
+        for v in all.chain(&mut s.effect.shifted).chain(&mut s.modulator.shifted) {
             *v = unit(*v);
         }
         s.env = Env {

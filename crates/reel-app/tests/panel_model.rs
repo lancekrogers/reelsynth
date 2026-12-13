@@ -214,7 +214,7 @@ fn the_play_mode_row_changes_play_mode_glide_bend_and_volume() {
         after.portamento > before.portamento && after.bend_range > before.bend_range && after.volume < before.volume
     );
     let last = host.0.borrow().sent.iter().rev().find_map(|c| match c {
-        reel_core::Command::Sound { play, .. } => Some(*play),
+        reel_core::Command::Sound(v) => Some(v.play),
         _ => None,
     });
     assert_eq!(last, Some(after), "the instrument gets the new play settings");

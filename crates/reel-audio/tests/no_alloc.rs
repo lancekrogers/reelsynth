@@ -1,5 +1,5 @@
 use reel_audio::{NullBackend, write_converted};
-use reel_core::{Command, Instrument, Machine, Sounds};
+use reel_core::{Command, EffectKind, Instrument, Machine, ModKind, Module, Sounds, Voice};
 use reel_dsp::{Play, PlayMode};
 use reel_tape::live::{LiveConfig, link};
 use reel_tape::{Tape, TapeCmd, WriterNote};
@@ -48,7 +48,7 @@ fn counted<R>(f: impl FnOnce() -> R) -> (R, usize) {
 }
 
 fn sound_cmd(s: &reel_core::Sound) -> Command {
-    Command::Sound { engine: s.engine, params: s.params, env: s.env, play: s.play }
+    s.command()
 }
 
 #[test]
@@ -87,6 +87,43 @@ fn the_callback_allocates_nothing_across_notes_params_sound_and_engine_changes()
 }
 
 #[test]
+fn effects_and_modulators_allocate_nothing_when_switched_turned_or_played() {
+    let base = Sounds::default().synth.slot(0).sound.clone_params();
+    for rate in [44_100u32, 48_000] {
+        let (mut tx, mut backend) = NullBackend::new(Instrument::new(rate as f32), 2, rate);
+        let mut out = vec![0.0f32; 700 * 2];
+        let (peak, n) = counted(|| {
+            let mut peak = 0.0f32;
+            for (e, effect) in EffectKind::ALL.into_iter().enumerate() {
+                for (m, modulator) in ModKind::ALL.into_iter().enumerate() {
+                    let mut v = base;
+                    v.effect = Module { on: true, ..Module::off(effect) };
+                    v.modulator = Module { on: true, ..Module::off(modulator) };
+                    tx.ui.send(Command::Tempo(90.0 + 10.0 * m as f64));
+                    for j in 0..8u8 {
+                        let f = j as f32 / 7.0;
+                        v.effect.params[j as usize % 4] = f;
+                        v.effect.shifted[0] = (j % 2) as f32;
+                        v.modulator.params[(j as usize + e) % 4] = 1.0 - f;
+                        v.modulator.shifted = [f, (j % 2) as f32, ((j / 2) % 2) as f32, 0.0];
+                        v.effect.on = j != 5;
+                        v.modulator.on = j != 6;
+                        tx.ui.send(sound_cmd_of(&v));
+                        tx.ui.send(Command::NoteOn { note: 48 + 3 * j, velocity: f });
+                        backend.pull_into(&mut out);
+                        tx.ui.send(Command::NoteOff { note: 48 + 3 * j });
+                        peak = out.iter().fold(peak, |p, x| p.max(x.abs()));
+                    }
+                }
+            }
+            peak
+        });
+        assert_eq!(n, 0, "allocations in the callback at {rate} Hz");
+        assert!(peak > 0.01 && peak.is_finite(), "{peak}");
+    }
+}
+
+#[test]
 fn converting_to_a_device_format_allocates_nothing() {
     let s = Sounds::default().synth.slot(1).sound.clone();
     let (mut tx, engine) = reel_audio::engine_pair(Instrument::new(48_000.0));
@@ -108,25 +145,20 @@ fn converting_to_a_device_format_allocates_nothing() {
 }
 
 trait Plain {
-    fn clone_params(&self) -> Snap;
-}
-
-#[derive(Clone, Copy)]
-struct Snap {
-    engine: reel_dsp::Kind,
-    params: reel_dsp::Params,
-    env: reel_dsp::Env,
-    play: Play,
+    fn clone_params(&self) -> Voice;
 }
 
 impl Plain for reel_core::Sound {
-    fn clone_params(&self) -> Snap {
-        Snap { engine: self.engine, params: self.params, env: self.env, play: self.play }
+    fn clone_params(&self) -> Voice {
+        match self.command() {
+            Command::Sound(v) => v,
+            _ => unreachable!(),
+        }
     }
 }
 
-fn sound_cmd_of(s: &Snap) -> Command {
-    Command::Sound { engine: s.engine, params: s.params, env: s.env, play: s.play }
+fn sound_cmd_of(v: &Voice) -> Command {
+    Command::Sound(*v)
 }
 
 /// Keys played into the tape through the whole callback: a note recorded on track 1 comes back

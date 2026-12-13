@@ -10,6 +10,8 @@ pub const FORMAT_VERSION: u32 = 1;
 pub const EXTENSION: &str = "sound";
 const MAGIC: &str = "reelsynth sound";
 const KNOWN: [&str; 8] = ["name", "engine", "params", "envelope", "effect", "modulator", "play", "end"];
+/// Lines a file may leave out: the SHIFT rows of the effect and the modulator.
+const OPTIONAL: [&str; 2] = ["effect-shifted", "modulator-shifted"];
 
 #[derive(Debug)]
 pub enum PresetError {
@@ -73,6 +75,8 @@ pub fn to_text(s: &Sound) -> String {
         format!("envelope {} {} {} {}", num(e.attack), num(e.decay), num(e.sustain), num(e.release)),
         module_line("effect", s.effect.kind.id(), &s.effect),
         module_line("modulator", s.modulator.kind.id(), &s.modulator),
+        format!("effect-shifted {}", s.effect.shifted.map(num).join(" ")),
+        format!("modulator-shifted {}", s.modulator.shifted.map(num).join(" ")),
         format!(
             "play {} {} {} {} {}",
             pl.mode.name(),
@@ -111,7 +115,7 @@ fn module<K: Copy>(words: &[&str], all: &[K], id: fn(K) -> &'static str) -> Resu
         "off" => false,
         w => return Err(format!("`{w}` is neither on nor off")),
     };
-    Ok(Module { kind, params: floats::<4>(rest, 0.0, 1.0)?, on })
+    Ok(Module { kind, params: floats::<4>(rest, 0.0, 1.0)?, shifted: [0.0; 4], on })
 }
 
 fn next<'a>(lines: &mut impl Iterator<Item = (usize, &'a str)>) -> Result<(usize, &'a str), (usize, String)> {
@@ -134,10 +138,18 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
     let mut s =
         Sound::new("", reel_dsp::Kind::Fm, [0.0; 4], Env { attack: 0.0, decay: 0.0, sustain: 0.0, release: 0.0 });
     let mut seen = [false; 7];
+    let mut shifted: [Option<[f32; 4]>; 2] = [None; 2];
     loop {
         let (n, l) = next(&mut lines)?;
         let (key, rest) = l.split_once(' ').unwrap_or((l, ""));
         let words: Vec<&str> = rest.split_whitespace().collect();
+        if let Some(k) = OPTIONAL.iter().position(|w| *w == key) {
+            if shifted[k].is_some() {
+                return Err((n, format!("`{key}` given twice")));
+            }
+            shifted[k] = Some(floats::<4>(&words, 0.0, 1.0).map_err(|e| (n, e))?);
+            continue;
+        }
         let Some(k) = KNOWN.iter().position(|w| *w == key) else {
             s.extra.push(l.to_string());
             continue;
@@ -187,6 +199,8 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
     if let Some(k) = seen.iter().position(|s| !s) {
         return Err((0, format!("`{}` is missing", KNOWN[k])));
     }
+    s.effect.shifted = shifted[0].unwrap_or(s.effect.shifted);
+    s.modulator.shifted = shifted[1].unwrap_or(s.modulator.shifted);
     Ok(s)
 }
 

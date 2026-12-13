@@ -163,8 +163,7 @@ impl Model {
 
     /// Tells the instrument which sound the keys play now.
     pub(super) fn send_sound(&mut self) {
-        let s = self.sound();
-        let cmd = Command::Sound { engine: s.engine, params: s.params, env: s.env, play: s.play };
+        let cmd = self.sound().command();
         self.send(cmd);
     }
 

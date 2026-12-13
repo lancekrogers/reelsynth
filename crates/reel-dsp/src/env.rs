@@ -49,6 +49,15 @@ impl Adsr {
         }
     }
 
+    /// Takes new times and sustain level, keeping the stage and level reached.
+    pub fn retune(&mut self, env: Env, sr: f32) {
+        let fresh = Adsr::new(env, sr);
+        self.attack_step = fresh.attack_step;
+        self.decay_coef = fresh.decay_coef;
+        self.release_coef = fresh.release_coef;
+        self.sustain = fresh.sustain;
+    }
+
     pub fn gate_on(&mut self) {
         self.stage = Stage::Attack;
     }

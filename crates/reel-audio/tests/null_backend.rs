@@ -8,7 +8,7 @@ fn left(x: &[f32]) -> Vec<f32> {
 }
 
 fn sound_cmd(s: &reel_core::Sound) -> Command {
-    Command::Sound { engine: s.engine, params: s.params, env: s.env, play: s.play }
+    s.command()
 }
 
 #[test]
