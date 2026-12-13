@@ -68,7 +68,13 @@ impl Tape {
         match parsed {
             Ok(m) => tape.apply(m),
             Err(e @ TapeError::Corrupt { .. }) => {
-                let bad = folder.join(format!("{MANIFEST_FILE}{BAD_SUFFIX}"));
+                let bad = (0..)
+                    .map(|k| match k {
+                        0 => folder.join(format!("{MANIFEST_FILE}{BAD_SUFFIX}")),
+                        k => folder.join(format!("{MANIFEST_FILE}{BAD_SUFFIX}.{k}")),
+                    })
+                    .find(|p| !p.exists())
+                    .unwrap_or_else(|| folder.join(format!("{MANIFEST_FILE}{BAD_SUFFIX}")));
                 fs::rename(&path, &bad).map_err(|e| TapeError::io(format!("moving {} aside", path.display()), e))?;
                 report.problems.push(format!("{e}; moved to {} and the tape starts empty", bad.display()));
             }

@@ -54,7 +54,11 @@ pub struct Recorder {
     pushed: u64,
     done: u64,
     head: f64,
+    range: (i64, i64),
 }
+
+/// Default bound on written positions, far beyond any tape.
+const FAR: i64 = 1 << 40;
 
 impl Recorder {
     pub fn new(model: WriteModel) -> Self {
@@ -66,7 +70,13 @@ impl Recorder {
             pushed: 0,
             done: 0,
             head: 0.0,
+            range: (0, FAR),
         }
+    }
+
+    /// Writes only tape positions in `lo..hi`; crossings outside are skipped, not computed.
+    pub fn limit(&mut self, lo: i64, hi: i64) {
+        self.range = (lo, hi);
     }
 
     /// Starts a pass with the head at `head`. Anything not yet written is discarded.
@@ -117,8 +127,12 @@ impl Recorder {
         self.done += 1;
         let h0 = self.heads[(n & MASK) as usize];
         let h1 = self.heads[((n + 1) & MASK) as usize];
+        let (min, max) = self.range;
         if self.model == WriteModel::Nearest {
-            sink(h0.round() as i64, self.input[(n & MASK) as usize]);
+            let p = h0.round() as i64;
+            if p >= min && p < max {
+                sink(p, self.input[(n & MASK) as usize]);
+            }
             return;
         }
         let s = h1 - h0;
@@ -126,8 +140,12 @@ impl Recorder {
             return;
         }
         let stretch = (1.0 / s.abs()).max(1.0);
-        let (lo, hi) =
-            if s > 0.0 { (h0.ceil() as i64, h1.ceil() as i64 - 1) } else { (h1.floor() as i64 + 1, h0.floor() as i64) };
+        let (lo, hi) = if s > 0.0 {
+            (h0.ceil() as i64, (h1.ceil() as i64).saturating_sub(1))
+        } else {
+            ((h1.floor() as i64).saturating_add(1), h0.floor() as i64)
+        };
+        let (lo, hi) = (lo.max(min), hi.min(max - 1));
         let src = Ring { buf: &self.input, pushed: self.pushed };
         for k in 0..=(hi - lo).max(-1) {
             let p = if s > 0.0 { lo + k } else { hi - k };

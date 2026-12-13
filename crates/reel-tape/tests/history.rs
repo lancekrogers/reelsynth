@@ -143,6 +143,14 @@ fn a_chunk_shared_with_the_live_tape_survives_dropped_steps(m: &Maker) {
     assert_eq!(t.undo_steps().len(), 2);
     assert!(t.store().frames(shared).is_ok());
     assert!(render(&t) == before, "render changed");
+    let mut t = m.tape(60 * RATE as i64);
+    t.set_history_caps(0, DEFAULT_MAX_BYTES);
+    t.record(0, 0.0, &noise(5000, 41), |_| 1.0, WriteModel::Resampled);
+    let only_live = t.tracks[0].takes[0].chunk;
+    t.record(1, 0.0, &noise(5000, 42), |_| 1.0, WriteModel::Resampled);
+    t.save().ok();
+    assert!(t.undo_steps().is_empty());
+    assert!(t.store().frames(only_live).is_ok(), "a chunk only the live tape uses was deleted");
 }
 
 fn a_replaced_lift_buffer_frees_its_audio(m: &Maker) {

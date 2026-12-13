@@ -73,20 +73,24 @@ impl Track {
     }
 
     /// Reads frames `start..start + out.len()` straight from the store, silence where there is
-    /// no take. Errors are returned after the rest has been read.
-    pub fn read_range(&self, store: &dyn ChunkStore, start: i64, out: &mut [Frame]) -> std::io::Result<()> {
+    /// no take. The first failing chunk is returned after the rest has been read.
+    pub fn read_range(
+        &self,
+        store: &dyn ChunkStore,
+        start: i64,
+        out: &mut [Frame],
+    ) -> Result<(), (ChunkId, std::io::Error)> {
         out.fill([0.0; 2]);
         let mut first_err = None;
         self.pieces(start, start + out.len() as i64, |t, a, b| {
             let dst = &mut out[(a - start) as usize..(b - start) as usize];
-            match store.read(t.chunk, (t.offset + a - t.start) as u64, dst) {
-                Ok(n) if n < dst.len() => {
-                    first_err.get_or_insert(short(t.chunk, n, dst.len()));
-                }
-                Err(e) => {
-                    first_err.get_or_insert(e);
-                }
-                Ok(_) => {}
+            let err = match store.read(t.chunk, (t.offset + a - t.start) as u64, dst) {
+                Ok(n) if n < dst.len() => Some(short(t.chunk, n, dst.len())),
+                Err(e) => Some(e),
+                Ok(_) => None,
+            };
+            if let Some(e) = err {
+                first_err.get_or_insert((t.chunk, e));
             }
         });
         first_err.map_or(Ok(()), Err)

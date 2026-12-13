@@ -96,7 +96,7 @@ impl Deck {
     /// direction of travel and the kernel's reach behind it. Returns false if the cache could
     /// not hold it all.
     pub fn prefetch(&mut self, store: &dyn ChunkStore, head: f64, speed: f64) -> bool {
-        let h = head.floor() as i64;
+        let h = head.clamp(-2.0, self.capacity as f64).floor() as i64;
         let m = self.margin();
         if speed >= 0.0 {
             self.load(store, h - m, h + READ_AHEAD + m, true)
@@ -141,17 +141,39 @@ impl Deck {
         let mut base = 0;
         for block in out.chunks_mut(DECK_BLOCK) {
             head = self.plan(head, |k| speed(base + k), block.len());
-            if let Some(store) = store {
-                let n = block.len();
-                let (lo, hi) = self.heads[..n].iter().fold((f64::MAX, f64::MIN), |(a, b), &h| (a.min(h), b.max(h)));
-                let m = self.margin();
-                let forward = self.speeds[0] >= 0.0;
-                self.load(store, lo.floor() as i64 - m, hi.floor() as i64 + m + 1, forward);
+            match store {
+                Some(store) => self.render_loading(store, 0, block),
+                None => self.render(0, block),
             }
-            self.render(block);
             base += block.len();
         }
         head
+    }
+
+    /// Loads and renders planned frames `from..from + out.len()`, halving the stretch until
+    /// what it needs fits in the cache.
+    fn render_loading(&mut self, store: &dyn ChunkStore, from: usize, out: &mut [Frame]) {
+        let n = out.len();
+        let cap = self.capacity as f64;
+        let (lo, hi) = self.heads[from..from + n]
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), &h| (a.min(h.clamp(-2.0, cap)), b.max(h.clamp(-2.0, cap))));
+        let m = self.margin();
+        let forward = self.speeds[from] >= 0.0;
+        let fits = self.load(store, lo.floor() as i64 - m, hi.floor() as i64 + m + 1, forward);
+        if fits || n == 1 {
+            if !fits {
+                self.cache.note(
+                    None,
+                    "more takes are under the head than the tape cache holds; some audio played as silence",
+                );
+            }
+            self.render(from, out);
+        } else {
+            let (a, b) = out.split_at_mut(n / 2);
+            self.render_loading(store, from, a);
+            self.render_loading(store, from + n / 2, b);
+        }
     }
 
     fn plan(&mut self, mut h: f64, mut speed: impl FnMut(usize) -> f64, n: usize) -> f64 {
@@ -169,12 +191,12 @@ impl Deck {
         h
     }
 
-    fn render(&mut self, out: &mut [Frame]) {
+    fn render(&mut self, from: usize, out: &mut [Frame]) {
         let st = self.style;
         let lp = 1.0 - (-std::f32::consts::TAU * st.bandwidth_hz / RATE as f32).exp();
         let Deck { reader, cache, tracks, capacity, interp, rng, z, heads, speeds, .. } = &mut *self;
         for (k, o) in out.iter_mut().enumerate() {
-            let (h, s) = (heads[k], speeds[k]);
+            let (h, s) = (heads[from + k], speeds[from + k]);
             let mut f = [0.0f32; 2];
             if h >= -1.0 && h < *capacity as f64 {
                 for tr in tracks.iter() {

@@ -134,6 +134,7 @@ impl Tape {
         model: WriteModel,
     ) -> (f64, Result<(), TapeError>) {
         let mut rec = Recorder::new(model);
+        rec.limit(0, self.capacity);
         rec.start(head);
         let mut pass = Pass::default();
         let cap = self.capacity;
@@ -159,8 +160,8 @@ impl Tape {
         }
         let (a, b) = pass.range();
         let mut buf = vec![[0.0f32; 2]; (b - a) as usize];
-        if let Err(e) = self.tracks[track].read_range(&*self.store, a, &mut buf) {
-            self.fault(None, e.to_string());
+        if let Err((id, e)) = self.tracks[track].read_range(&*self.store, a, &mut buf) {
+            self.fault(Some(id), e.to_string());
         }
         for (o, f) in buf.iter_mut().zip(pass.frames()) {
             if let Some(f) = f {
@@ -190,9 +191,9 @@ impl Tape {
     pub fn frame_at(&self, track: usize, p: i64) -> Frame {
         let mut f = [[0.0; 2]];
         if let Some(tr) = self.tracks.get(track)
-            && let Err(e) = tr.read_range(&*self.store, p, &mut f)
+            && let Err((id, e)) = tr.read_range(&*self.store, p, &mut f)
         {
-            self.fault(None, e.to_string());
+            self.fault(Some(id), e.to_string());
         }
         f[0]
     }
@@ -215,7 +216,7 @@ impl Tape {
     /// Drops the lifted take at `pos`, replacing what lies under it. Returns the new head (end of the drop).
     pub fn drop_at(&mut self, track: usize, pos: i64) -> Option<i64> {
         let take = self.clipboard?;
-        let end = (pos + take.len).min(self.capacity);
+        let end = pos.saturating_add(take.len).min(self.capacity);
         if track >= self.tracks.len() || pos < 0 || end <= pos {
             return None;
         }
@@ -252,8 +253,8 @@ impl Tape {
             Take { len: a.len + b.len, ..a }
         } else {
             let mut buf = vec![[0.0f32; 2]; (b.end() - a.start) as usize];
-            if let Err(e) = self.tracks[track].read_range(&*self.store, a.start, &mut buf) {
-                self.fault(None, e.to_string());
+            if let Err((id, e)) = self.tracks[track].read_range(&*self.store, a.start, &mut buf) {
+                self.fault(Some(id), e.to_string());
             }
             match self.store.create(&buf) {
                 Ok(id) => Take { start: a.start, len: b.end() - a.start, chunk: id, offset: 0 },

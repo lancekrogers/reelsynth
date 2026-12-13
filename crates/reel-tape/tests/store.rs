@@ -150,7 +150,42 @@ fn short_chunk_plays_what_is_there(m: &Maker) {
     let out = t.play(0.0, 20_000, |_| 1.0);
     assert_eq!(&out[..12_000], &x[..12_000]);
     assert!(out[12_000..].iter().all(|f| *f == [0.0; 2]));
-    assert_eq!(t.faults().len(), 1);
+    for p in [12_000, 15_000, 19_999] {
+        assert_eq!(t.frame_at(0, p), [0.0; 2]);
+    }
+    assert_eq!(t.faults().len(), 1, "{:?}", t.faults());
+}
+
+fn many_short_takes_from_different_chunks_play_in_full(m: &Maker) {
+    let mut t = m.tape(200_000);
+    let x = noise(3000, 70);
+    for k in 0..300 {
+        let a = 10 * k;
+        t.record(0, (1000 + a) as f64, &x[a..a + 10], |_| 1.0, WriteModel::Resampled);
+    }
+    assert_eq!(t.tracks[0].takes.len(), 300);
+    let out = t.play(1000.0, 3000, |_| 1.0);
+    assert_eq!(out, x);
+    assert!(t.faults().is_empty(), "{:?}", t.faults());
+    let fast = t.play(1000.5, 375, |_| 8.0);
+    assert!(fast.iter().all(|f| f[0].is_finite()));
+    assert!(t.faults().is_empty(), "{:?}", t.faults());
+}
+
+fn absurd_speeds_and_heads_neither_hang_nor_panic(m: &Maker) {
+    let mut t = m.tape(100_000);
+    let end = t.record(0, 0.0, &noise(10, 71), |_| 1e12, WriteModel::Resampled);
+    assert_eq!(end, 1e13);
+    assert_eq!(t.last_end(0), 100_000);
+    t.record(1, -1e18, &noise(10, 72), |_| 1.0, WriteModel::Nearest);
+    t.record(2, 1e300, &noise(10, 73), |_| -1e300, WriteModel::Resampled);
+    let out = t.play(1e30, 100, |_| f64::NAN);
+    assert!(out.iter().all(|f| f[0].is_finite()));
+    assert!(t.play(-1e30, 100, |_| 1e25).iter().all(|f| f[0].is_finite()));
+    let mut deck = t.deck(CacheConfig::default());
+    deck.prefetch(t.store(), f64::MAX, 4.0);
+    deck.prefetch(t.store(), f64::MIN, -4.0);
+    assert_eq!(t.drop_at(0, i64::MAX - 5), None);
 }
 
 on_both_stores!(
@@ -160,6 +195,8 @@ on_both_stores!(
     missing_chunk_plays_silence_and_is_reported_once,
     short_chunk_plays_what_is_there,
     a_deck_plays_a_swapped_take_list,
+    many_short_takes_from_different_chunks_play_in_full,
+    absurd_speeds_and_heads_neither_hang_nor_panic,
 );
 
 #[test]

@@ -92,6 +92,10 @@ impl BlockCache {
         &self.faults
     }
 
+    pub(crate) fn note(&mut self, chunk: Option<ChunkId>, message: &str) {
+        note_fault(&mut self.faults, chunk, message.to_string());
+    }
+
     pub fn take_faults(&mut self) -> Vec<Fault> {
         std::mem::take(&mut self.faults)
     }

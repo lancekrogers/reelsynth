@@ -64,6 +64,11 @@ fn a_damaged_manifest_is_moved_aside_and_its_audio_kept() {
     assert!(folder.join(format!("{MANIFEST_FILE}.bad")).exists());
     assert!(t.tracks.iter().all(|tr| tr.takes.is_empty()));
     assert_eq!(report.orphans, chunks);
+    fs::write(&manifest, "reelsynth tape\nversion 1\nname cut").unwrap();
+    let (_, again) = Tape::open(&folder).unwrap();
+    assert_eq!(again.problems.len(), 1);
+    assert!(folder.join(format!("{MANIFEST_FILE}.bad")).exists());
+    assert!(folder.join(format!("{MANIFEST_FILE}.bad.1")).exists(), "a second damaged manifest replaced the first");
     t.set_history_caps(2, 0);
     for k in 0..5 {
         t.record(0, 0.0, &noise(1000, k), |_| 1.0, WriteModel::Resampled);

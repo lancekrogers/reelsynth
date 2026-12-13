@@ -120,7 +120,7 @@ fn recording_allocates_nothing() {
     let mut written = 0usize;
     for speed in [0.05, 0.1, 0.5, 1.0, 1.5, 2.0, -0.3, -1.0] {
         let ((), n) = counted(|| {
-            rec.start(10_000.5);
+            rec.start(100_000.5);
             for (i, block) in input.chunks(512).enumerate() {
                 rec.write_block(
                     block,
