@@ -1,131 +1,185 @@
-# reelsynth
+<div align="center">
 
-A four-track tape synthesizer for desktop and touch, inspired by hardware tape-synth workflows.
+<img src="assets/logo.svg" alt="reelsynth" width="420">
 
-You play a sound, shape it with four colour-coded encoders, and record it onto a stereo
-four-track tape. The tape behaves like tape: change its speed and the pitch follows, play it
-backwards, record while the speed moves, and edit by lifting, dropping, splitting and joining
-takes rather than on a timeline. A mixer and master section turn the four tracks into a
-stereo mixdown.
+**A four-track tape synthesizer you play on a laptop or a touchscreen: shape a sound with four colour encoders, record it onto tape, and mix it down.**
 
-## Status
+<img src="assets/hero.gif" alt="Playing a tune, turning two encoders, then recording it onto the tape and playing it back with the reels turning" width="800">
 
-The panel plays: a window with the four modes, the screen, four encoders, SHIFT, sound keys,
-help, MENU and an on-screen keyboard, at any size from a phone-shaped 400x800 to a desktop. It
-plays the three engines through the chosen sound output, from the on-screen keys, the computer
-keyboard or a MIDI keyboard, through each sound's effect and modulator, and records it onto the
-tape, then mixes the four tracks through the master section.
+<sub>Made offscreen by `just media`; the same take with its sound: [docs/media/hero.mp4](docs/media/hero.mp4)</sub>
 
-- **First run**: a line at the top always says the next useful press. With no working output it
-  leads to MENU, then Settings, where outputs, MIDI inputs and sound inputs are listed with the
-  one in use marked. Choices, sounds, screens and the octave are kept per user and come back on
-  the next launch.
-- **Playing**: every tap on a key sounds at full velocity (an optional setting makes the top of a
-  key louder than the bottom). The A row plays white keys and the row above it black keys, from C
-  to the E an octave up; Z and X shift octaves.
-  Encoders turn by dragging up or down, the mouse wheel, or the key pairs C/V, B/N, M/comma and
-  period/slash. SHIFT works held, or tapped and then the next control. MIDI CC 46 to 49 move the
-  four encoders; CC 50 to 53 the envelope, 54 to 57 the effect, 58 to 61 the modulator, 70 to
-  73 the master effect, and CC 93 picks the synth (below 64) or drum sound.
-- **Direct touch** (Linux): the touchscreen is also read directly, so three or more fingers hold
-  keys at once where the compositor would cancel the third; four taps spread over the panel
-  calibrate it (a note at the right of the top line counts them) and the fit is kept per window
-  size. `--touch auto` (default), `direct` or `window`; `--touch-device <path>` picks the device,
-  which needs read access (the input group); `--touch-log <file>` logs each contact.
-- **Recording**: TAPE, then T1-T4 pick a track, REC arms it (said in words), PLAY counts in four
-  clicks and records what you play; STOP ends it. A recording that would add to takes already on
-  the track says so before it starts, and one that holds nothing says why. LIFT, DROP and SPLIT
-  edit the take under the head (SHIFT then LIFT lifts all four tracks; with the loop on, LIFT
-  takes what is between the loop points); MENU names each undo step ("Undo 3/7: drop on track
-  2"), and Ctrl or Cmd+Z undoes. Keys 1-5 set the loop, break and reverse; the violet encoder
-  sets the speed. MENU, then Tapes, loads, makes, renames and erases tapes and picks the style.
-  A tap on the tape picture picks that track and moves the head there.
+</div>
 
-- **Engines**: FM (four operators, four routings), String (a plucked or bowed waveguide) and
-  Phase (phase distortion), each with four parameters, an ADSR envelope and eight voices. FM
-  and Phase run at four times the sample rate so high notes stay clean.
-- **Effects and modulators**: each sound has one effect (T3) and one modulator (T4); a tap on
-  T3 or T4 on its screen turns it on or off, SHIFT then T3 or T4 chooses another. Effects: a
-  stereo delay whose echoes alternate sides (time free or following the tempo: tap the blue
-  encoder), a reverb, and a resonant low-pass with drive. Modulators: Value (moves one engine,
-  envelope or effect value in one of four shapes), Tremolo (pitch and level, five shapes, with a
-  fade-in) and Velocity (key velocity to a value and to the level). A modulator's SHIFT row sets
-  its shape, its clock (free or the tempo) and whether it restarts with each note.
-- **Samplers**: SAMPLE opens sampling; hold a key to record, let go to stop. The source is the
-  sound input chosen in Settings (by its id; a missing one is reported, never replaced), the
-  output itself, or a WAV file (SHIFT then SAMPLE lists them: one tap plays a file, a second
-  loads it). A take that records nothing says why: no input chosen, a level of zero, or nothing
-  above the threshold. The sampler plays a recording of up to 20 s across the keys with start,
-  loop and end points (a tap on a point's encoder zooms in); the drum sampler keeps 12 s and
-  puts each hit of a take on its own key, with pitch, in, out, play mode (once, loop, to the
-  end), direction and level per key. LIFT then DROP copies a key's slice. Recordings are kept
-  as WAV files beside the sounds.
-- **Sequencers and tempo**: SEQ the first time lists the two sequencers (SHIFT then SEQ, or
-  MENU, lists them later). The note loop holds up to 128 notes, entered while SHIFT is held or
-  after a tap on it (OCT + adds a rest, OCT - takes the last away); any key then plays it,
-  transposed from C4, with hold, swing, a trigger rhythm with rotate, and forward, reverse or
-  random order. The step grid has sixteen steps of up to four notes, set by tapping the grid,
-  with length, rotate and back-and-forth order. Notes land on their exact sample. TEMPO opens
-  the tempo screen: the blue encoder sets BPM (SHIFT first for tenths) and each further TEMPO
-  press is a tap; the tempo can follow the tape's speed (bars are then drawn on the tape) or a
-  MIDI clock (nudged a clock at a time); the metronome clicks while the tape or a sequencer
-  plays and is never recorded. Played and sequenced notes can also go to a MIDI output chosen
-  in Settings, off by default.
-- **Tape**: four stereo tracks of six minutes at 44.1 kHz, 32-bit float. Recording always adds
-  to what is there. Speed can change while recording or playing; reading is band-limited, so a
-  fast tape does not alias and a slow one loses top end the way tape does. Takes can be lifted,
-  dropped, split and joined, and every change can be undone. Four playback styles (clean,
-  fine, worn, lofi) colour the sound without changing the recording. Tapes are kept in
-  folders (up to eight), saved atomically, and undo and redo are capped at 64 steps.
-- **Mixer**: MIXER shows the four tracks with their levels moving and the sound each was
-  recorded with. The encoders set each track's level (0 to 99; 80 leaves a track as recorded,
-  40 is 12 dB down), SHIFT turns them into pans, and SHIFT then T1 to T4 mutes a track. T2 is a
-  three-band EQ (each band up to 12 dB either way; SHIFT then T1 to T3 switches a band off; the
-  amount fully down takes the EQ out). T3 is the master effect, from the same three effects as
-  the sounds. T4 is the master out: left and right levels, a drive that lifts the quiet parts
-  and holds the peaks under full scale, its release (20 ms to 2 s: long ones pump), and a link
-  for both sides. Keys 1-8 keep the tape's tricks. SHIFT then MIXER shows the sound path from
-  the keys to the output and names any level that stops the sound. The mix is kept with the
-  session. At its resting settings the mixer changes nothing.
+## What it is
 
-- **Mixdown and export**: MENU, then "Mix down the tape and export it", mixes the whole tape
-  through the mixer in one go and asks where to put the WAV file: it starts in your Music
-  folder (`REELSYNTH_EXPORT_DIR` moves it), lists the folders there to open, and writes only
-  when you tap Export here. A file already there is never replaced (a " (2)" is added). The
-  full path of what was written stays on screen, with Rename it beside it. MENU, then
-  Mixdowns, records everything you hear from the master out, live, for up to six minutes, into
-  one of two kept mixdowns; it can be played back, exported, or recorded over after a yes. MENU,
-  then "Export the four tracks" writes each track as its own WAV file. Exports are 24-bit WAV,
-  or 32-bit float when the sound goes over full scale (the four tracks are always float, exactly
-  as the tape holds them).
-- **Nothing lost**: settings, sounds and the mix are saved a second after each change and on
-  quit; the tape is saved after every take and edit. After a crash, the take being recorded and
-  the mixdown being recorded are recovered on the next start, which says so, and audio files no
-  take uses any more are cleared only once every take has been accounted for. A plain launch
-  opens the same tape at the same place, in the same mode and screen.
+reelsynth is a synthesizer and a four-track tape machine in one window. You pick a sound, turn
+four colour-coded encoders to shape it, and record what you play onto a stereo tape of four
+tracks. The tape behaves like tape: change its speed and the pitch follows, play it backwards,
+loop part of it, and edit by lifting, dropping, splitting and joining takes. A mixer and a master
+section turn the four tracks into a stereo mixdown you can export as a WAV file.
 
-## First song
+The private build opens in a layout that follows a well-known hardware tape synth key for key
+(see [For users of the hardware](#for-users-of-the-hardware)); the build for sale has its own
+studio look. Both play the same instrument.
 
-1. `just run`. If the top line says there is no sound, tap MENU, then Settings, and tap the
-   output you hear through, then tap it again.
-2. SYNTH, then play the keys (or A to K on the computer keyboard). Turn the four encoders to
-   change the sound; SHIFT then T1 picks another engine.
-3. TAPE, then T1, then REC: the top line says track 1 is armed. PLAY counts in four clicks and
-   records what you play; STOP ends it. STOP then << goes back to the start.
-4. T2, REC, PLAY: play a second part while you hear the first. Do the same on T3 and T4, with
-   DRUM for a beat if you like.
-5. MIXER: each strip names the sound recorded on it. PLAY the tape and turn blue to orange to
-   balance the tracks; SHIFT then the encoders pans them. T2 is the EQ, T3 a master effect,
-   T4 the master out with its drive.
-6. MENU, then "Mix down the tape and export it". Open a folder if you want another one, then
-   tap Export here. The path on screen is where your song is; any player opens it.
-7. Quit when you like: the next `just run` opens the tape, the mix and the screen as you left
-   them.
+## Quick start (60 seconds)
 
-`PARITY.md` lists every behaviour of the instrument the app follows, with its status and the
-test that proves it.
+1. Install Rust (stable) and [just](https://github.com/casey/just), then in this folder run
+   `just run`.
+2. Press the keys at the bottom (or A to K on the computer keyboard). You hear the first sound.
+3. Drag any of the four colour encoders up or down, or scroll over it: the sound changes and
+   the screen shows what moved.
+4. The line at the top always says the next useful press. If it says there is no sound, open
+   MENU (SHIFT then the speech-bubble key, or Tab), then Settings, and pick your output.
 
-## Crates
+## Record your first four tracks
+
+<sub>Each picture is painted offscreen from the app itself (`just media`); the whole session with
+its sound is [docs/media/first-song.mp4](docs/media/first-song.mp4).</sub>
+
+1. Play a sound on the keys. The four encoders change it; T1 to T4 show its engine, envelope,
+   effect and modulator.
+
+   <img src="assets/steps/1-synth.png" alt="The synth screen" width="640">
+
+2. Press the tape key (two reels), then T1 for track 1.
+
+   <img src="assets/steps/2-tape.png" alt="Tape mode on track 1" width="640">
+
+3. Press REC (the red dot). The top line says track 1 is armed.
+
+   <img src="assets/steps/3-armed.png" alt="Track 1 armed" width="640">
+
+4. Press PLAY. Four clicks count you in, then everything you play is recorded. STOP ends it;
+   STOP, then the left arrow, goes back to the start.
+
+   <img src="assets/steps/4-recording.png" alt="Recording track 1" width="640">
+
+5. Pick another sound (synth key, then 1 to 8), go back to the tape key, press T2 and record
+   again while track 1 plays. Do the same on T3 and T4.
+
+   <img src="assets/steps/5-four-tracks.png" alt="Four tracks on the tape" width="640">
+
+6. Press the mixer key (bars). PLAY the tape and turn the four encoders to balance the tracks;
+   SHIFT turns them into pans. MENU, then "Mix down the tape and export it", writes the song as
+   a WAV file.
+
+   <img src="assets/steps/6-mixer.png" alt="The mixer" width="640">
+
+Everything is kept as you go: quit, and the next start opens the same tape, mix and screen.
+
+## Features
+
+| | | |
+| --- | --- | --- |
+| <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Three engines**: four-operator FM, a plucked or bowed string, phase distortion; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive; value, tremolo, velocity |
+| <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Two samplers**: a chromatic sampler and a drum sampler that puts each hit on its own key | <img src="assets/features/sequencer.png" width="260" alt="Sequencer chooser"><br>**Sequencers and tempo**: a note loop and a step grid, tap tempo, MIDI clock, metronome | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
+| <img src="assets/features/help.png" width="260" alt="Help"><br>**Help on the panel**: hold the speech-bubble key to see every key's name and what each encoder does | <img src="assets/features/menu.png" width="260" alt="MENU"><br>**MENU**: every task in words, with the press that does it on the panel | <img src="assets/features/studio.png" width="260" alt="Studio look"><br>**Studio look**: the other look, and the only one in the build for sale |
+
+The tape is four stereo tracks of six minutes at 44.1 kHz in 32-bit float. Speed changes any
+time, also while recording; reading is band-limited, so a slow tape loses top end as tape does.
+Every edit can be undone (the steps are named: "Undo 3/7: drop on track 2"). Mixdowns are
+recorded live or rendered offline and exported as WAV; the four tracks export exactly as the
+tape holds them.
+
+## Controls
+
+| Action | Mouse or trackpad | Touch | Computer keyboard | MIDI |
+| --- | --- | --- | --- | --- |
+| Play notes | press the keys | the keys, many fingers at once | A W S E D F T G Y H U J K O L P ; (C to E) | any keyboard, channel in Settings |
+| Turn an encoder | drag up or down, wheel, two-finger scroll | drag | C/V, B/N, M/comma, period/slash | CC 46 to 49 |
+| Fine turn, second row | SHIFT held or tapped first (Shift+wheel works too) | tap SHIFT, then turn | hold Shift | |
+| Volume | drag or scroll the knob by the speaker | drag the knob | [ and ] | |
+| Modes, T1-T4 | click | tap | Alt (Option) with 1-4 modes, 5-8 T1-T4, 9 sequencer; also F5-F8 and F1-F4 | CC 93 picks synth or drum |
+| Keys 1-8 | click; hold 2 s to save the sound | tap; hold to save | 1 to 8 | |
+| Record, play, stop | click | tap | R, Space, and the panel keys | |
+| Lift, drop, split | click | tap | Up and Down (or 9 and 0), and - | |
+| Rewind, fast-forward, octave | the arrow keys, held or tapped | the same | Left and Right, or Z and X | |
+| Undo, redo a tape edit | the tape key, then the arrows | the same, or hold the tape key with an arrow | Ctrl or Cmd+Z, with Shift to redo; Alt+3 held with Left or Right | |
+| MENU and help | SHIFT then the speech bubble, or the square key; the speech bubble alone is help | the same | Tab, and the backtick for help | |
+| Mixdowns and settings | the output key (circle), with SHIFT for settings | the same | \\ | |
+
+Every gesture above is driven through the window's own event path in the tests
+(`crates/reel-app/tests/real_window*.rs`, `hardware_keys.rs`), and judged by what is heard,
+shown or written, not by the model alone.
+
+## For users of the hardware
+
+**The same.** Every key sits where the hardware has it on its grid: speaker, volume knob, help
+and metronome, the display, four encoders (blue, ochre, gray, orange), the input and output
+keys, the mode keys, T1 to T4, keys 1 to 8 with the tape's tricks above them, the sequencer
+key, lift, drop and split, record, play and stop, the arrows and SHIFT, and the keyboard of
+fourteen white keys from F to E. The presses are the guide's: T1 to T4 per mode; SHIFT then T1,
+T3 or T4 for the engine, effect and modulator choosers; the tape's tricks on 1 to 8 (loop in,
+loop out, loop, break, reverse); SHIFT then TAPE for the tapes; the tape key with the arrows to
+undo and redo; SHIFT then REC to arm and PLAY to count in; SHIFT then LIFT for all tracks;
+SHIFT then PLAY to play backwards; SHIFT then T1 to T4 on the mixer to mute; the output key for
+mixdowns and SHIFT with it for settings; the metronome key for tempo with tap presses.
+
+**Added, without moving a key.** A coach line above the panel names the next useful press, and
+the status line under it says what just happened. MENU lists every task in words (SHIFT then
+help, the square key beside the volume knob, or Tab). Every held pair also works tapped one
+after the other, so one mouse pointer does everything: SHIFT then a key, the tape key then an
+arrow. Undo steps are named. Holding help shows each key's name. The computer keyboard follows
+the panel's rows. The settings page switches to the studio look.
+
+**Not here yet, or different.** SHIFT with the arrows moves the loop instead of jumping between
+beat markers; SHIFT then STOP (grid resolution), SHIFT then DROP (merge drop), chop and the two
+memories (keys 6 to 8) are later. SHIFT then help opens MENU rather than a built-in guide. REC
+held with PLAY counts in like REC tapped (the count-in is a MENU setting). The input key with
+SHIFT lists WAV files rather than an input screen. Only three of the engines, three effects,
+three modulators and two sequencers are built; `PARITY.md` lists every behaviour with its status
+and the test that proves it. In a narrow window (portrait) the same keys are drawn in the
+studio arrangement, and the volume knob and output key are left to MENU.
+
+## Install and build
+
+You need a current stable Rust (edition 2024) and [just](https://github.com/casey/just).
+
+- **macOS**: `just run`. The window uses the Mac's sound output; MENU, then Settings, picks
+  another one.
+- **Linux**: install the ALSA headers first (`sudo apt install build-essential pkg-config
+  libasound2-dev` on Debian or Ubuntu), then `just run`. `just install-desktop` adds a menu entry
+  and icons; [docs/target-bench.md](docs/target-bench.md) covers touchscreen laptops and the
+  Raspberry Pi.
+- **Windows**: not tried yet; it builds with `cargo build -p reel-app` where the Rust audio
+  crates build.
+
+```
+just run            # the private build, hardware layout first
+just run-release    # the build for sale: the studio look only
+just check          # format check, clippy, every test, and the build for sale's tests
+just media <dir>    # repaint the README's pictures and films (no window, no sound device)
+just demos <dir>    # render the demo WAVs and print measurements
+just cost           # what the audio callback costs on this machine
+```
+
+Cargo builds into `.build-private/` in the checkout. Settings live in the platform's config
+folder and sounds in its data folder; `REELSYNTH_CONFIG_DIR` and `REELSYNTH_DATA_DIR` move
+them. Tests never touch either: they use temporary folders and a null audio backend, and open no
+window.
+
+## Troubleshooting
+
+**No sound.** Read the line at the top: it names the problem. If no output opened, open MENU,
+then Settings, tap the output you listen through, then tap it again. Check the volume knob (and
+the master out on the mixer's T4): 80 is as mixed, 0 is silent. SHIFT then the mixer key shows
+the sound path from the keys to the output and names any level at zero in red.
+
+**Nothing recorded.** A track records only while armed and playing: T1 to T4, then REC (the top
+line says "armed"), then PLAY, and the take ends at STOP. If the top line says the record level
+is 0, turn the orange encoder up on the tape screen. Recording adds to what is on the track; the
+coach says so before it starts. For sampling, the input is chosen once in Settings, and a take
+that holds nothing says why (no input, level zero, or nothing above the threshold).
+
+## Documentation
+
+- [docs/WORKFLOW.md](docs/WORKFLOW.md): every task walked as a new user, each one a test, with
+  the presses checked against the hardware's guide.
+- [PARITY.md](PARITY.md): each behaviour of the hardware, its status here and its proof.
+- [docs/listening.md](docs/listening.md): what to listen for in the demo renders.
+- [docs/target-bench.md](docs/target-bench.md): Linux touchscreen machines and the Raspberry
+  Pi, and the benches that say whether it keeps up.
 
 | Crate | Contents |
 | --- | --- |
@@ -134,29 +188,3 @@ test that proves it.
 | `reel-core` | sound model, modulation, sequencers and the clock, the instrument the audio callback runs, the mixer and master, mixdown recording and offline renders |
 | `reel-audio` | audio output and sound input by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser and MIDI output |
 | `reel-app` | the panel model, window, drawing and input, offscreen renderer, settings and session files |
-
-## Build and test
-
-Requires a current stable Rust (edition 2024) and [just](https://github.com/casey/just).
-
-```
-just build
-just check          # format check, clippy, tests
-just demos <dir>    # render the demo WAVs into <dir> and print measurements
-just listen <dir>   # render each effect, modulator, both samplers and a mixdown
-just cost           # what the audio callback costs on this machine
-just run            # open the window
-```
-
-Settings live in the platform's config folder and sounds in its data folder;
-`REELSYNTH_CONFIG_DIR` and `REELSYNTH_DATA_DIR` move them. Tests never touch either: they use
-temporary folders and a null audio backend. Setting `REELSYNTH_PNG_DIR` makes the screen tests
-and new-user walks write their pictures there.
-
-Cargo builds into `.build-private/` in the checkout.
-
-- `docs/WORKFLOW.md`: every task walked as a new user, with the test that walks it.
-- `docs/listening.md`: what to listen for in the demo renders. Golden renders, once the owner
-  approves them, are regression fixtures: they catch a sound changing, not a sound being wrong.
-- `docs/target-bench.md`: installing on a Linux touchscreen machine or a Raspberry Pi, and the
-  benches that say whether it keeps up.
