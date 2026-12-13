@@ -36,6 +36,12 @@ fn main() -> ExitCode {
             }
         }),
         Job::Device { opts, seconds } => bench::device(&opts, seconds, &mut say),
+        Job::Listen(dir) => reel_app::listen::write(&dir).map(|lines| {
+            println!("Listening set in {}:", dir.display());
+            for l in lines {
+                println!("  {l}");
+            }
+        }),
         Job::Icons(dir) => reel_app::icon::write_pngs(&dir).map(|w| {
             for p in w {
                 println!("wrote {}", p.display());

@@ -1,0 +1,182 @@
+# Walks: every task as a new user does it
+
+Each walk below is a test that uses the app the way someone new to it would. The test presses
+only what the screen names, and only through the panel: taps, keys and encoders. After every
+step it checks two things: that the text fits the window, and that the line at the top says what
+to do next. To save a picture of each step at 1280x800, 800x480 and 400x800, set
+`REELSYNTH_PNG_DIR`:
+
+```sh
+REELSYNTH_PNG_DIR=<dir> just test -p reel-app --test walk_tape
+```
+
+Each walk writes its pictures into its own folder, `<dir>/walk-*`. That folder also gets
+`steps.tsv`, which lists each step with the hint and the status shown at that moment.
+
+The walks run on a simulated sound output, inputs and MIDI keyboard. They open no device and no
+window.
+
+## 1. First run: choose an output, play, add a MIDI keyboard
+
+Test: `walk_first_run.rs` `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`.
+Pictures: `walk-first-run`.
+
+1. The app opens on the system's default output, and a key already plays.
+2. Press MENU, then Settings. Choose the USB interface and close: a key still plays, now
+   through the USB interface.
+3. Open MENU, then Settings again. Choose the MIDI keyboard and close: its notes play.
+
+Proven:
+
+- Each choice is kept.
+- A missing device is shown, never silently replaced.
+
+## 2. Play a sound and change it
+
+Test: `walk_sound.rs` `play_a_sound_and_change_it`. Pictures: `walk-sound`.
+
+1. Play a note, then turn the four encoders.
+2. T2 opens the envelope. Change the attack.
+3. SHIFT on T1 lists the engines. Choose String and turn its encoders.
+4. Key 2 picks another sound. Key 1 comes back to the edited one.
+5. MENU, then "Undo changes since the last save" brings the saved sound back.
+
+Proven:
+
+- Every encoder changes what is heard.
+- The display names each encoder's job.
+- Changing the engine keeps the envelope, effect and modulator.
+
+## 3. Add an effect and a modulator and hear them
+
+Test: `walk_effects.rs` `add_an_effect_and_a_modulator_and_hear_them`. Pictures: `walk-effects`.
+
+1. Hold a key and let go to hear the sound dry.
+2. Choose Delay from MENU, or by pressing SHIFT on T3. Hold a key and let go again: the echo is
+   heard.
+3. Turn up the feedback, and sync the delay to the tempo.
+4. On T4, SHIFT lists the modulators. Choose Tremolo and hear the level pulse. Speed it up.
+5. Switch both off: the sound is dry again.
+
+Proven: every change is measured in the audio the walk records, not only on the screen.
+
+## 4. Sample a sound and play it on keys; make a drum kit; load a file
+
+Tests in `walk_samplers.rs`:
+
+- `sample_a_sound_and_play_it_on_keys`, pictures in `walk-sampler`;
+- `make_a_drum_kit`, pictures in `walk-drum-kit`;
+- `a_wav_file_plays_on_one_tap_and_loads_on_the_second`, pictures in `walk-load-file`.
+
+Sampling a sound:
+
+1. Press SAMPLE. The input is chosen once, in Settings.
+2. Set the threshold and gain, hold REC while the source plays, then let go.
+3. Play keys: C4 sounds exactly as recorded, and other keys play it in tune.
+4. Zoom in and trim the start.
+
+Making a drum kit:
+
+1. Sample four hits.
+2. Pick a key, then LIFT, and pick another key, then DROP, to copy a slice.
+3. Loop a slice and hold it.
+4. Name the kit and save it.
+
+Loading a file: SHIFT then SAMPLE lists audio files. One tap plays a preview, and a second tap
+loads the file. A file that cannot be read is listed and says why.
+
+## 5. Record four tracks, fix one, change speed and loop
+
+Test: `walk_tape.rs` `record_four_tracks_fix_one_change_speed_and_loop`. Pictures: `walk-tape`.
+
+1. Press TAPE. T1 arms track 1.
+2. Press PLAY. The count-in sounds, then recording starts: play keys.
+3. Press STOP: the take is stored. Press << to go back to the start and listen.
+4. Do the same for tracks 2, 3 and 4, each with a different sound.
+5. Slow the tape down.
+6. Lift a take and drop it back somewhere else.
+7. Use MENU to undo, then redo.
+8. Set loop in and loop out on keys 1 and 2, then switch the loop on with key 3.
+
+Proven: what the tape plays matches what an offline render of the same edits gives, sample for
+sample.
+
+## 6. Run a sequencer and record it to tape
+
+Test: `walk_sequencer.rs` `run_a_sequencer_and_record_it_to_tape`. Pictures: `walk-sequencer`.
+
+1. The first press of SEQ lists the two sequencers. Choose the note loop.
+2. Enter eight steps with keys, including a rest.
+3. Hold C4 to play the loop, and add E4 to it.
+4. Press TEMPO. Turn the tempo down, tap it four times, then set it exactly.
+5. Add swing, and switch hold on.
+6. Choose the step grid. Tap steps 1, 5, 9 and 13 on the picture itself, then play the grid.
+7. Press TAPE, arm a track, press PLAY: the sequencer is recorded until STOP.
+
+## 7. Mix four tracks
+
+Test: `walk_mix.rs` `mix_four_tracks`. Pictures: `walk-mix`.
+
+1. Press MIXER, then PLAY. Each strip shows its level moving and the name of the sound recorded
+   on its track.
+2. The blue, green, violet and orange encoders set the levels of tracks 1 to 4. SHIFT pans.
+   SHIFT with T1 to T4 mutes a track.
+3. T2 is the EQ (raise the high band), T3 the master effect, and T4 the master out with the
+   drive.
+4. SHIFT then MIXER shows the sound path and names whatever stops the sound.
+
+Proven: each change is measured in the output.
+
+## 8. Master and export
+
+Test: `walk_export.rs` `master_and_export`. Pictures: `walk-export`.
+
+1. In MIXER, set track 2 down, switch on the master effect and raise the drive.
+2. Press MENU, then "Mixdowns: record what you hear, play, export". Press Record.
+3. Press TAPE, then PLAY, and play to the end. Press STOP.
+4. Back in Mixdowns, press "Stop recording": the mixdown is stored. Play it back.
+5. Press Record again: it asks before recording over, and starts on No.
+6. Use "Use mixdown 2 instead", then go back to mixdown 1.
+7. Choose Export. Open a folder and press "Export here": the full path of the file is shown.
+8. MENU, then "Export the four tracks as WAV files", then "Export here".
+9. MENU, then "Mix down the tape and export it" does the whole mixdown in one press, offline.
+10. MENU, then "Rename the last export".
+
+Proven: every file is read back with an independent WAV reader.
+
+- The mixdown export matches the offline render below -90 dB.
+- Each track matches its tape track exactly.
+- Nothing is written outside the chosen folder.
+- An existing file is never replaced.
+
+## 9. Quit and come back
+
+Tests in `quit_and_return.rs`:
+
+- `quit_and_come_back` (pictures in `walk-return`);
+- `quitting_while_recording_keeps_the_take`;
+- `a_killed_app_loses_nothing`.
+
+Quit and come back:
+
+1. Record, set a mix and raise the EQ's low band.
+2. Start recording a mixdown, then quit.
+3. A plain launch reopens the same mode, page, mix, head position and track names, with the
+   mixdown stored whole.
+
+Quitting while recording keeps the take.
+
+Killing the app mid-take and mid-mixdown: the next start recovers both, says so once, and leaves
+no temporary files behind.
+
+## Still unclear to a new user
+
+These were found by the walks and are not yet resolved.
+
+- Renaming the last export starts with the old name in the field, as every name field does, so
+  the old name has to be erased first.
+- The one-press mix-down runs on the window's thread: a long tape makes the window wait a moment.
+- The step grid is the only place where taps on the screen picture enter steps. Everywhere else,
+  keys do it.
+- The tape's style and its speed range are the app's own choices where the hardware's are not
+  known (see PARITY.md).

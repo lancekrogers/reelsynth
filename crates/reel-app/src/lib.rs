@@ -5,6 +5,7 @@ pub mod bench;
 pub mod dirs;
 pub mod host;
 pub mod icon;
+pub mod listen;
 pub mod panel;
 pub mod session;
 pub mod settings;

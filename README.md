@@ -138,6 +138,7 @@ Requires a current stable Rust (edition 2024) and [just](https://github.com/case
 just build
 just check          # format check, clippy, tests
 just demos <dir>    # render the demo WAVs into <dir> and print measurements
+just listen <dir>   # render each effect, modulator, both samplers and a mixdown
 just cost           # what the audio callback costs on this machine
 just run            # open the window
 ```
@@ -148,3 +149,8 @@ temporary folders and a null audio backend. Setting `REELSYNTH_PNG_DIR` makes th
 and new-user walks write their pictures there.
 
 Cargo builds into `.build-private/` in the checkout.
+
+- `docs/WORKFLOW.md`: every task walked as a new user, with the test that walks it.
+- `docs/listening.md`: what to listen for in the demo renders.
+- `docs/target-bench.md`: installing on a Linux touchscreen machine or a Raspberry Pi, and the
+  benches that say whether it keeps up.
