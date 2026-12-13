@@ -16,60 +16,60 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 3 |
-| partial | 40 |
-| later | 129 |
+| done | 27 |
+| partial | 28 |
+| later | 117 |
 | out | 9 |
 | unconfirmed | 11 |
 | **total** | **192** |
 
-Of the `later` rows, 83 are planned in this version, 41 come after it, and 5 are not yet placed.
+Of the `later` rows, 71 are planned in this version, 41 come after it, and 5 are not yet placed.
 
 ## Modes and sounds
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| M1 | Four modes: synth, drum, tape, mixer; the four keys under the screen change meaning with the mode | later |  | Panel work |
+| M1 | Four modes: synth, drum, tape, mixer; the four keys under the screen change meaning with the mode | partial | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | The four modes and their screen keys are on the panel; tape and mixer screens show and say which version brings them |
 | M2 | A sound is four modules: engine, envelope, effect, modulator | partial | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `save_and_load_round_trip_exactly` | The model holds all four; effect and modulator sound in sound-design work |
-| M3 | Keys 1-8 pick one of eight sound slots in synth and in drum mode | partial | `selecting_a_slot_plays_its_sound` | Keys in panel work |
+| M3 | Keys 1-8 pick one of eight sound slots in synth and in drum mode | done | `selecting_a_slot_plays_its_sound`; `play_a_sound_and_change_it` | Keys 1-8 on the panel, number keys 1-8 on a computer keyboard |
 | M4 | In tape and mixer mode keys 1-8 are performance keys | later |  | Tape work |
 | M5 | In tape mode the four keys pick tracks 1-4 | later |  | Tape work |
 | M6 | In mixer mode the four keys open mixer, EQ, master effect and master out | later |  | Mix-and-output work |
 | M7 | A tuner for an external sound | later |  | After the first version: input processing is out |
-| M8 | Revert a sound to its last saved version | partial | `revert_restores_the_last_save_and_load` | Key in panel work |
+| M8 | Revert a sound to its last saved version | done | `revert_restores_the_last_save_and_load`; `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `play_a_sound_and_change_it` | SHIFT then SYNTH or DRUM, Shift+F5/F6, or the MENU |
 | M9 | Erase a track, confirmed first | partial | `undo_then_redo_is_sample_identical` | Erase is a history step (the newer model has undo); confirmation in tape work |
 | M10 | A signal path screen | later |  | Mix-and-output work |
-| M11 | Randomise the loaded sound | partial | `randomise_stays_in_range_and_keeps_envelope_and_play` | Engine, effect and modulator values; envelope and play mode kept; key in panel work |
-| M12 | Change only the engine, keeping envelope, effect and modulator | partial | `swapping_the_engine_keeps_envelope_effect_modulator_and_play` | Chooser in panel work |
-| M13 | Load a whole sound into a slot | partial | `revert_restores_the_last_save_and_load`; `save_and_load_round_trip_exactly` | List in panel work |
-| M14 | Choosers for the effect and the modulator | later |  | Sound-design work |
+| M11 | Randomise the loaded sound | partial | `randomise_stays_in_range_and_keeps_envelope_and_play`; `every_menu_task_runs_and_leaves_a_status` | From the MENU; the drop key it sits on arrives with the tape |
+| M12 | Change only the engine, keeping envelope, effect and modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `play_a_sound_and_change_it` | SHIFT then T1 opens the engine chooser |
+| M13 | Load a whole sound into a slot | done | `revert_restores_the_last_save_and_load`; `save_and_load_round_trip_exactly`; `every_screen_renders_at_three_sizes_and_its_text_fits` | SHIFT then a sound key lists the starting and saved sounds |
+| M14 | Choosers for the effect and the modulator | partial | `every_screen_renders_at_three_sizes_and_its_text_fits`; `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | SHIFT then T3 or T4 opens the chooser; effects and modulators sound in a later version |
 | M15 | Nothing to save by hand: tape and sounds are kept as they change | partial | `saved_tape_loads_into_a_new_instance_identically` | Tapes save atomically; autosave of everything in mix-and-output work |
-| M16 | Save a sound by holding its key; the copy is named from the date and time | partial | `a_save_without_a_name_is_named_from_the_date_and_time` | The hold in panel work; the name uses UTC until the app passes local time |
+| M16 | Save a sound by holding its key; the copy is named from the date and time | done | `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `a_save_without_a_name_is_named_from_the_date_and_time` | Hold the key 2 s, or MENU 'Save this sound'; the name uses UTC |
 
 ## Panel and hardware
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | later |  | Panel work |
+| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | partial | `every_touch_target_is_at_least_44_points`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Mode keys, screen, T1-T4, four encoders, SHIFT, sound keys, octave keys, help, MENU and keyboard; tape keys, transport, tempo and sequencer key come with their features |
 | H2 | Keyboard size | unconfirmed |  | Chosen: on-screen keys, computer keyboard rows and a MIDI keyboard, with octave shift (panel work) |
-| H3 | Octave shift with the arrow keys in synth and drum mode | later |  | Panel work |
-| H4 | Holding help while playing shows the note name | later |  | Panel work |
+| H3 | Octave shift with the arrow keys in synth and drum mode | done | `each_screen_names_its_four_encoders`; `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | OCT - and OCT + on the panel, Z and X or Left and Right on a computer keyboard, nine octaves |
+| H4 | Holding help while playing shows the note name | partial | `play_a_sound_and_change_it` | The display always shows the last note and velocity; help shows the job of each encoder |
 | H5 | Audio in and out and MIDI through the computer's devices | later |  | Output in panel work, input in sound-design work |
 | H6 | Bluetooth MIDI | later |  | After the first version |
 | H7 | Radio receive and transmit | out |  | No radio in a computer |
 | H8 | Speaker and microphone | later |  | The computer's own devices: output in panel work, input in sound-design work |
 | H9 | Tilt and motion sensors | out |  | A laptop has none; L2 and Q7 use them |
 | H10 | Battery and charging | out |  | Hardware |
-| H11 | Screen elements coloured like the encoder that changes them | later |  | Panel work |
-| H12 | An animated picture per engine | later |  | Panel work, drawn from scratch |
+| H11 | Screen elements coloured like the encoder that changes them | done | `every_screen_renders_at_three_sizes_and_its_text_fits`; `no_pixel_is_left_undrawn_or_broken` | Every picture element takes the colour of the encoder that changes it |
+| H12 | An animated picture per engine | done | `every_screen_renders_at_three_sizes_and_its_text_fits`; `no_pixel_is_left_undrawn_or_broken` | FM operators and routing per topology, a vibrating string, the bent phase wave; drawn from scratch |
 
 ## Synth engines
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| E1 | Four-operator FM engine: amount, frequency, topology, detune | partial | `fm_sidebands_sit_at_carrier_plus_minus_n_times_modulator`; `fm_amount_controls_sideband_level`; `bright_settings_alias_far_less_at_c7_with_oversampling` | Engine proven; panel to come (panel work) |
-| E2 | Waveguide string engine: tension, decay, detune, impulse type | partial | `string_pitch_tracks_note_within_three_cents`; `string_decays_and_tension_lengthens_it` | Engine proven; panel to come (panel work) |
-| E3 | Phase distortion engine: shift, amount, filter, tilt | partial | `phase_spectrum_widens_with_distortion_amount`; `phase_filter_closes_distortion_over_the_note` | Engine proven; panel to come (panel work) |
+| E1 | Four-operator FM engine: amount, frequency, topology, detune | done | `fm_sidebands_sit_at_carrier_plus_minus_n_times_modulator`; `fm_amount_controls_sideband_level`; `play_a_sound_and_change_it` | Engine and panel |
+| E2 | Waveguide string engine: tension, decay, detune, impulse type | done | `string_pitch_tracks_note_within_three_cents`; `string_decays_and_tension_lengthens_it`; `play_a_sound_and_change_it` | Engine and panel |
+| E3 | Phase distortion engine: shift, amount, filter, tilt | done | `phase_spectrum_widens_with_distortion_amount`; `phase_filter_closes_distortion_over_the_note`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Engine and panel |
 | E4 | Engine stacking up to six oscillators | later |  | After the first version: other engines |
 | E5 | Raw wave-shaper engine with octave, detune and ring modulation | later |  | After the first version: other engines |
 | E6 | Engine of two square waves with filter and modulation | later |  | After the first version: other engines |
@@ -97,14 +97,14 @@ Of the `later` rows, 83 are planned in this version, 41 come after it, and 5 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| V1 | Attack, decay, sustain, release envelope on the second screen key | partial | `release_starts_from_current_level`; `no_click_at_note_off` | Engine proven; screen to come (panel work) |
-| V2 | Polyphonic play, eight voices | partial | `polyphony_caps_and_steals`; `every_mode_plays_every_engine`; `every_play_mode_with_glide_and_bend_allocates_nothing` | The play-mode screen in panel work |
-| V3 | Mono play | partial | `mono_plays_one_voice_and_returns_to_the_held_note`; `legato_keeps_the_envelope_and_mono_restarts_it_from_where_it_is` | Newest key sounds; a new key restarts the envelope from its current level; the screen in panel work |
-| V4 | Legato play | partial | `legato_keeps_the_envelope_and_mono_restarts_it_from_where_it_is`; `mono_plays_one_voice_and_returns_to_the_held_note` | The screen in panel work |
-| V5 | Unison play | partial | `unison_voices_spread_by_the_set_width`; `unison_is_about_as_loud_as_one_voice_and_never_clips` | Eight voices over a spread in cents (default 20, our choice); the screen in panel work |
-| V6 | Portamento | partial | `portamento_reaches_the_target_in_the_set_time`; `string_glide_and_bend_do_not_click` | Glide linear in semitones over the set time, in mono, legato and unison; the screen in panel work |
-| V7 | Pitch-bend range | partial | `bend_of_two_semitones_measures_two_hundred_cents_on_every_engine`; `a_bent_string_sounds_like_the_note_it_reaches` | Bend input from MIDI and the screen in panel work |
-| V8 | Sound volume | partial | `volume_scales_the_output_exactly` | The screen in panel work |
+| V1 | Attack, decay, sustain, release envelope on the second screen key | done | `release_starts_from_current_level`; `no_click_at_note_off`; `play_a_sound_and_change_it` | T2 screen with the four times and levels |
+| V2 | Polyphonic play, eight voices | done | `polyphony_caps_and_steals`; `every_mode_plays_every_engine`; `every_play_mode_with_glide_and_bend_allocates_nothing`; `each_screen_names_its_four_encoders` | The play-mode row is on the panel (SHIFT on the envelope screen) |
+| V3 | Mono play | done | `mono_plays_one_voice_and_returns_to_the_held_note`; `legato_keeps_the_envelope_and_mono_restarts_it_from_where_it_is`; `each_screen_names_its_four_encoders` | Newest key sounds; a new key restarts the envelope from its current level; on the play-mode row of the panel |
+| V4 | Legato play | done | `legato_keeps_the_envelope_and_mono_restarts_it_from_where_it_is`; `mono_plays_one_voice_and_returns_to_the_held_note`; `each_screen_names_its_four_encoders` | On the play-mode row of the panel |
+| V5 | Unison play | done | `unison_voices_spread_by_the_set_width`; `unison_is_about_as_loud_as_one_voice_and_never_clips`; `each_screen_names_its_four_encoders` | Eight voices over a spread in cents (default 20, our choice); on the play-mode row of the panel |
+| V6 | Portamento | done | `portamento_reaches_the_target_in_the_set_time`; `string_glide_and_bend_do_not_click`; `each_screen_names_its_four_encoders` | Glide linear in semitones over the set time, in mono, legato and unison; on the play-mode row of the panel |
+| V7 | Pitch-bend range | done | `bend_of_two_semitones_measures_two_hundred_cents_on_every_engine`; `a_bent_string_sounds_like_the_note_it_reaches`; `each_screen_names_its_four_encoders` | Bend input from MIDI and on the play-mode row of the panel |
+| V8 | Sound volume | done | `volume_scales_the_output_exactly`; `each_screen_names_its_four_encoders` | On the play-mode row of the panel |
 
 ## Effects
 
@@ -285,14 +285,14 @@ Of the `later` rows, 83 are planned in this version, 41 come after it, and 5 are
 | U1 | The lift buffer is shown and named | later |  | Tape work |
 | U2 | A warning before a pass overdubs material | later |  | Tape work |
 | U3 | The armed state blinks with plain text | later |  | Tape work |
-| U4 | Shifted functions revealed while SHIFT is held; an on-screen SHIFT latch | later |  | Panel work |
-| U5 | Parameter names and values always shown | later |  | Panel work |
+| U4 | Shifted functions revealed while SHIFT is held; an on-screen SHIFT latch | done | `shift_works_held_and_as_tap_then_tap`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Held SHIFT shows the shifted row; tapped SHIFT latches and lights |
+| U5 | Parameter names and values always shown | done | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Each encoder shows its name and value, the shifted value beneath |
 | U6 | Rename a sound in the app; saved state shown | partial | `file_names_stay_in_the_folder_and_never_collide`; `revert_restores_the_last_save_and_load` | Rename and a changed flag in the model; screen in panel work |
-| U7 | Different words for changing the engine and loading a sound | later |  | Panel work (the model names them swap_engine and load) |
+| U7 | Different words for changing the engine and loading a sound | done | `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | 'Change the engine, keep the rest' and 'Load another sound' |
 | U8 | A visible sequencer chooser | later |  | Sound-design work |
 | U9 | Larger edit targets in the step sequencer | later |  | Sound-design work |
 | U10 | Show what each encoder memory holds | later |  | After the first version with T34 |
-| U11 | Feedback on every encoder step | later |  | Panel work |
+| U11 | Feedback on every encoder step | done | `turning_past_a_limit_says_so_and_stepped_values_move_one_state` | Every step shows the new value; a turn at a limit says so |
 | U12 | Waveform with slice markers | later |  | Sound-design work |
-| U13 | A screen and keys sized for the computer | later |  | Panel work |
+| U13 | A screen and keys sized for the computer | done | `every_touch_target_is_at_least_44_points`; `menu_rows_fit_and_are_tall_enough_at_every_size` | Targets of at least 44 points at 1280x800, 800x480 and 400x800 (black keys excepted, decisions) |
 | U14 | Normal file dialogs | later |  | Mix-and-output work |

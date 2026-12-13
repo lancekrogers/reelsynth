@@ -156,6 +156,11 @@ impl PanelInput {
                     }
                 }
                 Event::PointerMoved(pos) if !quiet => self.moved(Source::Mouse, *pos, l, v, &mut out),
+                Event::PointerGone => match self.grabs.remove(&Source::Mouse) {
+                    Some(Grab::Key(_)) => out.push(Action::KeyUp { source: Source::Mouse }),
+                    Some(Grab::Control(c)) => out.push(Action::Release(c)),
+                    _ => {}
+                },
                 Event::MouseWheel { unit, delta, .. } => self.wheel(*unit, delta.y, l, v, &mut out),
                 Event::Key { key, pressed, repeat, modifiers, .. } => {
                     self.modifiers(modifiers, &mut out);
