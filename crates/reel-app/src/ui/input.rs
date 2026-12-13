@@ -171,7 +171,7 @@ impl PanelInput {
                 },
                 Event::MouseWheel { unit, delta, .. } => self.wheel(*unit, delta.y, l, v, &mut out),
                 Event::Key { key, physical_key, pressed, repeat, modifiers } => {
-                    self.modifiers(modifiers, &mut out);
+                    self.modifiers(modifiers, v.typing, &mut out);
                     self.key(physical_key.unwrap_or(*key), *pressed, *repeat, modifiers, v, &mut out);
                 }
                 Event::Text(t) if v.typing => out.extend(t.chars().map(Action::Type)),
@@ -179,12 +179,13 @@ impl PanelInput {
                 _ => {}
             }
         }
-        self.modifiers(&mods, &mut out);
+        self.modifiers(&mods, v.typing, &mut out);
         out
     }
 
     /// SHIFT on the computer keyboard works like the panel's SHIFT: held, or tapped to latch.
-    pub fn modifiers(&mut self, m: &Modifiers, out: &mut Vec<Action>) {
+    /// While a name is typed, Shift makes capitals and is not the panel's SHIFT.
+    pub fn modifiers(&mut self, m: &Modifiers, typing: bool, out: &mut Vec<Action>) {
         let command = m.ctrl || m.alt || m.command || m.mac_cmd;
         if command && !self.command {
             self.release_keys(out);
@@ -192,6 +193,9 @@ impl PanelInput {
         self.command = command;
         if m.shift != self.shift {
             self.shift = m.shift;
+            if typing {
+                return;
+            }
             out.push(if m.shift { Action::Press(Control::Shift) } else { Action::Release(Control::Shift) });
         }
     }
@@ -211,7 +215,7 @@ impl PanelInput {
             out.push(Action::Press(c));
             Grab::Control(c)
         } else if let Some((lane, at)) = l.lane_at(p).filter(|_| v.tape.is_some() && v.list.is_none()) {
-            out.push(Action::TapeTouch { lane, at });
+            out.push(Action::TapeTouch { lane, at, first: true });
             Grab::Lane(lane)
         } else {
             Grab::Nothing
@@ -244,7 +248,7 @@ impl PanelInput {
             Grab::Lane(lane) => {
                 let r = l.picture();
                 let at = ((p.x - r.left()) / r.width().max(1.0)).clamp(0.0, 1.0);
-                out.push(Action::TapeTouch { lane: *lane, at });
+                out.push(Action::TapeTouch { lane: *lane, at, first: false });
             }
             Grab::List { start, scroll, moved } => {
                 let dy = *start - p.y;

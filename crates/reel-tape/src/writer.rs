@@ -36,6 +36,10 @@ pub enum WriterNote {
         error: String,
         pass: Option<PathBuf>,
     },
+    /// The recording on `track` is over and every note about it has been sent.
+    Ended {
+        track: usize,
+    },
 }
 
 /// Drains what the callback recorded into a pass file on disk, and at the end of a pass (or
@@ -144,9 +148,15 @@ impl Writer {
         {
             self.fail(e.to_string());
         }
-        if self.track.is_some() && self.pass.is_some() {
+        if self.track.is_some() {
             self.commit();
-            self.track = None;
+            self.end();
+        }
+    }
+
+    fn end(&mut self) {
+        if let Some(track) = self.track.take() {
+            let _ = self.notes.send(WriterNote::Ended { track });
         }
     }
 
@@ -166,7 +176,7 @@ impl Writer {
             }
             Rec::End => {
                 self.commit();
-                self.track = None;
+                self.end();
             }
         }
     }

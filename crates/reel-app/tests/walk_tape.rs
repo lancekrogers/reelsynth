@@ -81,7 +81,7 @@ fn record_four_tracks_fix_one_change_speed_and_loop() {
             "press SYNTH or DRUM, then a key 1-8",
             Press::Control(Control::Mode(Mode::Synth)),
         );
-        w.step(&format!("sound-{}", t + 1), "", Press::Control(Control::Sound(t)));
+        w.step(&format!("sound-{}", t + 1), "keys 1-8 pick a sound", Press::Control(Control::Sound(t)));
         w.step(&format!("tape-again-{}", t + 1), "TAPE", Press::Control(Control::Mode(Mode::Tape)));
         record_track(&mut w, t, key, &format!("REC records on track {}", t + 1));
     }

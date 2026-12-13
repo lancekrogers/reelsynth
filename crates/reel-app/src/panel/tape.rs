@@ -76,6 +76,8 @@ pub struct TapeState {
     pub erase_tape: Option<String>,
     /// How long the last tape switch took, in milliseconds.
     pub switch_ms: Option<f64>,
+    /// The picture's left edge when the touch on it began, so a drag does not chase the head.
+    pub touch_from: Option<f64>,
     pub(super) pressed: [Option<f64>; 8],
     pub(super) wind: Option<(i8, f64)>,
     pub(super) wind_latched: bool,
@@ -104,6 +106,7 @@ impl Default for TapeState {
             naming: None,
             erase_tape: None,
             switch_ms: None,
+            touch_from: None,
             pressed: [None; 8],
             wind: None,
             wind_latched: false,
@@ -234,9 +237,7 @@ pub(super) fn ensure_disk(m: &mut Model) -> Result<(), String> {
 
 /// Hands the tape and the transport settings to a newly opened output.
 pub fn attach(m: &mut Model) {
-    if m.tape.live.recording.is_none() {
-        m.tape.watch_off();
-    }
+    m.tape.watch_off();
     let Some(l) = link(m) else { return };
     let t = &m.tape.tape;
     l.set_tape(t.shared_store(), t.snapshot(), t.capacity, t.folder().map(|p| p.to_path_buf()));
@@ -286,7 +287,6 @@ pub fn tick(m: &mut Model) {
         for n in left {
             note(m, n);
         }
-        m.tape.watch = None;
     }
     let Some(l) = link(m) else { return };
     let st = &l.status;
@@ -321,13 +321,8 @@ pub fn tick(m: &mut Model) {
     for f in st.take_faults() {
         m.status = format!("Tape audio could not be read and plays as silence: {}", f.message);
     }
-    let notes = l.notes();
-    let any = !notes.is_empty();
-    for n in notes {
+    for n in l.notes() {
         note(m, n);
-    }
-    if any && m.tape.live.recording.is_none() && !m.tape.live.flushing {
-        m.tape.watch = None;
     }
 }
 
@@ -347,7 +342,7 @@ fn note(m: &mut Model, n: WriterNote) {
             let edge = w.and_then(|w| w.edge);
             m.status = if let Some(e) = edge.filter(|_| peak <= 0.0 && end - start < RATE as i64 / 10) {
                 let at = if e == EDGE_END { "end" } else { "start" };
-                format!("Nothing recorded on track {t}: the tape was already at its {at}. Move the head first")
+                format!("Track {t} recorded almost nothing: the tape was already at its {at}. Move the head first")
             } else if peak <= 0.0 && w.is_some_and(|w| w.level <= 0.0) {
                 format!("Track {t} recorded {len} of silence: the record level is 0 (orange encoder)")
             } else if peak <= 0.0 {
@@ -386,6 +381,7 @@ fn note(m: &mut Model, n: WriterNote) {
             m.status = text.clone();
             m.tape.failed = Some(text);
         }
+        WriterNote::Ended { .. } => m.tape.watch = None,
     }
 }
 
@@ -520,7 +516,7 @@ pub struct TapeView {
 pub fn picture(m: &Model) -> TapeView {
     let t = &m.tape;
     let span = ZOOMS[t.zoom] * RATE as f64;
-    let start = (t.live.head - span / 4.0).max(0.0);
+    let start = view_start(m);
     let frac = |p: f64| ((p - start) / span) as f32;
     let lanes = std::array::from_fn(|k| {
         t.tape.tracks[k]
@@ -556,9 +552,13 @@ pub fn lifted_words(tape: &Tape) -> String {
     }
 }
 
-/// Where a touch at `at` (0 to 1 across the picture) is on the tape.
-pub fn touch_position(m: &Model, at: f32) -> f64 {
+/// The tape position at the picture's left edge.
+pub fn view_start(m: &Model) -> f64 {
+    (m.tape.live.head - ZOOMS[m.tape.zoom] * RATE as f64 / 4.0).max(0.0)
+}
+
+/// Where a touch at `at` (0 to 1 across a picture starting at `start`) is on the tape.
+pub fn touch_position(m: &Model, start: f64, at: f32) -> f64 {
     let span = ZOOMS[m.tape.zoom] * RATE as f64;
-    let start = (m.tape.live.head - span / 4.0).max(0.0);
     (start + at.clamp(0.0, 1.0) as f64 * span).min(m.tape.tape.capacity as f64)
 }

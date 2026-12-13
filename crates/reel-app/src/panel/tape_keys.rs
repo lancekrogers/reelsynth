@@ -571,12 +571,15 @@ pub(super) fn overdub_note(m: &Model, t: usize) -> &'static str {
 }
 
 /// A tap or drag on the tape picture: that lane's track, the head to that place.
-pub(super) fn touch(m: &mut Model, lane: usize, at: f32) {
+pub(super) fn touch(m: &mut Model, lane: usize, at: f32, first: bool) {
     if m.tape.live.recording.is_some() {
         m.status = "The head stays where it is while recording; STOP first".into();
         return;
     }
-    let to = super::tape::touch_position(m, at);
+    if first || m.tape.touch_from.is_none() {
+        m.tape.touch_from = Some(super::tape::view_start(m));
+    }
+    let to = super::tape::touch_position(m, m.tape.touch_from.unwrap_or(0.0), at);
     m.pages[Mode::Tape.index()] = lane.min(3);
     if let Some(l) = link(m) {
         l.seek(to);

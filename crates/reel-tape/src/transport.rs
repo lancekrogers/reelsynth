@@ -279,6 +279,7 @@ impl Transport {
     fn jump(&mut self, to: f64) {
         let to = to.clamp(0.0, self.deck.capacity.max(0) as f64);
         match self.recording {
+            Some(_) if (to - self.head).abs() < 0.5 => {}
             Some(track) if !self.flushing => {
                 self.flushing = true;
                 self.finish_flush(usize::MAX);

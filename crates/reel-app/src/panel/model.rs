@@ -178,7 +178,7 @@ impl Model {
                 self.key_down(key, source, position);
             }
             Action::Row(r) => lists::row(self, r),
-            Action::TapeTouch { lane, at } => tape_keys::touch(self, lane, at),
+            Action::TapeTouch { lane, at, first } => tape_keys::touch(self, lane, at, first),
             Action::Type(c) => super::browser::typed(self, c),
             Action::Tick(now) => self.tick(now),
         }
@@ -294,7 +294,7 @@ impl Model {
             self.send_sound();
         }
         self.status = match m {
-            Mode::Synth | Mode::Drum => format!("{} mode: {}", m.label(), self.sound().name),
+            Mode::Synth | Mode::Drum => format!("{} mode: {}; keys 1-8 pick a sound", m.label(), self.sound().name),
             Mode::Tape => format!(
                 "Tape mode, track {}: REC arms, PLAY plays; the keys play {}",
                 tape::track(self) + 1,

@@ -202,6 +202,8 @@ pub enum Action {
     TapeTouch {
         lane: usize,
         at: f32,
+        /// The touch begins here; later ones drag.
+        first: bool,
     },
     /// Text typed while a name is being edited, or Backspace (`\u{8}`), Enter (`\n`) or
     /// Escape (`\u{1b}`).

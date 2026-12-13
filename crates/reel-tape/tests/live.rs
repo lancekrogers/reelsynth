@@ -26,7 +26,10 @@ fn record_overdub_and_a_second_track_match_the_offline_tape() {
     let mut r = Rig::new(disk_tape(&dir), RATE as f32);
     let (a, b, c) = (phrase(1, 1.0), phrase(2, 0.7), phrase(3, 1.3));
     let n1 = r.record(0, 4410.0, &a);
-    assert!(matches!(n1[..], [WriterNote::Committed { track: 0, start: 4410, .. }]), "{n1:?}");
+    assert!(
+        matches!(n1[..], [WriterNote::Committed { track: 0, start: 4410, .. }, WriterNote::Ended { track: 0 }]),
+        "{n1:?}"
+    );
     r.record(0, 8820.0, &b);
     r.record(1, 0.0, &c);
 
@@ -159,7 +162,7 @@ fn a_stalled_writer_still_gets_the_start_and_end_of_a_pass() {
         r.t.process(&[[0.0; 2]; 256], &mut out);
     }
     let notes = r.settle();
-    assert!(matches!(notes[..], [WriterNote::Committed { track: 2, .. }]), "{notes:?}");
+    assert!(matches!(notes[..], [WriterNote::Committed { track: 2, .. }, WriterNote::Ended { track: 2 }]), "{notes:?}");
     assert!(r.panel.status.lost() > 0, "the overrun is counted, so the panel can say why");
 }
 
@@ -366,7 +369,7 @@ fn threads_record_and_commit_without_pumping() {
             break;
         }
     }
-    assert!(matches!(notes[..], [WriterNote::Committed { track: 0, .. }]), "{notes:?}");
+    assert!(matches!(notes[..], [WriterNote::Committed { track: 0, .. }, WriterNote::Ended { track: 0 }]), "{notes:?}");
     assert!(threads.alive());
     drop(panel);
     drop(threads);

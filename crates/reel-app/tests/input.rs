@@ -364,3 +364,36 @@ fn list_keys_move_change_and_choose() {
     r.feed(key(Key::ArrowRight, Modifiers::NONE));
     assert_eq!(r.m.octave, 1, "with no list open, Right is an octave up");
 }
+
+#[test]
+fn a_typed_name_takes_capitals_without_leaving_shift_on() {
+    let mut r = Rig::new();
+    press(&mut r.m, Control::Mode(reel_app::panel::Mode::Tape));
+    reel_app::panel::run_cmd(&mut r.m, reel_app::panel::Cmd::Tapes);
+    reel_app::panel::browser::run(&mut r.m, reel_app::panel::browser::Item::Rename);
+    r.feed(vec![ev(Key::Backspace, None, true, Modifiers::NONE)]);
+    r.feed_with(vec![ev(Key::B, None, true, Modifiers::SHIFT), Event::Text("B".into())], Modifiers::SHIFT);
+    r.feed_with(vec![ev(Key::B, None, false, Modifiers::SHIFT)], Modifiers::SHIFT);
+    let a = r.feed(vec![Event::Text("ass".into()), ev(Key::A, None, true, Modifiers::NONE)]);
+    assert_eq!(downs(&a), 0, "letters type instead of playing");
+    r.feed(vec![ev(Key::Enter, None, true, Modifiers::NONE)]);
+    assert_eq!(r.m.tape.tape.name, "Bass");
+    assert!(!r.m.shift(), "SHIFT is not left on by a capital letter");
+}
+
+#[test]
+fn a_click_on_a_drawn_take_moves_the_head_and_picks_its_track() {
+    let mut r = Rig::new();
+    press(&mut r.m, Control::Mode(reel_app::panel::Mode::Tape));
+    let take = vec![[0.5f32, 0.5]; 44_100];
+    r.m.tape.tape.record(2, 0.0, &take, |_| 1.0, reel_tape::WriteModel::Resampled);
+    let p = r.l.picture();
+    let lane_h = p.height() / 4.0;
+    let at = pos2(p.left() + p.width() * 0.025, p.top() + lane_h * 2.5);
+    r.feed(click(at));
+    assert_eq!(reel_app::panel::tape::track(&r.m), 2, "{}", r.m.status);
+    let want = 0.025 * 20.0 * 44_100.0;
+    assert!((r.m.tape.live.head - want).abs() < 50.0, "{} vs {want}", r.m.tape.live.head);
+    let v = View::of(&r.m).tape.unwrap();
+    assert!(v.lanes[2].iter().any(|t| t.2), "the clicked take is the one under the head");
+}

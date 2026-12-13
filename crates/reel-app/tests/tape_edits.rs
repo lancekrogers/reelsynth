@@ -99,17 +99,28 @@ fn an_overdub_is_announced_before_it_starts() {
 fn tapping_a_lane_picks_the_track_and_moves_the_head() {
     let mut b = tape_bench("te-touch");
     b.record(0, 0.5);
-    b.m.act(Action::TapeTouch { lane: 2, at: 0.0 });
+    b.m.act(Action::TapeTouch { lane: 2, at: 0.0, first: true });
     assert_eq!(reel_app::panel::tape::track(&b.m), 2);
     b.pull(0.05);
     assert!(b.head() < 1.0, "{}", b.head());
     let at = 0.25 * RATE as f32 / (20.0 * RATE as f32);
-    b.m.act(Action::TapeTouch { lane: 0, at });
+    b.m.act(Action::TapeTouch { lane: 0, at, first: true });
     b.pull(0.05);
     assert!((b.head() - 0.25 * RATE as f64).abs() < 2.0, "{}", b.head());
     assert!(b.m.status.contains("track 1"), "{}", b.m.status);
     let v = View::of(&b.m).tape.unwrap();
     assert!(v.lanes[0].iter().any(|t| t.2), "the take under the head is marked");
+
+    seek(&mut b, 30.0 * SR);
+    b.m.act(Action::TapeTouch { lane: 1, at: 0.5, first: true });
+    b.pull(0.05);
+    let first = b.head();
+    for _ in 0..3 {
+        b.m.act(Action::TapeTouch { lane: 1, at: 0.5, first: false });
+        b.pull(0.05);
+    }
+    assert!((b.head() - first).abs() < 2.0, "a finger held still keeps the head still: {first} then {}", b.head());
+    assert!((first - 35.0 * SR).abs() < 2.0, "half way across a 20 s view starting at 25 s: {first}");
 }
 
 #[test]

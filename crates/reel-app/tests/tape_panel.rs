@@ -141,6 +141,11 @@ fn a_disk_error_while_recording_is_named() {
     b.settle();
     std::fs::set_permissions(&folder, keep).unwrap();
     assert!(b.m.status.contains("was not recorded"), "{}", b.m.status);
+    assert!(!b.m.tape.writing(), "a failed recording does not leave the track waiting");
+    b.press(Control::Split);
+    assert!(!b.m.status.contains("being stored"), "{}", b.m.status);
+    b.press(Control::Undo);
+    assert!(b.m.status.contains("Nothing to undo"), "{}", b.m.status);
 }
 
 #[test]

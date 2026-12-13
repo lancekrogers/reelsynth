@@ -51,6 +51,14 @@ fn screens() -> Vec<(&'static str, Setup)> {
             press(m, Control::Menu);
         }),
         ("settings", |m| reel_app::panel::run_cmd(m, reel_app::panel::Cmd::Settings)),
+        ("tape-armed-overdub", |m| {
+            press(m, Control::Mode(Mode::Tape));
+            press(m, Control::Rec);
+            press(m, Control::Rec);
+            let take = vec![[0.25f32, 0.25]; 4410];
+            m.tape.tape.record(0, 0.0, &take, |_| 1.0, reel_tape::WriteModel::Resampled);
+            press(m, Control::Rec);
+        }),
         ("tapes", |m| {
             press(m, Control::Mode(Mode::Tape));
             reel_app::panel::run_cmd(m, reel_app::panel::Cmd::Tapes);
