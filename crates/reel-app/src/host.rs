@@ -278,7 +278,10 @@ impl Host for DeviceHost {
 
     fn open_midi_out(&mut self, id: &str) -> Result<String, String> {
         if let Some(out) = self.midi_out.take() {
-            self.midi_from = out.close().or(self.midi_from.take());
+            let old = out.close();
+            if self.midi_from.is_none() {
+                self.midi_from = old;
+            }
         }
         let Some(from) = self.midi_from.take() else {
             return Err("it opens with the sound output".into());
@@ -298,7 +301,10 @@ impl Host for DeviceHost {
 
     fn close_midi_out(&mut self) {
         if let Some(out) = self.midi_out.take() {
-            self.midi_from = out.close().or(self.midi_from.take());
+            let old = out.close();
+            if self.midi_from.is_none() {
+                self.midi_from = old;
+            }
         }
     }
 

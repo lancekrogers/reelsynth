@@ -448,7 +448,10 @@ pub fn coach(m: &Model) -> Option<String> {
             "Play keys to enter notes; OCT + adds a rest, OCT - takes the last away".into()
         }
         _ if m.seq.entering => "Play keys to put notes at the cursor; OCT + moves on, OCT - empties".into(),
-        _ if m.shift() => "SHIFT on: play keys to enter notes (OCT + a rest); SHIFT again cancels".into(),
+        _ if m.shift() => match phrase(m).kind {
+            SeqKind::NoteLoop => "SHIFT on: play keys to enter notes (OCT + a rest); SHIFT again cancels".into(),
+            SeqKind::Steps => "SHIFT on: play keys to put notes on steps (OCT + moves on); SHIFT again cancels".into(),
+        },
         _ if !p.has_notes() && p.kind == SeqKind::Steps => {
             "Tap the grid to set steps, or hold SHIFT and play keys; SEQ turns it off".into()
         }
