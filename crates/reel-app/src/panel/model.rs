@@ -90,6 +90,10 @@ pub struct Model {
     pub midi_out: Option<Result<String, String>>,
     pub seq: super::sequencer::SeqState,
     pub mixer: super::mixer::MixState,
+    pub mixdown: super::mixdown::MixdownState,
+    pub export: Option<super::export::ExportDialog>,
+    /// The files the last export wrote.
+    pub last_export: Vec<std::path::PathBuf>,
 }
 
 impl Model {
@@ -144,6 +148,9 @@ impl Model {
             midi_out: None,
             seq: Default::default(),
             mixer: Default::default(),
+            mixdown: Default::default(),
+            export: None,
+            last_export: Vec::new(),
         }
     }
 
@@ -658,6 +665,7 @@ impl Model {
         }
         tape::tick(self);
         super::mixer::tick(self);
+        super::mixdown::tick(self);
         super::sampling::pump(self);
         self.level = self.host.peak().max(self.level * 0.8);
         if self.changed_at.is_some_and(|t| now - t >= SAVE_DELAY) {

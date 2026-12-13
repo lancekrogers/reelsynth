@@ -44,6 +44,10 @@ pub enum Cmd {
     Sample,
     Mute(usize),
     EqBand(usize),
+    Mixdowns,
+    BounceExport,
+    ExportTracks,
+    RenameExport,
     MasterEffectChooser,
     MasterEffectToggle,
 }
@@ -107,6 +111,10 @@ impl Cmd {
             Cmd::Sample,
             Cmd::MasterEffectChooser,
             Cmd::MasterEffectToggle,
+            Cmd::Mixdowns,
+            Cmd::BounceExport,
+            Cmd::ExportTracks,
+            Cmd::RenameExport,
         ]);
         v.extend((0..4).map(Cmd::Mute));
         v.extend((0..3).map(Cmd::EqBand));
@@ -127,6 +135,17 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     } else {
         head(&mut out, "Setup");
         out.push((Cmd::Settings, row("Settings: sound output, MIDI, input, velocity", "MENU only")));
+    }
+    head(&mut out, "Mix down and export");
+    out.push((Cmd::BounceExport, row("Mix down the tape and export it", "a WAV file, MENU only")));
+    out.push((Cmd::Mixdowns, row("Mixdowns: record what you hear, play, export", "MENU only")));
+    out.push((Cmd::ExportTracks, row("Export the four tracks as WAV files", "MENU only")));
+    match m.last_export.as_slice() {
+        [one] => {
+            let name = one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            out.push((Cmd::RenameExport, row(&format!("Rename the last export ({name})"), "MENU only")));
+        }
+        _ => out.push((Cmd::RenameExport, row("Rename the last export", "after exporting one file"))),
     }
     if sounds {
         head(&mut out, "Sounds");
@@ -288,6 +307,13 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::MoveLoop => shifted(m, Control::OctaveUp),
         Cmd::Tapes => super::browser::open(m),
         Cmd::LiftAll => shifted(m, Control::Lift),
+        Cmd::Mixdowns => super::mixdown::open(m),
+        Cmd::BounceExport => super::export::open(m, super::export::What::Bounce),
+        Cmd::ExportTracks => super::export::open(m, super::export::What::Tracks),
+        Cmd::RenameExport if m.last_export.len() == 1 => {
+            super::naming::start(m, super::naming::NameTarget::RenameExport)
+        }
+        Cmd::RenameExport => m.status = "Export a single file first; then it can be renamed here".into(),
         Cmd::Mute(t) => mixer_page(m, 0, Some(t)),
         Cmd::EqBand(b) => mixer_page(m, 1, Some(b)),
         Cmd::MasterEffectChooser => mixer_page(m, 2, Some(2)),

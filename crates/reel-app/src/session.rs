@@ -59,6 +59,8 @@ pub fn open(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64) -> Model {
     }
     m.dirs = dirs;
     notes.extend(crate::panel::tape::open(&mut m));
+    crate::panel::mixer::load_names(&mut m);
+    notes.extend(crate::panel::mixdown::restore(&mut m));
     settings_page::apply_output(&mut m);
     settings_page::apply_midi(&mut m);
     if let Some(Err(e)) = &m.midi {

@@ -91,6 +91,19 @@ fn overlay(m: &Model, o: Overlay) -> String {
     match o {
         Overlay::Menu { .. } => "Tap a task to do it; Close or Esc shuts this list".into(),
         Overlay::Tapes { .. } => "Tap a tape to load it, or a style to hear it; Close shuts this list".into(),
+        Overlay::Mixdown { .. } if m.mixdown.asking => "Record over the kept mixdown? Tap Yes or No".into(),
+        Overlay::Mixdown { .. } if m.mixdown.recording => {
+            "Recording: Stop recording ends it, or Close and play on".into()
+        }
+        Overlay::Mixdown { .. } if m.mixdown.storing => "Storing the mixdown; a moment".into(),
+        Overlay::Mixdown { .. } if super::mixdown::stored(m, m.mixdown.slot).is_some() => {
+            "Play it back, export it, or Close; Record starts a new one".into()
+        }
+        Overlay::Mixdown { .. } => "Tap Record, then play the tape or the keys; come back here to stop".into(),
+        Overlay::Export { .. } if m.export.as_ref().is_some_and(|d| !d.done.is_empty()) => {
+            "Done: the file is where the path says; Close, or Rename it".into()
+        }
+        Overlay::Export { .. } => "Open a folder or go up, then tap Export here; the name can be changed".into(),
         Overlay::Files { .. } => "Tap a file to hear it, tap it again to load it; folders open with one tap".into(),
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);

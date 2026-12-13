@@ -162,6 +162,36 @@ impl Tape {
         self.folder.as_deref()
     }
 
+    /// After the recordings a crash left have been recovered: deletes chunk files nothing on
+    /// the tape refers to (its tracks, the lift buffer, undo and redo) and unfinished chunk
+    /// writes. Does nothing when the manifest did not load cleanly or a recording is still
+    /// waiting to be recovered. Returns how many files went and their bytes.
+    pub fn remove_unused(&self, report: &LoadReport) -> Result<(usize, u64), TapeError> {
+        let Some(folder) = self.folder.clone() else { return Ok((0, 0)) };
+        let listing = |e| TapeError::io("listing chunks", e);
+        if !report.problems.is_empty() || !pass_files(&folder).map_err(listing)?.is_empty() {
+            return Ok((0, 0));
+        }
+        let referenced: HashSet<ChunkId> = self.to_manifest().chunks().into_iter().collect();
+        let disk = open_store(&folder)?;
+        let (mut n, mut bytes) = (0, 0);
+        for id in self.store.ids().map_err(listing)?.into_iter().filter(|id| !referenced.contains(id)) {
+            let len = fs::metadata(disk.path(id)).map(|m| m.len()).unwrap_or(0);
+            match self.store.remove(id) {
+                Ok(()) => (n, bytes) = (n + 1, bytes + len),
+                Err(e) => self.fault(Some(id), e.to_string()),
+            }
+        }
+        for p in disk.leftovers().map_err(listing)? {
+            let len = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            match fs::remove_file(&p) {
+                Ok(()) => (n, bytes) = (n + 1, bytes + len),
+                Err(e) => self.fault(None, format!("removing {}: {e}", p.display())),
+            }
+        }
+        Ok((n, bytes))
+    }
+
     pub fn to_manifest(&self) -> Manifest {
         Manifest {
             name: self.name.clone(),

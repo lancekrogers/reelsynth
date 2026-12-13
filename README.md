@@ -83,6 +83,40 @@ tape, then mixes the four tracks through the master section.
   the keys to the output and names any level that stops the sound. The mix is kept with the
   session. At its resting settings the mixer changes nothing.
 
+- **Mixdown and export**: MENU, then "Mix down the tape and export it", mixes the whole tape
+  through the mixer in one go and asks where to put the WAV file: it starts in your Music
+  folder (`REELSYNTH_EXPORT_DIR` moves it), lists the folders there to open, and writes only
+  when you tap Export here. A file already there is never replaced (a " (2)" is added). The
+  full path of what was written stays on screen, with Rename it beside it. MENU, then
+  Mixdowns, records everything you hear from the master out, live, for up to six minutes, into
+  one of two kept mixdowns; it can be played back, exported, or recorded over after a yes. MENU,
+  then "Export the four tracks" writes each track as its own WAV file. Exports are 24-bit WAV,
+  or 32-bit float when the sound goes over full scale (the four tracks are always float, exactly
+  as the tape holds them).
+- **Nothing lost**: settings, sounds and the mix are saved a second after each change and on
+  quit; the tape is saved after every take and edit. After a crash, the take being recorded and
+  the mixdown being recorded are recovered on the next start, which says so, and audio files no
+  take uses any more are cleared only once every take has been accounted for. A plain launch
+  opens the same tape at the same place, in the same mode and screen.
+
+## First song
+
+1. `just run`. If the top line says there is no sound, tap MENU, then Settings, and tap the
+   output you hear through, then tap it again.
+2. SYNTH, then play the keys (or A to K on the computer keyboard). Turn the four encoders to
+   change the sound; SHIFT then T1 picks another engine.
+3. TAPE, then T1, then REC: the top line says track 1 is armed. PLAY counts in four clicks and
+   records what you play; STOP ends it. STOP then << goes back to the start.
+4. T2, REC, PLAY: play a second part while you hear the first. Do the same on T3 and T4, with
+   DRUM for a beat if you like.
+5. MIXER: each strip names the sound recorded on it. PLAY the tape and turn blue to orange to
+   balance the tracks; SHIFT then the encoders pans them. T2 is the EQ, T3 a master effect,
+   T4 the master out with its drive.
+6. MENU, then "Mix down the tape and export it". Open a folder if you want another one, then
+   tap Export here. The path on screen is where your song is; any player opens it.
+7. Quit when you like: the next `just run` opens the tape, the mix and the screen as you left
+   them.
+
 `PARITY.md` lists every behaviour of the instrument the app follows, with its status and the
 test that proves it.
 

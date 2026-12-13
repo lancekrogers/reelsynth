@@ -1,12 +1,14 @@
 //! Where the app keeps its per-user files: the settings file in the platform's config folder
 //! and sounds and tapes in its data folder. `REELSYNTH_CONFIG_DIR` and `REELSYNTH_DATA_DIR`
-//! override both, as do the XDG variables on Linux.
+//! override both, as do the XDG variables on Linux. Exports go to the Music folder unless
+//! `REELSYNTH_EXPORT_DIR` says otherwise; nothing is written there until the user chooses.
 
 use std::path::{Path, PathBuf};
 
 pub const APP: &str = "reelsynth";
 pub const CONFIG_ENV: &str = "REELSYNTH_CONFIG_DIR";
 pub const DATA_ENV: &str = "REELSYNTH_DATA_DIR";
+pub const EXPORT_ENV: &str = "REELSYNTH_EXPORT_DIR";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
@@ -31,6 +33,8 @@ impl Platform {
 pub struct Dirs {
     pub config: PathBuf,
     pub data: PathBuf,
+    /// Where the export dialog starts.
+    pub exports: PathBuf,
 }
 
 impl Dirs {
@@ -47,9 +51,14 @@ impl Dirs {
         self.data.join("slots")
     }
 
-    /// Both folders under `root`, for tests and scratch runs.
+    /// The two kept mixdowns.
+    pub fn mixdowns(&self) -> PathBuf {
+        self.data.join("mixdowns")
+    }
+
+    /// Every folder under `root`, for tests and scratch runs.
     pub fn under(root: &Path) -> Dirs {
-        Dirs { config: root.join("config"), data: root.join("data") }
+        Dirs { config: root.join("config"), data: root.join("data"), exports: root.join("exports") }
     }
 }
 
@@ -66,7 +75,7 @@ pub fn resolve(platform: Platform, env: &dyn Fn(&str) -> Option<String>) -> Opti
             set(env, "XDG_DATA_HOME").or_else(|| home.as_ref().map(|h| h.join(".local/share"))),
         ),
         Platform::Mac => {
-            let base = home.map(|h| h.join("Library/Application Support"));
+            let base = home.as_ref().map(|h| h.join("Library/Application Support"));
             (base.clone(), base)
         }
         Platform::Windows => {
@@ -76,7 +85,12 @@ pub fn resolve(platform: Platform, env: &dyn Fn(&str) -> Option<String>) -> Opti
     };
     let config = set(env, CONFIG_ENV).or_else(|| config.map(|c| c.join(APP)))?;
     let data = set(env, DATA_ENV).or_else(|| data.map(|d| d.join(APP)))?;
-    Some(Dirs { config, data })
+    let music = match platform {
+        Platform::Linux => set(env, "XDG_MUSIC_DIR").or_else(|| home.as_ref().map(|h| h.join("Music"))),
+        Platform::Mac | Platform::Windows => home.as_ref().map(|h| h.join("Music")),
+    };
+    let exports = set(env, EXPORT_ENV).or_else(|| music.map(|m| m.join(APP))).unwrap_or_else(|| data.join("exports"));
+    Some(Dirs { config, data, exports })
 }
 
 /// The folders from this process's environment.
@@ -112,6 +126,9 @@ mod tests {
         let mac = resolve(Platform::Mac, &env(&[("HOME", "/u")])).unwrap();
         assert_eq!(mac.config, PathBuf::from("/u/Library/Application Support/reelsynth"));
         assert!(resolve(Platform::Linux, &env(&[])).is_none());
+        assert_eq!(linux.exports, PathBuf::from("/h/Music/reelsynth"), "exports start in the Music folder");
+        let e = env(&[("HOME", "/h"), (EXPORT_ENV, "/x")]);
+        assert_eq!(resolve(Platform::Mac, &e).unwrap().exports, PathBuf::from("/x"));
         let e = env(&[("HOME", "/h"), (CONFIG_ENV, "/s/c"), (DATA_ENV, "/s/d")]);
         for p in [Platform::Linux, Platform::Mac, Platform::Windows] {
             let d = resolve(p, &e).unwrap();

@@ -17,3 +17,6 @@ rtrb.workspace = true
 eframe.workspace = true
 egui.workspace = true
 png.workspace = true
+
+[dev-dependencies]
+hound.workspace = true

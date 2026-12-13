@@ -229,6 +229,15 @@ impl Walk {
         self.pictures(name);
     }
 
+    /// Quits as the window does and starts again over `host` with the same folders.
+    pub fn reopen(&mut self, name: &str, host: FakeHost) {
+        reel_app::panel::mixdown::quit(&mut self.p.model);
+        self.host = host;
+        self.p = open(&self.tmp, &self.host);
+        self.n += 1;
+        self.pictures(name);
+    }
+
     pub fn finish(&self) {
         if let Some(d) = &self.dir {
             std::fs::write(d.join("steps.tsv"), self.steps.join("\n") + "\n").unwrap();

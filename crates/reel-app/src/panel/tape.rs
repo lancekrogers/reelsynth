@@ -186,7 +186,16 @@ pub fn open(m: &mut Model) -> Option<String> {
     let loaded = Tapes::open(&home).and_then(|t| t.load(&id));
     match loaded {
         Ok((mut tape, report)) => {
-            let notes = recover(&mut tape, &report);
+            let mut notes = recover(&mut tape, &report);
+            match tape.remove_unused(&report) {
+                Ok((0, _)) => {}
+                Ok((n, bytes)) => notes.push(format!(
+                    "Removed {n} unused audio file{} ({:.1} MB) a crash left behind; every take is kept",
+                    if n == 1 { "" } else { "s" },
+                    bytes as f64 / 1e6
+                )),
+                Err(e) => notes.push(format!("Unused audio could not be cleared: {e}")),
+            }
             m.tape.live.head = tape.head.clamp(0.0, tape.capacity as f64);
             m.tape.tape = tape;
             m.tape.id = Some(id);
@@ -201,11 +210,15 @@ pub(super) fn recover(tape: &mut Tape, report: &LoadReport) -> Vec<String> {
     let mut notes = report.problems.clone();
     for p in &report.passes {
         match tape.recover(p) {
-            Ok(Some((t, a, b))) => {
-                notes.push(format!("Recovered {} of track {} left by a crash", clock((b - a) as f64), t + 1))
-            }
+            Ok(Some((t, a, b))) => notes.push(format!(
+                "Recovered {} of track {}, still recording when the app last stopped",
+                clock((b - a) as f64),
+                t + 1
+            )),
             Ok(None) => {}
-            Err(e) => notes.push(format!("A recording left by a crash could not be recovered: {e}")),
+            Err(e) => {
+                notes.push(format!("A recording cut short when the app last stopped could not be recovered: {e}"))
+            }
         }
     }
     notes
@@ -257,6 +270,16 @@ pub fn attach(m: &mut Model) {
 
 pub(super) fn beats(m: &Model) -> u8 {
     if m.tape.count_in { COUNT_BEATS } else { 0 }
+}
+
+/// Keeps where the head is in the tape's file, for the next start.
+pub(super) fn keep_head(m: &mut Model) {
+    if m.tape.tape.folder().is_some() && m.tape.tape.head != m.tape.live.head {
+        m.tape.tape.head = m.tape.live.head;
+        if let Err(e) = m.tape.tape.save() {
+            m.status = format!("The tape was not saved: {e}");
+        }
+    }
 }
 
 /// After an edit or undo: the callback gets the new take lists and the tape is saved.
@@ -414,6 +437,9 @@ pub fn readout(m: &Model) -> String {
     }
     if l.brk {
         parts.push("break".into());
+    }
+    if let Some(md) = super::mixdown::readout(m) {
+        parts.insert(0, md);
     }
     parts.join("  ")
 }

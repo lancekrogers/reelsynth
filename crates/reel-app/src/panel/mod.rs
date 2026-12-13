@@ -4,8 +4,10 @@
 pub mod browser;
 mod coach;
 mod controllers;
+pub mod export;
 mod lists;
 mod menu;
+pub mod mixdown;
 pub mod mixer;
 mod model;
 mod modules;

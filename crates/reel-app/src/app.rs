@@ -13,8 +13,7 @@ impl ReelApp {
     }
 
     fn close(&mut self) {
-        self.panel.model.release_all();
-        self.panel.model.save_now();
+        crate::panel::mixdown::quit(&mut self.panel.model);
     }
 }
 

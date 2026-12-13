@@ -88,6 +88,15 @@ pub enum Export {
 /// sample lies past full scale. Never replaces a file that is already there.
 pub fn write_export(path: &Path, frames: &[Frame], rate: u32) -> io::Result<Export> {
     let over = frames.iter().any(|f| f[0].abs() > 1.0 || f[1].abs() > 1.0 || !f[0].is_finite() || !f[1].is_finite());
+    export(path, frames, rate, over)
+}
+
+/// As `write_export`, always 32-bit float: the samples exactly as they are.
+pub fn write_export_float(path: &Path, frames: &[Frame], rate: u32) -> io::Result<Export> {
+    export(path, frames, rate, true)
+}
+
+fn export(path: &Path, frames: &[Frame], rate: u32, over: bool) -> io::Result<Export> {
     let how = if over { Export::Float } else { Export::Pcm24 };
     let mut b = Vec::with_capacity(44 + frames.len() * 8);
     b.extend_from_slice(&header(over, 24, rate, frames.len() as u64));

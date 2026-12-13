@@ -222,3 +222,41 @@ fn a_missing_chunk_id_is_never_handed_out_again() {
     assert!(t.tracks[2].takes[0].chunk > newest);
     assert!(t.play(0.0, 1000, |_| 1.0).iter().any(|f| f[0] != 0.0));
 }
+
+#[test]
+fn unused_chunks_go_only_when_nothing_could_still_need_them() {
+    let dir = TempDir::new("unused");
+    let folder = dir.path().join("tape-1");
+    let mut t = edited_tape(&folder);
+    t.save().unwrap();
+    let render = t.play(0.0, 120_000, |_| 1.0);
+    let kept = t.store().ids().unwrap();
+    let orphan = t.store().create(&noise(500, 9)).unwrap();
+    fs::write(folder.join("chunks").join(".77.tmp"), b"partial").unwrap();
+
+    let pass = reel_tape::pass::PassFile::create(&folder, 2).unwrap();
+    let (t2, report) = Tape::open(&folder).unwrap();
+    assert_eq!(t2.remove_unused(&report).unwrap(), (0, 0), "a recording still waiting keeps everything");
+    pass.remove().unwrap();
+
+    let manifest = folder.join(MANIFEST_FILE);
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, text.replace("take 0 ", "take x ")).unwrap();
+    let (t3, report) = Tape::open(&folder).unwrap();
+    assert_eq!(t3.remove_unused(&report).unwrap(), (0, 0), "a damaged manifest deletes nothing");
+    assert!(t3.store().ids().unwrap().contains(&orphan));
+    fs::write(&manifest, &text).unwrap();
+
+    let (t4, report) = Tape::open(&folder).unwrap();
+    let (n, bytes) = t4.remove_unused(&report).unwrap();
+    assert_eq!(n, 2, "the orphan and the unfinished write");
+    assert!(bytes > 4_000, "{bytes}");
+    assert_eq!(t4.store().ids().unwrap(), kept, "every chunk the tape, its lift buffer and its history name stays");
+    assert!(!folder.join("chunks").join(".77.tmp").exists());
+    assert_eq!(t4.play(0.0, 120_000, |_| 1.0), render, "and the tape plays as before");
+    let (mut t5, report) = Tape::open(&folder).unwrap();
+    assert!(report.orphans.is_empty() && report.leftovers.is_empty(), "{report:?}");
+    while t5.undo() {}
+    while t5.redo() {}
+    assert_eq!(t5.play(0.0, 120_000, |_| 1.0), render, "undo and redo still find their audio");
+}

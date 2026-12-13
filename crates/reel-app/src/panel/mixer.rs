@@ -141,6 +141,11 @@ pub fn tick(m: &mut Model) {
         }
         s.reduction = fall(s.reduction, red);
     }
+    load_names(m);
+}
+
+/// Reads the track names of the tape loaded now, if another tape was loaded since.
+pub fn load_names(m: &mut Model) {
     let folder = m.tape.tape.folder().map(PathBuf::from);
     if folder != m.mixer.names_from {
         m.mixer.names = folder.as_deref().map(read_names).unwrap_or_default();

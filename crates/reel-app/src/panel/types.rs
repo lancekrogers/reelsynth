@@ -251,6 +251,12 @@ pub enum Overlay {
     Settings {
         sel: usize,
     },
+    Mixdown {
+        sel: usize,
+    },
+    Export {
+        sel: usize,
+    },
     Tapes {
         sel: usize,
     },

@@ -23,11 +23,17 @@ pub struct ListRow {
     pub value: bool,
     /// One of several to choose from: drawn with a mark that fills when in use.
     pub choice: bool,
+    /// A heading that may need up to three lines, such as a file's full path.
+    pub tall: bool,
 }
 
 impl ListRow {
     pub fn heading(label: &str) -> ListRow {
         ListRow { label: label.into(), heading: true, ..ListRow::default() }
+    }
+
+    pub fn tall(label: &str) -> ListRow {
+        ListRow { tall: true, ..ListRow::heading(label) }
     }
 }
 
@@ -49,6 +55,12 @@ pub fn rows(m: &Model) -> Option<(String, Vec<ListRow>)> {
         Overlay::Choose { what, .. } => Some(chooser_rows(m, what)),
         Overlay::Tapes { .. } => Some(("Tapes".into(), browser::entries(m).into_iter().map(|(_, r)| r).collect())),
         Overlay::Files { .. } => Some(("Load a WAV file".into(), super::sampling::file_rows(m))),
+        Overlay::Mixdown { .. } => {
+            Some(("Mixdowns".into(), super::mixdown::entries(m).into_iter().map(|(_, r)| r).collect()))
+        }
+        Overlay::Export { .. } => {
+            Some(("Export".into(), super::export::entries(m).into_iter().map(|(_, r)| r).collect()))
+        }
     }
 }
 
@@ -97,6 +109,8 @@ pub fn selected(m: &Model) -> Option<usize> {
         | Overlay::Settings { sel }
         | Overlay::Choose { sel, .. }
         | Overlay::Tapes { sel }
+        | Overlay::Mixdown { sel }
+        | Overlay::Export { sel }
         | Overlay::Files { sel } => Some(sel),
     }
 }
@@ -107,6 +121,8 @@ fn set_selected(m: &mut Model, i: usize) {
         | Overlay::Settings { sel }
         | Overlay::Choose { sel, .. }
         | Overlay::Tapes { sel }
+        | Overlay::Mixdown { sel }
+        | Overlay::Export { sel }
         | Overlay::Files { sel },
     ) = m.overlay.as_mut()
     {
@@ -133,6 +149,11 @@ pub fn toggle_menu(m: &mut Model) {
             Overlay::Settings { .. } => "Settings closed".into(),
             Overlay::Choose { .. } => "Closed; nothing changed".into(),
             Overlay::Tapes { .. } => "Tapes closed".into(),
+            Overlay::Mixdown { .. } => "Mixdowns closed".into(),
+            Overlay::Export { .. } => {
+                m.export = None;
+                "Nothing exported".into()
+            }
             Overlay::Files { .. } => {
                 super::sampling::close(m);
                 "Files closed".into()
@@ -275,7 +296,16 @@ pub fn row(m: &mut Model, action: RowAction) {
             m.list_touched = true;
         }
         RowAction::Tap(i) if i < list.len() && !list[i].heading => {
-            let menu = matches!(m.overlay, Some(Overlay::Menu { .. } | Overlay::Tapes { .. } | Overlay::Files { .. }));
+            let menu = matches!(
+                m.overlay,
+                Some(
+                    Overlay::Menu { .. }
+                        | Overlay::Tapes { .. }
+                        | Overlay::Files { .. }
+                        | Overlay::Mixdown { .. }
+                        | Overlay::Export { .. }
+                )
+            );
             if menu || i == sel && m.list_touched {
                 set_selected(m, i);
                 use_row(m, i, list[i].value);
@@ -312,6 +342,16 @@ fn use_row(m: &mut Model, i: usize, value: bool) {
             }
         }
         Some(Overlay::Files { .. }) => super::sampling::file_row(m, i),
+        Some(Overlay::Mixdown { .. }) => {
+            if let Some((item, _)) = super::mixdown::entries(m).get(i).cloned() {
+                super::mixdown::run(m, item);
+            }
+        }
+        Some(Overlay::Export { .. }) => {
+            if let Some((item, _)) = super::export::entries(m).get(i).cloned() {
+                super::export::run(m, item);
+            }
+        }
         None => {}
     }
 }

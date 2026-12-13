@@ -167,7 +167,8 @@ fn sheet(pen: &mut Pen, l: &Layout, list: &ListView, scroll: f32) {
         }
         let r = Rect::from_min_max(cell.min + vec2(6.0, 0.0), cell.max - vec2(6.0, 4.0));
         if row.heading {
-            inner.text(r.shrink2(vec2(6.0, 0.0)), &row.label, l.unit * 0.95, DIM, Align2::LEFT_BOTTOM, 1);
+            let (colour, rows) = if row.tall { (TEXT, 3) } else { (DIM, 1) };
+            inner.text(r.shrink2(vec2(6.0, 0.0)), &row.label, l.unit * 0.95, colour, Align2::LEFT_BOTTOM, rows);
             continue;
         }
         let fill = if i == list.sel { Color32::from_rgb(64, 74, 96) } else { KEY };
@@ -207,7 +208,7 @@ pub fn row_rects(l: &Layout, list: &ListView) -> Vec<Rect> {
                 y += l.row_height();
                 col = 0;
             }
-            let h = l.unit * 1.8;
+            let h = if r.tall { l.unit * 3.8 } else { l.unit * 1.8 };
             out.push(Rect::from_min_size(pos2(0.0, y), vec2(w, h)));
             y += h;
             continue;

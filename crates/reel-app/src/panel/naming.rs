@@ -17,6 +17,10 @@ pub enum NameTarget {
         mode: Mode,
         slot: usize,
     },
+    /// The name of the file an export writes.
+    Export,
+    /// A new name for the file the last export wrote.
+    RenameExport,
 }
 
 /// A name being typed, on the computer keyboard or the on-screen keys.
@@ -33,6 +37,8 @@ impl Naming {
         match self.target {
             NameTarget::Tape => "Name this tape".into(),
             NameTarget::Sound { mode, slot } => format!("Name and save {} sound {}", mode.name(), slot + 1),
+            NameTarget::Export => "Name the exported file".into(),
+            NameTarget::RenameExport => "Rename the exported file".into(),
         }
     }
 }
@@ -44,6 +50,13 @@ pub fn start(m: &mut Model, target: NameTarget) {
             let bank = if mode == Mode::Drum { &m.sounds.drum } else { &m.sounds.synth };
             bank.slot(slot).sound.name.clone()
         }
+        NameTarget::Export => m.export.as_ref().map(|d| d.name.clone()).unwrap_or_default(),
+        NameTarget::RenameExport => m
+            .last_export
+            .first()
+            .and_then(|p| p.file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default(),
     };
     let caps = buf.is_empty();
     m.help = false;
@@ -83,6 +96,8 @@ fn finish(m: &mut Model, n: Naming) {
     match n.target {
         NameTarget::Tape => super::browser::finish_name(m, n.buf),
         NameTarget::Sound { mode, slot } => save_named(m, mode, slot, &n.buf),
+        NameTarget::Export => super::export::named(m, n.buf),
+        NameTarget::RenameExport => super::export::rename_last(m, n.buf),
     }
 }
 
