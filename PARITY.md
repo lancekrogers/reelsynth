@@ -17,13 +17,13 @@ Proofs are test function names in `crates/*/tests`.
 | Status | Rows |
 | --- | --- |
 | done | 3 |
-| partial | 34 |
-| later | 135 |
+| partial | 40 |
+| later | 129 |
 | out | 9 |
 | unconfirmed | 11 |
 | **total** | **192** |
 
-Of the `later` rows, 89 are planned in this version, 41 come after it, and 5 are not yet placed.
+Of the `later` rows, 83 are planned in this version, 41 come after it, and 5 are not yet placed.
 
 ## Modes and sounds
 
@@ -98,13 +98,13 @@ Of the `later` rows, 89 are planned in this version, 41 come after it, and 5 are
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
 | V1 | Attack, decay, sustain, release envelope on the second screen key | partial | `release_starts_from_current_level`; `no_click_at_note_off` | Engine proven; screen to come (panel work) |
-| V2 | Polyphonic play, eight voices | partial | `polyphony_caps_and_steals` | Sound-model work adds the play-mode setting |
-| V3 | Mono play | later |  | Sound-model work |
-| V4 | Legato play | later |  | Sound-model work |
-| V5 | Unison play | later |  | Sound-model work |
-| V6 | Portamento | later |  | Sound-model work |
-| V7 | Pitch-bend range | later |  | Sound-model work |
-| V8 | Sound volume | later |  | Sound-model work |
+| V2 | Polyphonic play, eight voices | partial | `polyphony_caps_and_steals`; `every_mode_plays_every_engine`; `every_play_mode_with_glide_and_bend_allocates_nothing` | The play-mode screen in panel work |
+| V3 | Mono play | partial | `mono_plays_one_voice_and_returns_to_the_held_note`; `legato_keeps_the_envelope_and_mono_restarts_it_from_where_it_is` | Newest key sounds; a new key restarts the envelope from its current level; the screen in panel work |
+| V4 | Legato play | partial | `legato_keeps_the_envelope_and_mono_restarts_it_from_where_it_is`; `mono_plays_one_voice_and_returns_to_the_held_note` | The screen in panel work |
+| V5 | Unison play | partial | `unison_voices_spread_by_the_set_width`; `unison_is_about_as_loud_as_one_voice_and_never_clips` | Eight voices over a spread in cents (default 20, our choice); the screen in panel work |
+| V6 | Portamento | partial | `portamento_reaches_the_target_in_the_set_time`; `string_glide_and_bend_do_not_click` | Glide linear in semitones over the set time, in mono, legato and unison; the screen in panel work |
+| V7 | Pitch-bend range | partial | `bend_of_two_semitones_measures_two_hundred_cents_on_every_engine`; `a_bent_string_sounds_like_the_note_it_reaches` | Bend input from MIDI and the screen in panel work |
+| V8 | Sound volume | partial | `volume_scales_the_output_exactly` | The screen in panel work |
 
 ## Effects
 

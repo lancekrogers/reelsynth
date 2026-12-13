@@ -7,6 +7,7 @@ const MAX_RESONANCE: f64 = 12.0;
 pub struct PhaseVoice {
     phase: f64,
     inc: f64,
+    base: f64,
     t: f64,
     dt: f64,
 }
@@ -28,7 +29,23 @@ fn double_knee(ph: f64, d: f64) -> f64 {
 impl PhaseVoice {
     pub fn new(note: u8, _p: &Params, sr: f32) -> Self {
         let f0 = note_hz(note as f32) as f64;
-        PhaseVoice { phase: 0.0, inc: f0 / sr as f64, t: 0.0, dt: 1.0 / sr as f64 }
+        let inc = f0 / sr as f64;
+        PhaseVoice { phase: 0.0, inc, base: inc, t: 0.0, dt: 1.0 / sr as f64 }
+    }
+
+    /// Plays at `ratio` times the pitch the voice was started at, keeping its phase.
+    pub fn set_ratio(&mut self, ratio: f64) {
+        self.inc = self.base * ratio;
+    }
+
+    /// Starts the voice `cycles` periods later in its waveform.
+    pub fn offset(&mut self, cycles: f64) {
+        self.phase = (self.phase + cycles).fract();
+    }
+
+    /// Restarts the filter sweep without resetting the phase.
+    pub fn retrigger(&mut self) {
+        self.t = 0.0;
     }
 
     /// Distortion actually applied at time `t`.

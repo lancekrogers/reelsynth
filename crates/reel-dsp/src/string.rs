@@ -3,10 +3,13 @@ use crate::{Params, note_hz};
 const DETUNE_CENTS: f32 = 20.0;
 const EXC_GAIN: f32 = 0.6;
 
+/// A tuned feedback loop: a delay line of fixed capacity read `len` samples behind the write
+/// position, so its length can change while it rings.
 struct Loop {
     buf: Vec<f32>,
     len: usize,
-    idx: usize,
+    w: usize,
+    r: usize,
     prev: f32,
     lp: f32,
     b: f32,
@@ -52,7 +55,8 @@ impl Loop {
         Loop {
             buf: vec![0.0; cap],
             len: 1,
-            idx: 0,
+            w: 0,
+            r: cap - 1,
             prev: 0.0,
             lp: 0.0,
             b: 0.0,
@@ -63,30 +67,36 @@ impl Loop {
         }
     }
 
-    /// Tunes the loop to `freq` and clears it. Never grows the buffer.
-    fn start(&mut self, freq: f64, tension: f32, sr: f64) {
+    /// Silences the loop.
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+        self.w = 0;
+        self.prev = 0.0;
+        self.lp = 0.0;
+        self.ap_x1 = 0.0;
+        self.ap_y1 = 0.0;
+    }
+
+    /// Tunes the loop to `freq`, keeping what rings in it. Never grows the buffer.
+    fn tune(&mut self, freq: f64, tension: f32, sr: f64) {
         let period = sr / freq;
         let w = std::f64::consts::TAU * freq / sr;
         let b = 0.05 + 0.75 * (1.0 - tension.clamp(0.0, 1.0) as f64);
         let rem = period - 0.5 - onepole_delay(b, w);
-        let n = ((rem - 0.5).floor().max(1.0) as usize).min(self.buf.len());
+        let cap = self.buf.len();
+        let n = ((rem - 0.5).floor().max(1.0) as usize).min(cap);
         let ap_a = allpass_for(rem - n as f64, w);
         let t60 = 0.4 + 5.6 * (tension.clamp(0.0, 1.0) as f64).powf(1.5);
         let gain = 10f64.powf(-3.0 * period / (sr * t60));
-        self.buf[..n].fill(0.0);
         self.len = n;
-        self.idx = 0;
-        self.prev = 0.0;
-        self.lp = 0.0;
+        self.r = (self.w + cap - n) % cap;
         self.b = b as f32;
         self.ap_a = ap_a as f32;
-        self.ap_x1 = 0.0;
-        self.ap_y1 = 0.0;
         self.gain = gain as f32;
     }
 
     fn tick(&mut self, exc: f32) -> f32 {
-        let d = self.buf[self.idx];
+        let d = self.buf[self.r];
         let avg = 0.5 * (d + self.prev);
         self.prev = d;
         self.lp = (1.0 - self.b) * avg + self.b * self.lp;
@@ -95,8 +105,10 @@ impl Loop {
         self.ap_x1 = x;
         self.ap_y1 = y;
         let v = exc + y;
-        self.buf[self.idx] = v;
-        self.idx = (self.idx + 1) % self.len;
+        self.buf[self.w] = v;
+        let cap = self.buf.len();
+        self.w = if self.w + 1 == cap { 0 } else { self.w + 1 };
+        self.r = if self.r + 1 == cap { 0 } else { self.r + 1 };
         v
     }
 }
@@ -104,6 +116,9 @@ impl Loop {
 pub struct StringVoice {
     loops: [Loop; 2],
     active: usize,
+    tension: f32,
+    detune: f32,
+    sr: f64,
     rng: u64,
     exc_level: f32,
     exc_coef: f32,
@@ -122,6 +137,9 @@ impl StringVoice {
         StringVoice {
             loops: [Loop::with_capacity(cap), Loop::with_capacity(cap)],
             active: 0,
+            tension: 0.0,
+            detune: 0.0,
+            sr: sr as f64,
             rng: 0,
             exc_level: 0.0,
             exc_coef: 0.0,
@@ -137,16 +155,41 @@ impl StringVoice {
     /// Plucks `note`, reusing the delay lines.
     pub fn start(&mut self, note: u8, p: &Params, sr: f32, seed: u64) {
         let f0 = note_hz(note as f32) as f64;
-        let tension = p[0];
-        let tau = 0.0005 + 0.08 * p[1].clamp(0.0, 1.0).powi(2);
-        let detune = p[2].clamp(0.0, 1.0) * DETUNE_CENTS;
-        let exc_type = (p[3].clamp(0.0, 1.0) * 3.999) as usize;
-        self.loops[0].start(f0, tension, sr as f64);
-        self.active = 1;
-        if detune > 0.05 {
-            self.loops[1].start(f0 * 2f64.powf(detune as f64 / 1200.0), tension, sr as f64);
-            self.active = 2;
+        self.tension = p[0];
+        self.detune = p[2].clamp(0.0, 1.0) * DETUNE_CENTS;
+        self.sr = sr as f64;
+        for l in self.loops.iter_mut() {
+            l.clear();
         }
+        self.active = if self.detune > 0.05 { 2 } else { 1 };
+        self.retune(f0);
+        self.excite(f0, p, seed);
+    }
+
+    /// Changes the pitch of the ringing string to `f0`.
+    pub fn retune(&mut self, f0: f64) {
+        let (t, sr) = (self.tension, self.sr);
+        self.loops[0].tune(f0, t, sr);
+        if self.active == 2 {
+            self.loops[1].tune(f0 * 2f64.powf(self.detune as f64 / 1200.0), t, sr);
+        }
+    }
+
+    /// Plucks the string again at `f0` without silencing what still rings.
+    pub fn retrigger(&mut self, f0: f64, p: &Params, seed: u64) {
+        self.retune(f0);
+        self.excite(f0, p, seed);
+    }
+
+    /// Starts a tonal excitation `cycles` periods later in its waveform.
+    pub fn offset(&mut self, cycles: f64) {
+        self.sine_phase = (self.sine_phase + cycles as f32).fract();
+    }
+
+    fn excite(&mut self, f0: f64, p: &Params, seed: u64) {
+        let sr = self.sr as f32;
+        let tau = 0.0005 + 0.08 * p[1].clamp(0.0, 1.0).powi(2);
+        let exc_type = (p[3].clamp(0.0, 1.0) * 3.999) as usize;
         let cycles = tau * f0 as f32;
         let norm = match exc_type {
             2 | 3 => 1.0 / (1.0 + 0.5 * cycles),

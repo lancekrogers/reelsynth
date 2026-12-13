@@ -40,6 +40,7 @@ pub fn ratio_from_param(p: f32) -> f64 {
 pub struct FmVoice {
     phase: [f64; 4],
     inc: [f64; 4],
+    base: [f64; 4],
     topology: Topology,
     fb: [f64; MAX_FEEDBACK_DELAY],
     fb_len: usize,
@@ -67,6 +68,7 @@ impl FmVoice {
         FmVoice {
             phase: [0.0; 4],
             inc,
+            base: inc,
             topology,
             fb: [0.0; MAX_FEEDBACK_DELAY],
             fb_len,
@@ -74,6 +76,26 @@ impl FmVoice {
             t: 0.0,
             dt: 1.0 / sr as f64,
         }
+    }
+
+    /// Plays at `ratio` times the pitch the voice was started at, keeping its phase.
+    pub fn set_ratio(&mut self, ratio: f64) {
+        for i in 0..4 {
+            self.inc[i] = self.base[i] * ratio;
+        }
+    }
+
+    /// Starts the voice `cycles` periods of its fundamental later in its waveform.
+    pub fn offset(&mut self, cycles: f64) {
+        let frames = cycles / self.base[0];
+        for i in 0..4 {
+            self.phase[i] = (self.phase[i] + self.base[i] * frames).fract();
+        }
+    }
+
+    /// Restarts the brightness envelope without resetting the operators.
+    pub fn retrigger(&mut self) {
+        self.t = 0.0;
     }
 
     fn feedback(&mut self, gain: f64, phase: f64) -> f64 {

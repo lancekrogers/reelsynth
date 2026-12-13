@@ -1,6 +1,6 @@
 use reel_dsp::analysis::{db, rms};
 use reel_dsp::measure::demo_settings;
-use reel_dsp::{Frame, Kind, SR, Synth};
+use reel_dsp::{Frame, Kind, Play, PlayMode, SR, Synth};
 use reel_tape::*;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -76,6 +76,38 @@ fn playing_every_engine_allocates_nothing() {
             assert_eq!(n, 0, "{} {}: allocations while playing", kind.name(), setting.label);
             assert!(peak > 0.001, "{} {} made no sound", kind.name(), setting.label);
         }
+    }
+}
+
+#[test]
+fn every_play_mode_with_glide_and_bend_allocates_nothing() {
+    for kind in Kind::ALL {
+        let s = &demo_settings(kind)[0];
+        let mut synth = Synth::new(kind, s.params, s.env, SR);
+        let mut out = vec![0.0f32; 200];
+        let (peak, n) = counted(|| {
+            let mut peak = 0.0f32;
+            for mode in PlayMode::ALL {
+                synth.set_play(Play { mode, portamento: 0.05, bend_range: 12.0, ..Play::default() });
+                for k in 0..30u8 {
+                    synth.set_bend(((k as f32) * 0.37).sin());
+                    synth.note_on(30 + 3 * (k % 20), 0.9);
+                    synth.render(&mut out);
+                    if k % 4 == 1 {
+                        synth.note_off(30 + 3 * ((k - 1) % 20));
+                    }
+                    synth.render(&mut out);
+                    peak = out.iter().fold(peak, |m, x| m.max(x.abs()));
+                }
+                synth.set_bend(-1.0);
+                synth.render(&mut out);
+                synth.all_notes_off();
+                synth.render(&mut out);
+            }
+            peak
+        });
+        assert_eq!(n, 0, "{}: allocations in play modes", kind.name());
+        assert!(peak > 0.001 && peak < 1.0, "{}: peak {peak}", kind.name());
     }
 }
 

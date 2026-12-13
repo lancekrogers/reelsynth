@@ -95,7 +95,9 @@ impl Sound {
 
     /// A voice pool playing this sound at `sr`.
     pub fn synth(&self, sr: f32) -> Synth {
-        Synth::new(self.engine, self.params, self.env, sr)
+        let mut s = Synth::new(self.engine, self.params, self.env, sr);
+        s.set_play(self.play);
+        s
     }
 
     /// Replaces the engine and its four values, keeping envelope, effect, modulator and play mode.
