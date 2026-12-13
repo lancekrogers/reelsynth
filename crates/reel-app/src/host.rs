@@ -160,6 +160,8 @@ pub struct Fake {
     pub midi_open: Option<String>,
     pub midi_queue: Vec<MidiEvent>,
     pub sent: Vec<Command>,
+    /// Output ids that fail to start.
+    pub broken: Vec<String>,
     last_sound: Option<Command>,
 }
 
@@ -216,6 +218,9 @@ impl Host for FakeHost {
                 None => "no output device found".into(),
             });
         };
+        if f.broken.contains(&device.id) {
+            return Err(format!("{} did not start", device.label));
+        }
         let (mut senders, backend) = NullBackend::new(Instrument::new(48_000.0), 2, 48_000);
         if let Some(s) = f.last_sound {
             senders.ui.send(s);

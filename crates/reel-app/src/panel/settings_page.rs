@@ -26,7 +26,9 @@ pub fn open(m: &mut Model) {
     m.devices = m.host.list();
     m.help = false;
     let list = rows(m);
-    let sel = list.iter().position(|(r, _)| matches!(r, Row::Output(_))).unwrap_or(0);
+    let output = |r: &Row| matches!(r, Row::Output(_));
+    let in_use = list.iter().position(|(r, l)| output(r) && l.mark && !l.dim);
+    let sel = in_use.or_else(|| list.iter().position(|(r, _)| output(r))).unwrap_or(0);
     m.overlay = Some(Overlay::Settings { sel });
     m.status = "Settings: tap a row, tap it again to choose it; Left and Right change values".into();
 }
@@ -52,7 +54,11 @@ fn device_rows(
 }
 
 fn item(label: &str, detail: &str, mark: bool) -> ListRow {
-    ListRow { label: label.into(), detail: detail.into(), mark, ..ListRow::default() }
+    ListRow { label: label.into(), detail: detail.into(), mark, choice: true, ..ListRow::default() }
+}
+
+fn action(label: &str, detail: &str) -> ListRow {
+    ListRow { label: label.into(), detail: detail.into(), ..ListRow::default() }
 }
 
 fn value(label: &str, v: String) -> ListRow {
@@ -95,8 +101,8 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
         ));
     }
     out.push((Row::Heading, ListRow::heading("")));
-    out.push((Row::Refresh, item("Look for devices again", "", false)));
-    out.push((Row::Close, item("Close settings", "Esc", false)));
+    out.push((Row::Refresh, action("Look for devices again", "")));
+    out.push((Row::Close, action("Close settings", "MENU or Esc")));
     out
 }
 

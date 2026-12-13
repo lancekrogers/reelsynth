@@ -122,6 +122,7 @@ fn keyboard(pen: &mut Pen, l: &Layout, v: &View) {
 
 fn sheet(pen: &mut Pen, l: &Layout, list: &ListView, scroll: f32) {
     let s = l.sheet;
+    pen.painter.rect_filled(s.expand(1.0), CornerRadius::ZERO, BG);
     pen.painter.rect_filled(s, CornerRadius::same(8), Color32::from_rgb(30, 34, 42));
     let title = Rect::from_min_size(s.min + vec2(12.0, 4.0), vec2(s.width() - 24.0, l.unit * 2.0));
     pen.text(title, &list.title, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, 1);
@@ -143,7 +144,7 @@ fn sheet(pen: &mut Pen, l: &Layout, list: &ListView, scroll: f32) {
         let dot = pos2(r.left() + 14.0, r.center().y);
         if row.mark {
             painter.circle_filled(dot, 6.0, if row.dim { WARN } else { hue(crate::panel::Hue::Green) });
-        } else if !row.value && !list.menu {
+        } else if row.choice {
             painter.circle_stroke(dot, 6.0, Stroke::new(1.5, DIM));
         }
         let text_r = Rect::from_min_max(pos2(r.left() + 28.0, r.top() + 2.0), pos2(r.right() - 8.0, r.bottom() - 2.0));

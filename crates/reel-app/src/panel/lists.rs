@@ -20,6 +20,8 @@ pub struct ListRow {
     pub dim: bool,
     /// Left/Right change its value.
     pub value: bool,
+    /// One of several to choose from: drawn with a mark that fills when in use.
+    pub choice: bool,
 }
 
 impl ListRow {
@@ -49,7 +51,7 @@ pub fn rows(m: &Model) -> Option<(String, Vec<ListRow>)> {
 
 fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
     let s = m.sound();
-    let pick = |label: &str, mark: bool| ListRow { label: label.into(), mark, ..ListRow::default() };
+    let pick = |label: &str, mark: bool| ListRow { label: label.into(), mark, choice: true, ..ListRow::default() };
     match what {
         Chooser::Engine => (
             "Engine (keeps envelope, effect, modulator)".into(),
@@ -68,7 +70,7 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
                 .map(|c| match &c.sound {
                     Some(snd) => {
                         let current = m.bank().slot(slot).sound.name == snd.name;
-                        ListRow { label: c.label.clone(), mark: current, ..ListRow::default() }
+                        ListRow { label: c.label.clone(), mark: current, choice: true, ..ListRow::default() }
                     }
                     None => ListRow::heading(&c.label),
                 })
@@ -102,9 +104,12 @@ fn usable(list: &[ListRow], from: i64, dir: i64) -> Option<usize> {
 }
 
 pub fn toggle_menu(m: &mut Model) {
-    if matches!(m.overlay, Some(Overlay::Menu { .. })) {
-        m.overlay = None;
-        m.status = "MENU closed".into();
+    if let Some(o) = m.overlay.take() {
+        m.status = match o {
+            Overlay::Menu { .. } => "MENU closed".into(),
+            Overlay::Settings { .. } => "Settings closed".into(),
+            Overlay::Choose { .. } => "Closed; nothing changed".into(),
+        };
         return;
     }
     m.help = false;

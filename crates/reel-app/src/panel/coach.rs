@@ -58,7 +58,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);
             match what {
-                Chooser::Sound { .. } => format!("Tap a sound twice, or highlight it and press {key}"),
+                Chooser::Sound { .. } => format!("Tap a sound twice, or highlight it and press {key}; MENU closes"),
                 _ => format!("Tap a row twice, or turn the blue encoder and press {key}"),
             }
         }
@@ -66,9 +66,12 @@ fn overlay(m: &Model, o: Overlay) -> String {
             let rows = settings_page::rows(m);
             let Some((row, r)) = rows.get(sel) else { return "Tap a row, then tap it again to choose it".into() };
             match row {
-                Row::Output(_) if m.audio.is_err() => "Tap an output, then tap it again to play through it".into(),
+                Row::Output(_) if m.audio.is_err() && r.mark => {
+                    "Tap an output, then tap it again to play through it".into()
+                }
+                Row::Output(_) if m.audio.is_err() => format!("Tap {} again to play through it", short(&r.label)),
                 Row::Output(_) | Row::Midi(_) | Row::Input(_) if r.mark => {
-                    "In use now; Esc closes settings, then play a key".into()
+                    "In use now; MENU closes settings, then play a key".into()
                 }
                 Row::Output(_) | Row::Midi(_) | Row::Input(_) => format!("Tap {} again to choose it", short(&r.label)),
                 Row::Buffer | Row::InputChannels | Row::KeyVelocity | Row::TouchVelocity | Row::Takeover => {

@@ -118,6 +118,25 @@ fn no_pixel_is_left_undrawn_or_broken() {
         let c = reel_app::ui::render::render([800.0, 480.0], 1.0, &[], |ui| p.show(ui));
         let black = (0..c.width * c.height).filter(|i| c.rgb(i % c.width, i / c.width) == [0, 0, 0]).count();
         assert_eq!(black, 0, "{name}: {black} pixels left black (a hole or a broken shape)");
+        if p.model.overlay.is_some() {
+            let s = p.layout.clone().unwrap().sheet;
+            for (cx, cy) in [
+                (s.left(), s.top()),
+                (s.right() - 4.0, s.top()),
+                (s.left(), s.bottom() - 4.0),
+                (s.right() - 4.0, s.bottom() - 4.0),
+            ] {
+                for dy in 0..4 {
+                    for dx in 0..4 {
+                        let px = c.rgb(cx as usize + dx, cy as usize + dy);
+                        assert!(
+                            px.iter().all(|v| *v < 80),
+                            "{name}: something shows through the sheet corner at ({cx}, {cy})"
+                        );
+                    }
+                }
+            }
+        }
     }
 }
 

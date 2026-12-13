@@ -63,6 +63,13 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     let mut out = Vec::new();
     let head = |out: &mut Vec<(Cmd, ListRow)>, t: &str| out.push((Cmd::Help, ListRow::heading(t)));
     let sounds = m.mode.has_sounds();
+    if m.audio.is_err() {
+        head(&mut out, "No sound output yet");
+        out.push((Cmd::Settings, row("Settings: choose a sound output", "MENU only")));
+    } else {
+        head(&mut out, "Setup");
+        out.push((Cmd::Settings, row("Settings: sound output, MIDI, input, velocity", "MENU only")));
+    }
     head(&mut out, "Play");
     out.push((Cmd::PlayNote, row("Play a note", "tap the keyboard strip, or keys A to K")));
     out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
@@ -103,10 +110,9 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         let what = format!("{} mode", mode.label());
         out.push((Cmd::Mode(mode), row(&what, &format!("{}, or F{}", mode.label(), k + 5))));
     }
-    head(&mut out, "Help and settings");
+    head(&mut out, "Help");
     out.push((Cmd::ShiftLatch, row("Latch SHIFT for the next control", "tap SHIFT, or tap Shift")));
     out.push((Cmd::Help, row("Show what each encoder does", "hold ? or tap it, or the ` key")));
-    out.push((Cmd::Settings, row("Settings: sound output, MIDI, input, velocity", "MENU only")));
     out
 }
 
