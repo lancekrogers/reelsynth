@@ -33,6 +33,10 @@ fn play_a_sound_and_change_it() {
     assert_eq!(w.p.model.sound().engine, Kind::String);
     assert_eq!(w.p.model.sound().env, env, "the engine swap keeps the envelope");
     assert!(w.p.model.overlay.is_none());
+    assert!(w.coach().contains("String"), "the coach tours the new engine: {}", w.coach());
+    for (i, colour) in ["blue", "green", "violet", "orange"].into_iter().enumerate() {
+        w.step(&format!("string-{colour}"), &format!("{colour} encoder"), Press::Encoder(i, 1));
+    }
 
     w.step("pick-sound-2", "keys 1-8", Press::Control(Control::Sound(1)));
     assert_eq!(w.p.model.bank().selected(), 1);
@@ -47,6 +51,7 @@ fn play_a_sound_and_change_it() {
         let at = w.layout.sheet.center();
         w.step("scroll-menu", "MENU", Press::Events(drag(at, 160.0)));
     }
+    assert_eq!(scrolls, 0, "the undo row is in view at 800x480 without dragging");
     w.step("revert", "Undo changes", Press::Row("Undo changes"));
     assert_eq!(w.p.model.sound().engine, Kind::Fm);
     assert_eq!(w.p.model.sound().name, "soft sine");

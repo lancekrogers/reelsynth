@@ -54,11 +54,11 @@ pub fn line(m: &Model) -> String {
 
 fn overlay(m: &Model, o: Overlay) -> String {
     match o {
-        Overlay::Menu { .. } => "Tap a task to do it; MENU or Esc closes this list".into(),
+        Overlay::Menu { .. } => "Tap a task to do it; Close or Esc shuts this list".into(),
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);
             match what {
-                Chooser::Sound { .. } => format!("Tap a sound twice, or highlight it and press {key}; MENU closes"),
+                Chooser::Sound { .. } => format!("Tap a sound twice, or highlight it and press {key}; Close shuts it"),
                 _ => format!("Tap a row twice, or turn the blue encoder and press {key}"),
             }
         }
@@ -71,7 +71,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
                 }
                 Row::Output(_) if m.audio.is_err() => format!("Tap {} again to play through it", short(&r.label)),
                 Row::Output(_) | Row::Midi(_) | Row::Input(_) if r.mark => {
-                    "In use now; MENU closes settings, then play a key".into()
+                    "In use now; Close shuts settings, then play a key".into()
                 }
                 Row::Output(_) | Row::Midi(_) | Row::Input(_) => format!("Tap {} again to choose it", short(&r.label)),
                 Row::Buffer

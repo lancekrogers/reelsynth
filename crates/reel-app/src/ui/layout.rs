@@ -23,6 +23,8 @@ pub struct Layout {
     pub keyboard: Rect,
     /// Where MENU, choosers and settings are drawn.
     pub sheet: Rect,
+    /// The sheet's close button, in its title row.
+    pub sheet_close: Rect,
     /// Text size in points.
     pub unit: f32,
     pub portrait: bool,
@@ -56,7 +58,21 @@ fn cut_bottom(r: Rect, h: f32, gap: f32) -> (Rect, Rect) {
 
 impl Layout {
     pub fn new(screen: Rect) -> Layout {
-        if screen.width() >= screen.height() { Layout::landscape(screen) } else { Layout::portrait(screen) }
+        let mut l =
+            if screen.width() >= screen.height() { Layout::landscape(screen) } else { Layout::portrait(screen) };
+        let s = l.sheet;
+        l.sheet_close = Rect::from_min_size(pos2(s.right() - 96.0, s.top()), vec2(96.0, l.sheet_title()));
+        l
+    }
+
+    /// Height of the sheet's title row, which holds the close button.
+    pub fn sheet_title(&self) -> f32 {
+        (self.unit * 2.0).max(MIN_TARGET)
+    }
+
+    /// Columns a list is drawn in: two where the sheet is wide.
+    pub fn sheet_columns(&self) -> usize {
+        if self.sheet.width() >= 640.0 { 2 } else { 1 }
     }
 
     fn landscape(screen: Rect) -> Layout {
@@ -92,7 +108,8 @@ impl Layout {
             help: row[11],
             menu: row[12],
             keyboard,
-            sheet: Rect::from_min_max(pos2(centre.left(), middle.top()), middle.max),
+            sheet: Rect::from_min_max(pos2(inner.left(), middle.top()), pos2(inner.right(), keyboard.top() - g)),
+            sheet_close: Rect::NOTHING,
             unit,
             portrait: false,
         }
@@ -125,7 +142,8 @@ impl Layout {
             menu: a[4],
             sounds: across(row_b, g),
             keyboard,
-            sheet: Rect::from_min_max(mode_row.min, pos2(enc_row.right(), enc_row.bottom())),
+            sheet: Rect::from_min_max(mode_row.min, pos2(enc_row.right(), keyboard.top() - g)),
+            sheet_close: Rect::NOTHING,
             unit,
             portrait: true,
         }

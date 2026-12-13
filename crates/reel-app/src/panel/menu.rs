@@ -70,6 +70,16 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         head(&mut out, "Setup");
         out.push((Cmd::Settings, row("Settings: sound output, MIDI, input, velocity", "MENU only")));
     }
+    if sounds {
+        head(&mut out, "Sounds");
+        let n = m.bank().selected() + 1;
+        let key = if m.sound_mode == Mode::Drum { "F6" } else { "F5" };
+        let mode = m.sound_mode.label();
+        out.push((Cmd::Revert, row("Undo changes since the last save", &format!("SHIFT then {mode}, or Shift+{key}"))));
+        out.push((Cmd::Save, row("Save this sound", &format!("hold key {n} for 2 s"))));
+        out.push((Cmd::SoundChooser, row(&format!("Load another sound into {n}"), &format!("SHIFT then {n}"))));
+        out.push((Cmd::Randomise, row("Random engine, effect and modulator values", "MENU only")));
+    }
     head(&mut out, "Play");
     out.push((Cmd::PlayNote, row("Play a note", "tap the keyboard strip, or keys A to K")));
     out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
@@ -85,14 +95,7 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         out.push((Cmd::EffectToggle, row("Turn the effect on or off", "T3 on the effect screen")));
         out.push((Cmd::ModulatorChooser, row("Choose the modulator", "SHIFT then T4, or Shift+F4")));
         out.push((Cmd::ModulatorToggle, row("Turn the modulator on or off", "T4 on the modulator screen")));
-        head(&mut out, "Sounds");
-        let n = m.bank().selected() + 1;
-        out.push((Cmd::SoundChooser, row(&format!("Load another sound into {n}"), &format!("SHIFT then {n}"))));
-        out.push((Cmd::Save, row("Save this sound", &format!("hold key {n} for 2 s"))));
-        let key = if m.sound_mode == Mode::Drum { "F6" } else { "F5" };
-        let mode = m.sound_mode.label();
-        out.push((Cmd::Revert, row("Undo changes since the last save", &format!("SHIFT then {mode}, or Shift+{key}"))));
-        out.push((Cmd::Randomise, row("Random engine, effect and modulator values", "MENU only")));
+        head(&mut out, "Pick a sound");
         for i in 0..8 {
             let name = &m.bank().slot(i).sound.name;
             out.push((Cmd::Sound(i), row(&format!("Play sound {}: {name}", i + 1), &format!("key {}", i + 1))));

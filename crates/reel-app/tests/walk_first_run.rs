@@ -34,7 +34,7 @@ fn first_run_finds_an_output_plays_and_chooses_a_midi_keyboard() {
     w.step("choose-usb", "again to play through it", Press::Row("USB audio interface"));
     assert_eq!(w.p.model.audio.as_ref().unwrap().id, "fake:usb-out");
 
-    w.step("close-settings", "MENU closes settings", Press::Control(Control::Menu));
+    w.step("close-settings", "Close shuts settings", Press::Control(Control::Menu));
     assert!(w.p.model.overlay.is_none());
     let key = w.layout.keys().into_iter().find(|k| k.0 == 7).unwrap().1.center();
     w.step("play", "keyboard strip", Press::Events(click(key).into_iter().take(2).collect()));

@@ -124,17 +124,19 @@ fn sheet(pen: &mut Pen, l: &Layout, list: &ListView, scroll: f32) {
     let s = l.sheet;
     pen.painter.rect_filled(s.expand(1.0), CornerRadius::ZERO, BG);
     pen.painter.rect_filled(s, CornerRadius::same(8), Color32::from_rgb(30, 34, 42));
-    let title = Rect::from_min_size(s.min + vec2(12.0, 4.0), vec2(s.width() - 24.0, l.unit * 2.0));
+    let title =
+        Rect::from_min_max(s.min + vec2(12.0, 0.0), pos2(l.sheet_close.left() - 6.0, s.top() + l.sheet_title()));
     pen.text(title, &list.title, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, 1);
-    let body = Rect::from_min_max(pos2(s.left(), title.bottom() + 2.0), s.max);
+    pen.button(l.sheet_close.shrink(4.0), "Close", KEY, TEXT, l.unit);
+    let body = Rect::from_min_max(pos2(s.left(), body_top(l)), s.max);
     let painter = pen.painter.with_clip_rect(body);
     let mut inner = Pen { painter: &painter, log: &mut *pen.log };
-    for (i, (row, (y, rh))) in list.rows.iter().zip(row_spans(l, list)).enumerate() {
-        let top = body.top() + y - scroll;
-        if top + rh < body.top() || top > body.bottom() {
+    for (i, (row, cell)) in list.rows.iter().zip(row_rects(l, list)).enumerate() {
+        let cell = cell.translate(vec2(body.left(), body.top() - scroll));
+        if cell.bottom() < body.top() || cell.top() > body.bottom() {
             continue;
         }
-        let r = Rect::from_min_size(pos2(body.left() + 6.0, top), vec2(body.width() - 12.0, rh - 4.0));
+        let r = Rect::from_min_max(cell.min + vec2(6.0, 0.0), cell.max - vec2(6.0, 4.0));
         if row.heading {
             inner.text(r.shrink2(vec2(6.0, 0.0)), &row.label, l.unit * 0.95, DIM, Align2::LEFT_BOTTOM, 1);
             continue;
@@ -162,21 +164,37 @@ fn sheet(pen: &mut Pen, l: &Layout, list: &ListView, scroll: f32) {
     }
 }
 
-/// The top and height of each row of a list, from the top of its body.
-pub fn row_spans(l: &Layout, list: &ListView) -> Vec<(f32, f32)> {
-    let mut y = 0.0;
-    list.rows
-        .iter()
-        .map(|r| {
-            let h = if r.heading { l.unit * 1.8 } else { l.row_height() };
+/// Where each row of a list sits, relative to the top left of the list's body before scrolling.
+/// Headings span the sheet; other rows fill the columns left to right.
+pub fn row_rects(l: &Layout, list: &ListView) -> Vec<Rect> {
+    let cols = l.sheet_columns();
+    let w = l.sheet.width();
+    let cw = w / cols as f32;
+    let (mut y, mut col) = (0.0, 0);
+    let mut out = Vec::with_capacity(list.rows.len());
+    for r in &list.rows {
+        if r.heading {
+            if col > 0 {
+                y += l.row_height();
+                col = 0;
+            }
+            let h = l.unit * 1.8;
+            out.push(Rect::from_min_size(pos2(0.0, y), vec2(w, h)));
             y += h;
-            (y - h, h)
-        })
-        .collect()
+            continue;
+        }
+        out.push(Rect::from_min_size(pos2(col as f32 * cw, y), vec2(cw, l.row_height())));
+        col += 1;
+        if col == cols {
+            col = 0;
+            y += l.row_height();
+        }
+    }
+    out
 }
 
 fn body_top(l: &Layout) -> f32 {
-    l.sheet.top() + 4.0 + l.unit * 2.0 + 2.0
+    l.sheet.top() + l.sheet_title() + 2.0
 }
 
 fn visible(l: &Layout) -> f32 {
@@ -184,7 +202,7 @@ fn visible(l: &Layout) -> f32 {
 }
 
 fn total(l: &Layout, list: &ListView) -> f32 {
-    row_spans(l, list).last().map_or(0.0, |(y, h)| y + h)
+    row_rects(l, list).iter().fold(0.0, |m, r| m.max(r.bottom()))
 }
 
 /// The list row under `p`, given the scroll offset.
@@ -192,20 +210,29 @@ pub fn row_at(l: &Layout, list: &ListView, scroll: f32, p: egui::Pos2) -> Option
     if !l.sheet.contains(p) || p.y < body_top(l) {
         return None;
     }
-    let y = p.y - body_top(l) + scroll;
-    row_spans(l, list).iter().position(|(top, h)| y >= *top && y < top + h)
+    let q = pos2(p.x - l.sheet.left(), p.y - body_top(l) + scroll);
+    row_rects(l, list).iter().position(|r| r.contains(q))
+}
+
+/// Where row `i` is on screen now, if any of it is in view.
+pub fn row_on_screen(l: &Layout, list: &ListView, scroll: f32, i: usize) -> Option<Rect> {
+    let r = row_rects(l, list).get(i)?.translate(vec2(l.sheet.left(), body_top(l) - scroll));
+    let body = Rect::from_min_max(pos2(l.sheet.left(), body_top(l)), l.sheet.max);
+    let seen = r.intersect(body);
+    (seen.height() > 0.0 && seen.width() > 0.0).then_some(seen)
 }
 
 /// The scroll offset that keeps row `sel` in view, with the heading above it where it fits.
 pub fn follow(l: &Layout, list: &ListView, scroll: f32) -> f32 {
-    let spans = row_spans(l, list);
-    let Some(&(top, h)) = spans.get(list.sel) else { return 0.0 };
-    let above = if list.sel > 0 && list.rows[list.sel - 1].heading { spans[list.sel - 1].1 } else { 0.0 };
+    let rects = row_rects(l, list);
+    let Some(r) = rects.get(list.sel) else { return 0.0 };
+    let heading = (0..list.sel).rev().find(|&k| list.rows[k].heading).map(|k| rects[k]);
+    let top = heading.filter(|h| h.bottom() >= r.top() - 0.5).map_or(r.top(), |h| h.top());
     let vis = visible(l);
-    let s = if top - above < scroll {
-        top - above
-    } else if top + h > scroll + vis {
-        top + h - vis
+    let s = if top < scroll {
+        top
+    } else if r.bottom() > scroll + vis {
+        r.bottom() - vis
     } else {
         scroll
     };

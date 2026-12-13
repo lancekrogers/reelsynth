@@ -271,6 +271,8 @@ fn confirm(m: &mut Model) {
             let _ = m.bank_mut().swap_engine(slot, kind);
             m.status = format!("Engine: {}; envelope, effect and modulator kept", engine_label(kind));
             m.pages[m.mode.index()] = 0;
+            let mode = m.mode;
+            m.turned.retain(|(md, page, _)| !(*md == mode && *page == 0));
         }
         Chooser::Effect => {
             let kind = EffectKind::ALL[sel.min(2)];

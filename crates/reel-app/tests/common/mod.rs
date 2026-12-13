@@ -205,6 +205,7 @@ impl Walk {
         assert!(self.shows(hint), "step {name}: nothing on screen says {hint:?}; coach says {:?}", self.coach());
         let l = &self.layout;
         let events = match press {
+            Press::Control(Control::Menu) if self.p.model.overlay.is_some() => click(l.sheet_close.center()),
             Press::Control(c) => click(l.controls().into_iter().find(|(k, _)| *k == c).unwrap().1.center()),
             Press::Encoder(i, steps) => drag(l.encoders[i].center(), steps as f32 * reel_app::ui::DRAG_STEP + 1.0),
             Press::Key(k) => click(l.keys().into_iter().find(|(n, _, _)| *n == k).unwrap().1.center()),
@@ -213,11 +214,9 @@ impl Walk {
                 let list = v.list.expect("a list is open");
                 let i = list.rows.iter().position(|r| r.label.contains(label)).expect("row exists");
                 let scroll = self.p.input.list_scroll;
-                let pos = (0..l.sheet.height() as i32)
-                    .map(|y| egui::pos2(l.sheet.center().x, l.sheet.top() + y as f32))
-                    .find(|p| reel_app::ui::row_at(l, &list, scroll, *p) == Some(i))
+                let r = reel_app::ui::row_on_screen(l, &list, scroll, i)
                     .unwrap_or_else(|| panic!("row {label:?} is not in view"));
-                click(pos)
+                click(r.center())
             }
             Press::Events(e) => e,
         };

@@ -110,7 +110,7 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     }
     out.push((Row::Heading, ListRow::heading("")));
     out.push((Row::Refresh, action("Look for devices again", "")));
-    out.push((Row::Close, action("Close settings", "MENU or Esc")));
+    out.push((Row::Close, action("Close settings", "Close, MENU or Esc")));
     out
 }
 

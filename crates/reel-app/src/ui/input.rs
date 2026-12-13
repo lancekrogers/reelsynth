@@ -188,7 +188,10 @@ impl PanelInput {
     }
 
     fn down(&mut self, src: Source, p: Pos2, l: &Layout, v: &View, out: &mut Vec<Action>) {
-        let grab = if v.list.is_some() && l.sheet.contains(p) {
+        let grab = if v.list.is_some() && l.sheet_close.contains(p) {
+            out.push(Action::Press(Control::Menu));
+            Grab::Control(Control::Menu)
+        } else if v.list.is_some() && l.sheet.contains(p) {
             Grab::List { start: p.y, scroll: self.list_scroll, moved: false }
         } else if let Some((key, at)) = l.key_at(p) {
             out.push(Action::KeyDown { key, source: src, position: Some(at) });
