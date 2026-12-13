@@ -210,6 +210,16 @@ fn the_number_row_with_alt_follows_the_panel_row() {
     g.tap_key(Key::Num6);
     assert_eq!(g.app.panel.model.page(), 1, "Alt+6 is T2");
     g.hold_mods(Modifiers::NONE);
+    g.press(Control::Menu);
+    let hints: Vec<String> = g.view().list.expect("MENU").rows.into_iter().map(|r| r.detail).collect();
+    g.press(Control::Menu);
+    assert!(hints.iter().any(|h| h.contains("Shift+Alt+5")), "{hints:?}");
+    assert!(!hints.iter().any(|h| h.contains("F1,") || h.ends_with("F1") || h.contains("F5")), "{hints:?}");
+    g.hold_mods(Modifiers::SHIFT | Modifiers::ALT);
+    g.tap_key(Key::Num5);
+    g.hold_mods(Modifiers::NONE);
+    assert!(g.view().list.is_some(), "Shift+Alt+5 is SHIFT then T1: {}", g.status());
+    g.press(Control::Menu);
     g.press(Control::Mode(Mode::Tape));
     g.press(Control::Rec);
     g.press(Control::Play);

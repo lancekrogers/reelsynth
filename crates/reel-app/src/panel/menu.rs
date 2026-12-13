@@ -227,6 +227,37 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     head(&mut out, "Help");
     out.push((Cmd::ShiftLatch, row("Latch SHIFT for the next control", "tap SHIFT, or tap Shift")));
     out.push((Cmd::Help, row("Show what each encoder does", "hold ? or tap it, or the ` key")));
+    if output_key {
+        for (_, r) in &mut out {
+            r.detail = alt_keys(&r.detail);
+        }
+    }
+    out
+}
+
+/// Names Alt and the number row, laid out like the panel's row, for the function keys a laptop
+/// often keeps for media.
+fn alt_keys(detail: &str) -> String {
+    let mut out = String::new();
+    let mut rest = detail;
+    while let Some(i) = rest.find('F') {
+        let (before, from) = rest.split_at(i);
+        out.push_str(before);
+        let digits: String = from[1..].chars().take_while(char::is_ascii_digit).collect();
+        let word = !before.ends_with(|c: char| c.is_alphanumeric());
+        let alt = match digits.parse::<u32>().ok().filter(|_| word) {
+            Some(n @ 1..=4) => Some(n + 4),
+            Some(n @ 5..=8) => Some(n - 4),
+            Some(11) => Some(9),
+            _ => None,
+        };
+        match alt {
+            Some(n) => out.push_str(&format!("Alt+{n}")),
+            None => out.push_str(&from[..1 + digits.len()]),
+        }
+        rest = &from[1 + digits.len()..];
+    }
+    out.push_str(rest);
     out
 }
 
