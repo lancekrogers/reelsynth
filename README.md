@@ -27,6 +27,11 @@ tape, then mixes the four tracks through the master section.
   period/slash. SHIFT works held, or tapped and then the next control. MIDI CC 46 to 49 move the
   four encoders; CC 50 to 53 the envelope, 54 to 57 the effect, 58 to 61 the modulator, 70 to
   73 the master effect, and CC 93 picks the synth (below 64) or drum sound.
+- **Direct touch** (Linux): the touchscreen is also read directly, so three or more fingers hold
+  keys at once where the compositor would cancel the third; four taps spread over the panel
+  calibrate it (a note at the right of the top line counts them) and the fit is kept per window
+  size. `--touch auto` (default), `direct` or `window`; `--touch-device <path>` picks the device,
+  which needs read access (the input group); `--touch-log <file>` logs each contact.
 - **Recording**: TAPE, then T1-T4 pick a track, REC arms it (said in words), PLAY counts in four
   clicks and records what you play; STOP ends it. A recording that would add to takes already on
   the track says so before it starts, and one that holds nothing says why. LIFT, DROP and SPLIT
