@@ -5,6 +5,7 @@ use reel_dsp::*;
 const SRD: f64 = SR as f64;
 const A3: u8 = 57;
 const C7: u8 = 96;
+const HOLD: Env = Env { attack: 0.005, decay: 0.2, sustain: 1.0, release: 0.2 };
 
 fn setting(kind: Kind, label: &str) -> (Params, Env) {
     let s = demo_settings(kind).into_iter().find(|s| s.label == label).expect("setting");
@@ -15,7 +16,7 @@ fn setting(kind: Kind, label: &str) -> (Params, Env) {
 fn bright_settings_alias_far_less_at_c7_with_oversampling() {
     let bounds = [
         (Kind::Fm, "brass_stack", -90.0),
-        (Kind::Fm, "metal_branch", -30.0),
+        (Kind::Fm, "metal_branch", -90.0),
         (Kind::Phase, "saw_bright", -70.0),
         (Kind::Phase, "square_closing", -85.0),
         (Kind::Phase, "resonant", -70.0),
@@ -40,7 +41,7 @@ fn metal_branch_improves_by_at_least_twenty_db_and_is_clean_below_18_khz() {
 }
 
 #[test]
-fn oversampling_keeps_the_approved_sound_in_the_middle_of_the_keyboard() {
+fn oversampling_keeps_the_demo_sounds_in_the_middle_of_the_keyboard() {
     let h = lowpass_fir(20_000.0 / SRD, 127);
     for kind in [Kind::Fm, Kind::Phase] {
         for s in demo_settings(kind) {
@@ -51,6 +52,19 @@ fn oversampling_keeps_the_approved_sound_in_the_middle_of_the_keyboard() {
             let e = error_db(&a[2000..42_000], &b[2000..42_000]);
             assert!(e < -60.0, "{} {}: 4x differs from 1x by {e:.1} dB at A3", kind.name(), s.label);
         }
+    }
+}
+
+#[test]
+fn feedback_topologies_match_the_high_rate_reference_at_a3() {
+    let cases = [
+        ("stack", [0.7, 0.15, 0.3, 0.0]),
+        ("bright stack", [0.9, 0.15, 0.3, 0.0]),
+        ("parallel", [0.8, 0.25, 0.9, 0.2]),
+    ];
+    for (label, p) in cases {
+        let db = aliasing_db(Kind::Fm, p, HOLD, A3, 4);
+        assert!(db < -90.0, "{label}: 4x differs from the 16x reference by {db:.1} dB");
     }
 }
 
