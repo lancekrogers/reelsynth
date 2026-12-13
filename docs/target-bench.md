@@ -156,6 +156,22 @@ folder and touches nothing else.
 - `--buffer <frames>` asks for that buffer;
 - `--list-devices` prints the outputs, sound inputs and MIDI ports with their ids.
 
+### Direct touch
+
+A touchscreen seen only through the window gives at most two fingers on some compositors, and the
+compositor may cancel held touches when a third finger lands. On Linux, reelsynth also reads the
+touchscreen itself, so chords hold.
+
+- It needs read access to the device: `sudo usermod -aG input "$USER"`, then log out and in.
+- `--touch auto` (the default) reads the touchscreen when it can and quietly uses the window
+  otherwise; `--touch direct` says why it cannot; `--touch window` never reads it.
+- The first time, the top line asks for four taps spread over the panel. That calibrates where
+  the screen's touches land in the window. The fit is kept for that window size and place, and
+  is dropped if taps keep missing.
+- `--touch-log <file>` writes one line per finger down and up, for reporting a miss.
+- `just test touchscreen -- --ignored --nocapture` reads the real touchscreen for a moment and
+  prints what it saw. Run it only at the machine.
+
 ## Results to send back
 
 Machine, OS and kernel (`uname -a`), power profile or cooler, and output device.
@@ -178,7 +194,8 @@ From `just measure`:
 
 From playing:
 
-- Three fingers on three keys: do all three sound and keep sounding?
+- Three fingers on three keys: do all three sound and keep sounding? (the right end of the top line shows
+  whether direct touch is on.)
 - How the keys and encoders feel under touch.
 - Whether the tape switch is heard as a gap.
 
@@ -198,7 +215,9 @@ Apple M4 Max, macOS, release build, 48 kHz, no device.
   - Phase: 2.1 % / 3.8 %;
   - four tracks at speed 1, 2, 3 and 4: 3.0, 3.1, 2.3 and 1.8 %, with no missed reads;
   - the dense session: 5.0 %.
-- Tapes: opening a tape takes 0.1 ms, and switching to a tape and hearing it takes 5.1 ms on
-  average (7.0 ms at most).
-- Memory: 9 MB at start and 517 MB after the bench wrote its eight tapes. Playing each tape added
-  5 MB.
+- Tapes, eight full ones (`--seconds 360`): opening a tape takes 0.1 ms, and switching to a tape
+  and hearing it takes 6.1 ms on average (7.0 ms at most), with no missed reads.
+- Memory: 9 MB at start. Playing each full tape in turn added 5 MB: a tape's audio stays on disk
+  and streams. The figure after writing the tapes (6 GB for eight full tapes, 517 MB for
+  30-second ones) is the bench writing six minutes per track in one go, offline. The allocator
+  keeps that memory for the process; the app records through its streaming writer instead.
