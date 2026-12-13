@@ -1,0 +1,147 @@
+use reel_dsp::{Env, Kind, Params, Play, Synth};
+
+pub const NAME_LIMIT: usize = 40;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectKind {
+    Delay,
+    Reverb,
+    LowPassDrive,
+}
+
+impl EffectKind {
+    pub const ALL: [EffectKind; 3] = [EffectKind::Delay, EffectKind::Reverb, EffectKind::LowPassDrive];
+
+    /// Identifier in sound files; never changes.
+    pub fn id(self) -> &'static str {
+        match self {
+            EffectKind::Delay => "delay",
+            EffectKind::Reverb => "reverb",
+            EffectKind::LowPassDrive => "low-pass-drive",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModKind {
+    Value,
+    Tremolo,
+    Velocity,
+}
+
+impl ModKind {
+    pub const ALL: [ModKind; 3] = [ModKind::Value, ModKind::Tremolo, ModKind::Velocity];
+
+    /// Identifier in sound files; never changes.
+    pub fn id(self) -> &'static str {
+        match self {
+            ModKind::Value => "value",
+            ModKind::Tremolo => "tremolo",
+            ModKind::Velocity => "velocity",
+        }
+    }
+}
+
+/// Identifier of an engine in sound files; never changes.
+pub fn engine_id(kind: Kind) -> &'static str {
+    kind.name()
+}
+
+pub fn engine_from_id(s: &str) -> Option<Kind> {
+    Kind::ALL.into_iter().find(|k| k.name() == s)
+}
+
+/// The effect or modulator module of a sound: which one, its four values, and whether it is on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Module<K> {
+    pub kind: K,
+    pub params: [f32; 4],
+    pub on: bool,
+}
+
+impl<K> Module<K> {
+    pub fn off(kind: K) -> Self {
+        Module { kind, params: [0.5; 4], on: false }
+    }
+}
+
+/// One sound: engine, envelope, effect and modulator, with its play-mode settings and name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sound {
+    pub name: String,
+    pub engine: Kind,
+    pub params: Params,
+    pub env: Env,
+    pub effect: Module<EffectKind>,
+    pub modulator: Module<ModKind>,
+    pub play: Play,
+    /// Lines of a sound file this version does not understand, written back unchanged.
+    pub extra: Vec<String>,
+}
+
+impl Sound {
+    pub fn new(name: &str, engine: Kind, params: Params, env: Env) -> Self {
+        Sound {
+            name: name.to_string(),
+            engine,
+            params,
+            env,
+            effect: Module::off(EffectKind::Delay),
+            modulator: Module::off(ModKind::Value),
+            play: Play::default(),
+            extra: Vec::new(),
+        }
+    }
+
+    /// A voice pool playing this sound at `sr`.
+    pub fn synth(&self, sr: f32) -> Synth {
+        Synth::new(self.engine, self.params, self.env, sr)
+    }
+
+    /// Replaces the engine and its four values, keeping envelope, effect, modulator and play mode.
+    pub fn with_engine(&self, engine: Kind) -> Sound {
+        Sound { engine, params: default_params(engine), ..self.clone() }
+    }
+
+    /// Gives the engine, effect and modulator values new random values in their ranges. The
+    /// envelope and play mode are kept, so the sound stays playable.
+    pub fn randomised(&self, seed: u64) -> Sound {
+        let mut rng = Rng::new(seed);
+        let mut s = self.clone();
+        for v in s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params) {
+            *v = rng.unit();
+        }
+        s
+    }
+}
+
+/// Values an engine starts with when a sound changes to it.
+pub fn default_params(engine: Kind) -> Params {
+    match engine {
+        Kind::Fm => [0.25, 0.15, 0.0, 0.0],
+        Kind::String => [0.8, 0.0, 0.0, 0.0],
+        Kind::Phase => [0.0, 0.2, 0.0, 0.0],
+    }
+}
+
+/// A sound name: control characters become spaces, ends trimmed, at most `NAME_LIMIT` characters.
+pub fn clean_name(name: &str) -> Option<String> {
+    let s: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let s = s.trim();
+    (!s.is_empty()).then(|| s.chars().take(NAME_LIMIT).collect::<String>().trim_end().to_string())
+}
+
+struct Rng(u64);
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
+    fn unit(&mut self) -> f32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 40) as f32 / (1u64 << 24) as f32
+    }
+}

@@ -6,6 +6,7 @@ mod env;
 mod fm;
 pub mod measure;
 mod phase;
+mod play;
 mod string;
 mod synth;
 pub mod wav;
@@ -14,6 +15,7 @@ pub use decimate::Decimator;
 pub use env::{Adsr, Env, Stage};
 pub use fm::{FM_RATIOS, Topology, ratio_from_param as fm_ratio};
 pub use phase::PhaseVoice;
+pub use play::{Play, PlayMode};
 pub use synth::{Event, Kind, MAX_OVERSAMPLE, MAX_VOICES, Params, Synth, note_hz, render, render_with, seconds};
 
 pub type Frame = [f32; 2];

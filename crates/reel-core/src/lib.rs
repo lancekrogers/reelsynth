@@ -1,1 +1,13 @@
 //! Sound model, sequencers, mixer and commands of the instrument.
+
+pub mod preset;
+mod slots;
+mod sound;
+mod stamp;
+
+pub use preset::{FORMAT_VERSION, PresetError, Presets, Unreadable};
+pub use slots::{Bank, SLOTS, Slot, Sounds};
+pub use sound::{
+    EffectKind, ModKind, Module, NAME_LIMIT, Sound, clean_name, default_params, engine_from_id, engine_id,
+};
+pub use stamp::Stamp;

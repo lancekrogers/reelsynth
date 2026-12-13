@@ -13,6 +13,10 @@ version = "0.1.0"
 [[package]]
 name = "reel-core"
 version = "0.1.0"
+dependencies = [
+ "reel-dsp",
+ "reel-tape",
+]
 
 [[package]]
 name = "reel-dsp"
