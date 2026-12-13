@@ -13,8 +13,8 @@ stereo mixdown.
 The panel plays: a window with the four modes, the screen, four encoders, SHIFT, sound keys,
 help, MENU and an on-screen keyboard, at any size from a phone-shaped 400x800 to a desktop. It
 plays the three engines through the chosen sound output, from the on-screen keys, the computer
-keyboard or a MIDI keyboard, and records it onto the tape. Effects, modulators and the mixer
-show their screens and say which version brings them.
+keyboard or a MIDI keyboard, through each sound's effect and modulator, and records it onto the
+tape. The mixer shows its screen and says which version brings it.
 
 - **First run**: a line at the top always says the next useful press. With no working output it
   leads to MENU, then Settings, where outputs, MIDI inputs and sound inputs are listed with the
@@ -38,6 +38,13 @@ show their screens and say which version brings them.
 - **Engines**: FM (four operators, four routings), String (a plucked or bowed waveguide) and
   Phase (phase distortion), each with four parameters, an ADSR envelope and eight voices. FM
   and Phase run at four times the sample rate so high notes stay clean.
+- **Effects and modulators**: each sound has one effect (T3) and one modulator (T4); a tap on
+  T3 or T4 on its screen turns it on or off, SHIFT then T3 or T4 chooses another. Effects: a
+  stereo delay whose echoes alternate sides (time free or following the tempo: tap the blue
+  encoder), a reverb, and a resonant low-pass with drive. Modulators: Value (moves one engine,
+  envelope or effect value in one of four shapes), Tremolo (pitch and level, five shapes, with a
+  fade-in) and Velocity (key velocity to a value and to the level). A modulator's SHIFT row sets
+  its shape, its clock (free or the tempo) and whether it restarts with each note.
 - **Tape**: four stereo tracks of six minutes at 44.1 kHz, 32-bit float. Recording always adds
   to what is there. Speed can change while recording or playing; reading is band-limited, so a
   fast tape does not alias and a slow one loses top end the way tape does. Takes can be lifted,
@@ -52,9 +59,9 @@ test that proves it.
 
 | Crate | Contents |
 | --- | --- |
-| `reel-dsp` | engines, envelope, voices, oversampling, signal measurements, WAV writer |
+| `reel-dsp` | engines, envelope, voices, oversampling, effects, modulator shapes, signal measurements, WAV writer |
 | `reel-tape` | tape, takes and edits, varispeed reading and writing, styles, the demos tool |
-| `reel-core` | sound model, the instrument the audio callback runs; sequencers and mixer to come |
+| `reel-core` | sound model, modulation, the instrument the audio callback runs; sequencers and mixer to come |
 | `reel-audio` | audio output by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser |
 | `reel-app` | the panel model, window, drawing and input, offscreen renderer, settings and session files |
 
@@ -66,6 +73,7 @@ Requires a current stable Rust (edition 2024) and [just](https://github.com/case
 just build
 just check          # format check, clippy, tests
 just demos <dir>    # render the demo WAVs into <dir> and print measurements
+just cost           # what the audio callback costs on this machine
 just run            # open the window
 ```
 

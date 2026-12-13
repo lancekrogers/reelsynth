@@ -16,33 +16,33 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 55 |
-| partial | 21 |
-| later | 96 |
+| done | 68 |
+| partial | 17 |
+| later | 87 |
 | out | 9 |
 | unconfirmed | 11 |
 | **total** | **192** |
 
-Of the `later` rows, 54 are planned in this version, 42 come after it, and 0 are not yet placed.
+Of the `later` rows, 45 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
 | M1 | Four modes: synth, drum, tape, mixer; the four keys under the screen change meaning with the mode | partial | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | The four modes and their screen keys are on the panel; tape and mixer screens show and say which version brings them |
-| M2 | A sound is four modules: engine, envelope, effect, modulator | partial | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `save_and_load_round_trip_exactly` | The model holds all four; effect and modulator sound in sound-design work |
+| M2 | A sound is four modules: engine, envelope, effect, modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `save_and_load_round_trip_exactly`; `module_values_survive_saving_and_loading_the_sound`; `add_an_effect_and_a_modulator_and_hear_them` | All four modules sound and are kept with the sound |
 | M3 | Keys 1-8 pick one of eight sound slots in synth and in drum mode | done | `selecting_a_slot_plays_its_sound`; `play_a_sound_and_change_it` | Keys 1-8 on the panel, number keys 1-8 on a computer keyboard |
 | M4 | In tape and mixer mode keys 1-8 are performance keys | later |  | Tape work |
 | M5 | In tape mode the four keys pick tracks 1-4 | later |  | Tape work |
 | M6 | In mixer mode the four keys open mixer, EQ, master effect and master out | later |  | Mix-and-output work |
 | M7 | A tuner for an external sound | later |  | After the first version: input processing is out |
 | M8 | Revert a sound to its last saved version | done | `revert_restores_the_last_save_and_load`; `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `play_a_sound_and_change_it` | SHIFT then SYNTH or DRUM, Shift+F5/F6, or the MENU |
-| M9 | Erase a track, confirmed first | partial | `undo_then_redo_is_sample_identical` | Erase is a history step (the newer model has undo); confirmation in tape work |
+| M9 | Erase a track, confirmed first | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE asks which track; the erase can be undone here (the newer model has undo; accepted as ease) |
 | M10 | A signal path screen | later |  | Mix-and-output work |
 | M11 | Randomise the loaded sound | partial | `randomise_stays_in_range_and_keeps_envelope_and_play`; `every_menu_task_runs_and_leaves_a_status` | From the MENU; the drop key it sits on arrives with the tape |
 | M12 | Change only the engine, keeping envelope, effect and modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `play_a_sound_and_change_it` | SHIFT then T1 opens the engine chooser |
 | M13 | Load a whole sound into a slot | done | `the_sound_chooser_loads_a_whole_sound_into_the_key`; `save_and_load_round_trip_exactly` | SHIFT then a sound key lists the starting and saved sounds |
-| M14 | Choosers for the effect and the modulator | partial | `every_screen_renders_at_three_sizes_and_its_text_fits`; `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | SHIFT then T3 or T4 opens the chooser; effects and modulators sound in a later version |
+| M14 | Choosers for the effect and the modulator | done | `every_screen_renders_at_three_sizes_and_its_text_fits`; `every_effect_and_modulator_names_its_encoders_in_plain_words`; `add_an_effect_and_a_modulator_and_hear_them` | SHIFT then T3 or T4, or MENU 'Choose the effect'; choosing switches it on |
 | M15 | Nothing to save by hand: tape and sounds are kept as they change | partial | `saved_tape_loads_into_a_new_instance_identically` | Tapes save atomically; autosave of everything in mix-and-output work |
 | M16 | Save a sound by holding its key; the copy is named from the date and time | done | `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `a_save_without_a_name_is_named_from_the_date_and_time` | Hold the key 2 s, or MENU 'Save this sound'; the name uses UTC |
 
@@ -110,13 +110,13 @@ Of the `later` rows, 54 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| X1 | One effect per sound with on and off, four parameters, shifted fine tune | later |  | Sound-design work |
-| X2 | Delay with time, feedback and level | later |  | Sound-design work |
+| X1 | One effect per sound with on and off, four parameters, shifted fine tune | done | `an_effect_switched_off_leaves_the_sound_exactly_as_it_was`; `turning_a_module_value_reaches_the_sound_engine_and_says_what_it_is`; `switching_an_effect_on_or_off_or_moving_the_room_size_does_not_click` | T3 on the effect screen turns it on or off; SHIFT turns values finely on effect screens; on and off fade over 20 ms |
+| X2 | Delay with time, feedback and level | done | `delay_echoes_land_at_the_set_time_and_fall_by_the_feedback_each_time`; `delay_leaves_echoes_after_the_note_and_puts_them_left_then_right`; `delay_time_follows_the_tempo_with_a_tap_and_shows_divisions` | Time (10 ms to 1.5 s, or 11 tempo divisions by a tap on the blue encoder), wobble speed, feedback, level; echoes alternate left and right |
 | X3 | Feedback network with three size controls | later |  | After the first version: other effects |
 | X4 | Dual resonant filter | later |  | After the first version: other effects |
 | X5 | Telephone-line degrader | later |  | After the first version: other effects |
-| X6 | Low-pass filter with drive | later |  | Sound-design work |
-| X7 | Reverb | later |  | Sound-design work |
+| X6 | Low-pass filter with drive | done | `low_pass_attenuates_an_octave_above_cutoff_as_its_slope_says`; `resonance_lifts_the_cutoff_and_drive_adds_harmonics`; `low_pass_drive_darkens_a_bright_note_and_drive_brightens_it_again` | Cutoff, drive, resonance, output; the third value is a resonance |
+| X7 | Reverb | done | `reverb_decay_time_rises_with_size`; `reverb_leaves_a_tail_that_lasts_longer_with_size` | Tone, size (0.4 to 7 s tail), damping, mix; our own eight-loop design |
 | X8 | Delay whose repeats change pitch | later |  | After the first version: other effects |
 | X9 | Phaser | later |  | After the first version: other effects |
 | X10 | Space effect with a gate | later |  | After the first version: other effects |
@@ -127,15 +127,15 @@ Of the `later` rows, 54 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| L1 | A modulator on any engine, envelope or effect parameter, with on and off | later |  | Sound-design work |
+| L1 | A modulator on any engine, envelope or effect parameter, with on and off | done | `value_follows_its_rate_moves_its_target_and_restarts_with_each_note_unless_free`; `a_value_modulator_walks_its_targets_and_names_the_value_it_moves` | Target engine, envelope or effect, and which of its four values, named on screen; T4 turns it on or off |
 | L2 | External-source modulator: tilt, input, envelope, sum | later |  | After the first version: other modulators; no tilt sensor (H9) |
 | L3 | Randomiser of a module's parameters with its own attack and decay | later |  | After the first version: other modulators |
-| L4 | Tremolo: pitch and volume amounts (may be negative), five shapes | later |  | Sound-design work |
-| L5 | Value: one parameter, four shapes, note-synced or free | later |  | Sound-design work |
+| L4 | Tremolo: pitch and volume amounts (may be negative), five shapes | done | `tremolo_volume_moves_the_level_at_its_rate_and_depth`; `tremolo_pitch_swings_by_its_amount_and_a_negative_amount_inverts_it`; `add_an_effect_and_a_modulator_and_hear_them` | Speed, pitch (up to 2 semitones either way), volume (either way), fade-in up to 4 s; shapes sine, saw, exp, square, blip |
+| L5 | Value: one parameter, four shapes, note-synced or free | done | `value_follows_its_rate_moves_its_target_and_restarts_with_each_note_unless_free`; `value_follows_the_tempo_when_its_clock_is_set_to_tempo` | Speed, amount (either way), target, value; shapes square, ramp, saw, sine on the SHIFT row |
 | L6 | Four incoming MIDI controllers as modulation sources | later |  | After the first version: other modulators |
 | L7 | Accessory-driven modulators of the older model | out |  | Need hardware accessories; the newer model lacks them |
-| L8 | Velocity: key velocity to a destination and to volume | later |  | Sound-design work |
-| L9 | Retrigger per note or free-running; tempo-locked or free clock | later |  | Sound-design work |
+| L8 | Velocity: key velocity to a destination and to volume | done | `velocity_scales_the_target_and_the_volume` | Amount (either way) of velocity on a value, and how much velocity changes the level |
+| L9 | Retrigger per note or free-running; tempo-locked or free clock | done | `value_follows_its_rate_moves_its_target_and_restarts_with_each_note_unless_free`; `value_follows_the_tempo_when_its_clock_is_set_to_tempo`; `rates_and_echo_times_hold_at_44_1_khz` | SHIFT row: clock free (0.05 to 20 Hz) or tempo (10 divisions), restart each note or free; the tempo is fixed at 120 until the tempo key arrives |
 
 ## Drum mode
 
@@ -287,7 +287,7 @@ Of the `later` rows, 54 are planned in this version, 42 come after it, and 0 are
 | U3 | The armed state blinks with plain text | done | `rec_arms_in_words_and_count_in_clicks_before_recording`; `record_four_tracks_fix_one_change_speed_and_loop` | Armed in words on the coach line and the readout; the lane outline turns amber |
 | U4 | Shifted functions revealed while SHIFT is held; an on-screen SHIFT latch | done | `shift_works_held_and_as_tap_then_tap`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Held SHIFT shows the shifted row; tapped SHIFT latches and lights |
 | U5 | Parameter names and values always shown | done | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Each encoder shows its name and value, the shifted value beneath |
-| U6 | Rename a sound in the app; saved state shown | partial | `file_names_stay_in_the_folder_and_never_collide`; `revert_restores_the_last_save_and_load` | Rename and a changed flag in the model; the panel saves and reverts; renaming on the panel and a changed mark still to place |
+| U6 | Rename a sound in the app; saved state shown | done | `a_sound_is_named_and_saved_by_touch_alone`; `a_tape_is_renamed_by_touch_and_cancel_keeps_the_old_name`; `file_names_stay_in_the_folder_and_never_collide` | MENU 'Name and save this sound' opens an on-screen keyboard with large keys (the computer's keys type too); the display marks a sound edited since its save |
 | U7 | Different words for changing the engine and loading a sound | done | `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | 'Change the engine, keep the rest' and 'Load another sound' |
 | U8 | A visible sequencer chooser | later |  | Sound-design work |
 | U9 | Larger edit targets in the step sequencer | later |  | Sound-design work |
