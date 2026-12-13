@@ -1,8 +1,11 @@
 //! Sound model, sequencers, mixer and commands of the instrument.
 
+pub mod bounce;
 pub mod clock;
 mod instrument;
 mod machine;
+pub mod mixdown;
+pub mod mixer;
 pub mod modulation;
 pub mod preset;
 pub mod samples;

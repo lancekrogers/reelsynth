@@ -8,6 +8,7 @@ pub mod fx;
 pub mod interp;
 pub mod lfo;
 pub mod measure;
+pub mod mix;
 mod phase;
 mod play;
 pub mod sample;

@@ -56,6 +56,10 @@ pub enum Command {
     Preview(bool),
     /// A command to the tape; the instrument alone ignores it.
     Tape(reel_tape::TapeCmd),
+    /// The mixer and master settings; the instrument alone ignores them.
+    Mix(crate::mixer::Mix),
+    /// Records or plays back a mixdown; the instrument alone ignores it.
+    Mixdown(crate::mixdown::MixdownCmd),
 }
 
 /// Largest block rendered at once; longer device buffers are rendered in pieces.
@@ -353,7 +357,7 @@ impl Render for Instrument {
                     self.tempo = bpm.clamp(20.0, 400.0);
                 }
             }
-            Command::Tape(_) | Command::Seq(_) => {}
+            Command::Tape(_) | Command::Seq(_) | Command::Mix(_) | Command::Mixdown(_) => {}
         }
     }
 

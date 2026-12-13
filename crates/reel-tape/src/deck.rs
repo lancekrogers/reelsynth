@@ -2,7 +2,7 @@ use crate::cache::{BlockCache, CacheConfig, Fault};
 use crate::interp::{Interp, Reader, Source};
 use crate::store::ChunkStore;
 use crate::style::Style;
-use crate::tape::RATE;
+use crate::tape::{RATE, TRACKS};
 use crate::track::Track;
 use reel_dsp::Frame;
 use std::sync::Arc;
@@ -49,7 +49,13 @@ pub struct Deck {
     heads: Vec<f64>,
     speeds: Vec<f64>,
     drift: f64,
+    gains: [[f32; 2]; TRACKS],
+    now: [[f32; 2]; TRACKS],
+    peaks: [f32; TRACKS],
 }
+
+/// How far a track's gain moves toward a new setting each frame: about 10 ms.
+const GAIN_GLIDE: f32 = 0.002;
 
 impl Deck {
     pub fn new(config: CacheConfig, tracks: Arc<Vec<Track>>, capacity: i64) -> Self {
@@ -70,6 +76,9 @@ impl Deck {
             heads: vec![0.0; DECK_BLOCK],
             speeds: vec![0.0; DECK_BLOCK],
             drift: 0.0,
+            gains: [[1.0; 2]; TRACKS],
+            now: [[1.0; 2]; TRACKS],
+            peaks: [0.0; TRACKS],
         }
     }
 
@@ -77,6 +86,28 @@ impl Deck {
     /// dropped away from the audio thread.
     pub fn swap_tracks(&mut self, tracks: Arc<Vec<Track>>) -> Arc<Vec<Track>> {
         std::mem::replace(&mut self.tracks, tracks)
+    }
+
+    /// Left and right gain of each track (level, pan and mute), reached over about 10 ms. The
+    /// style colours the tracks after these gains are applied.
+    pub fn set_gains(&mut self, gains: [[f32; 2]; TRACKS]) {
+        self.gains = gains.map(|g| g.map(|x| if x.is_finite() { x.max(0.0) } else { 0.0 }));
+    }
+
+    /// Sets the gains at once, without the glide: for a render that starts from silence.
+    pub fn jump_gains(&mut self, gains: [[f32; 2]; TRACKS]) {
+        self.set_gains(gains);
+        self.settle_gains();
+    }
+
+    /// Finishes any glide at once; for when the tape is still and nothing is heard.
+    pub fn settle_gains(&mut self) {
+        self.now = self.gains;
+    }
+
+    /// The loudest frame of each track, after its gain, since the last call.
+    pub fn take_peaks(&mut self) -> [f32; TRACKS] {
+        std::mem::take(&mut self.peaks)
     }
 
     pub fn cache(&self) -> &BlockCache {
@@ -226,13 +257,26 @@ impl Deck {
     fn render(&mut self, from: usize, out: &mut [Frame]) {
         let st = self.style;
         let lp = 1.0 - (-std::f32::consts::TAU * st.bandwidth_hz / RATE as f32).exp();
-        let Deck { reader, cache, tracks, capacity, interp, rng, z, heads, speeds, .. } = &mut *self;
+        let Deck { reader, cache, tracks, capacity, interp, rng, z, heads, speeds, gains, now, peaks, .. } = &mut *self;
         for (k, o) in out.iter_mut().enumerate() {
             let (h, s) = (heads[from + k], speeds[from + k]);
             let mut f = [0.0f32; 2];
+            for (g, to) in now.iter_mut().zip(gains.iter()) {
+                for c in 0..2 {
+                    if g[c] != to[c] {
+                        let d = to[c] - g[c];
+                        g[c] = if d.abs() < 1e-5 { to[c] } else { g[c] + d * GAIN_GLIDE };
+                    }
+                }
+            }
             if h >= -1.0 && h < *capacity as f64 {
-                for tr in tracks.iter() {
+                for (t, tr) in tracks.iter().enumerate() {
                     let v = reader.read_with(&Cached { track: tr, cache }, h, s, *interp);
+                    let g = now.get(t).copied().unwrap_or([1.0; 2]);
+                    let v = [v[0] * g[0], v[1] * g[1]];
+                    if let Some(p) = peaks.get_mut(t) {
+                        *p = p.max(v[0].abs()).max(v[1].abs());
+                    }
                     f[0] += v[0];
                     f[1] += v[1];
                 }

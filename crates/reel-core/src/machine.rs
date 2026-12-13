@@ -1,5 +1,7 @@
 use crate::clock::Clock;
 use crate::instrument::{Command, Instrument, MAX_BLOCK, Render};
+use crate::mixdown::MixdownAudio;
+use crate::mixer::{Master, Mix, MixShared};
 use crate::samples::SampleFeed;
 use crate::seq::{SeqCmd, SeqShared, Sequencer};
 use reel_dsp::Frame;
@@ -27,6 +29,10 @@ pub struct Machine {
     paused_steps: Option<f64>,
     shared: Arc<SeqShared>,
     midi_out: Option<Producer<[u8; 3]>>,
+    mix: Mix,
+    master: Master,
+    mix_shared: Arc<MixShared>,
+    mixdown: Option<MixdownAudio>,
 }
 
 /// Plays `c` and passes notes to the MIDI output.
@@ -64,6 +70,10 @@ impl Machine {
             paused_steps: None,
             shared: SeqShared::new(),
             midi_out: None,
+            mix: Mix::default(),
+            master: Master::new(rate),
+            mix_shared: MixShared::new(),
+            mixdown: None,
         }
         .shared_now()
     }
@@ -77,6 +87,23 @@ impl Machine {
     pub fn with_midi_out(mut self, out: Producer<[u8; 3]>) -> Machine {
         self.midi_out = Some(out);
         self
+    }
+
+    /// The same machine recording and playing mixdowns through `audio`, reporting to its
+    /// shared state.
+    pub fn with_mixdown(mut self, audio: MixdownAudio, shared: Arc<MixShared>) -> Machine {
+        self.mixdown = Some(audio);
+        self.mix_shared = shared;
+        self
+    }
+
+    /// What the panel reads back about the mix: levels and the mixdown.
+    pub fn mix_shared(&self) -> Arc<MixShared> {
+        self.mix_shared.clone()
+    }
+
+    pub fn mix(&self) -> &Mix {
+        &self.mix
     }
 
     /// What the panel reads back about the sequencer and the tempo.
@@ -213,6 +240,15 @@ impl Render for Machine {
         }
         match cmd {
             Command::Tape(c) => self.tape.apply(c),
+            Command::Mix(mix) => {
+                self.mix = mix;
+                self.tape.set_gains(mix.track_gains());
+            }
+            Command::Mixdown(c) => {
+                if let Some(m) = &mut self.mixdown {
+                    m.apply(c);
+                }
+            }
             Command::Seq(c) => self.seq_cmd(c),
             Command::Tempo(bpm) => self.seq_cmd(SeqCmd::Tempo {
                 bpm,
@@ -247,7 +283,13 @@ impl Render for Machine {
             for (k, f) in self.keys[..frames].iter_mut().zip(live.as_chunks::<2>().0) {
                 *k = [f[0], f[1]];
             }
-            self.tape.process(&self.keys[..frames], &mut self.mixed[..frames]);
+            self.tape.process_apart(&self.keys[..frames], &mut self.mixed[..frames], Some(&mut self.clicks[..frames]));
+            self.mix_shared.note_tracks(self.tape.take_peaks());
+            self.master.process(&self.mix, self.tempo_sent, &mut self.mixed[..frames], Some(&self.mix_shared));
+            if let Some(m) = &mut self.mixdown {
+                m.record(&self.mixed[..frames]);
+                m.play(&mut self.mixed[..frames]);
+            }
             if self.clock.tape_grid {
                 let (heads, speeds) = self.tape.last_motion(frames);
                 self.clock.tape_clicks(heads, speeds, &mut self.clicks[..frames]);

@@ -328,3 +328,64 @@ fn sequencers_clock_and_click_allocate_nothing() {
     assert!(from.pop().is_ok(), "notes went to the MIDI ring, which was left to fill");
     assert_eq!(n, 0, "allocations in the callback");
 }
+
+#[test]
+fn the_mixer_master_and_mixdown_allocate_nothing() {
+    use reel_core::mixdown::{MixdownCmd, Order, mixdown_link};
+    use reel_core::mixer::{Mix, MixShared};
+    let dir = std::env::temp_dir().join(format!("reelsynth-test-mixalloc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut tape = Tape::create(&dir.join("tape-1"), "mix").unwrap();
+    let x: Vec<[f32; 2]> = (0..48_000).map(|i| [(i as f32 * 0.03).sin() * 0.3; 2]).collect();
+    for t in 0..4 {
+        tape.record(t, 0.0, &x, |_| 1.0, reel_tape::WriteModel::Resampled);
+    }
+    let (panel, audio, mut workers) = link(LiveConfig::default());
+    panel.set_tape(tape.shared_store(), tape.snapshot(), tape.capacity, None);
+    let shared = MixShared::new();
+    let (mpanel, maudio, mut mworker) = mixdown_link(48_000, shared.clone());
+    let machine = Machine::new(48_000.0, audio).with_mixdown(maudio, shared.clone());
+    let (mut tx, mut backend) = NullBackend::new(machine, 2, 48_000);
+    let mut out = vec![0.0f32; 256 * 2];
+    let mut total = 0;
+    let mut pull = |backend: &mut NullBackend<Machine>, workers: &mut reel_tape::live::Workers| {
+        workers.pump();
+        mworker.step();
+        let ((), n) = counted(|| backend.pull_into(&mut out));
+        total += n;
+    };
+    for _ in 0..8 {
+        pull(&mut backend, &mut workers);
+    }
+    mpanel.send(Order::Record { temp: dir.join("m.new.wav"), dest: dir.join("m.wav"), rate: 48_000 });
+    tx.ui.send(Command::Mixdown(MixdownCmd::Record(true)));
+    tx.ui.send(Command::Tape(TapeCmd::Play { reverse: false }));
+    let mut mix = Mix::default();
+    for step in 0..60 {
+        mix.tracks[step % 4].level = (step * 7 % 99) as f32;
+        mix.tracks[(step + 1) % 4].pan = (step as f32 / 30.0) - 1.0;
+        mix.tracks[(step + 2) % 4].mute = step % 3 == 0;
+        mix.eq.values = [step as f32 / 60.0, 0.3, 0.7];
+        mix.eq.on[step % 3] = step % 2 == 0;
+        mix.fx.on = step % 5 != 0;
+        mix.fx.kind = EffectKind::ALL[step % 3];
+        mix.out.drive = (step % 4) as f32 / 3.0;
+        mix.out.left = 60.0 + step as f32 / 3.0;
+        mix.out.link = step % 2 == 0;
+        tx.ui.send(Command::Mix(mix));
+        pull(&mut backend, &mut workers);
+        pull(&mut backend, &mut workers);
+        let _ = shared.take_levels();
+    }
+    tx.ui.send(Command::Mixdown(MixdownCmd::Record(false)));
+    pull(&mut backend, &mut workers);
+    mpanel.send(Order::Finish);
+    mpanel.send(Order::Play(dir.join("m.wav")));
+    tx.ui.send(Command::Mixdown(MixdownCmd::Play(true)));
+    for _ in 0..40 {
+        pull(&mut backend, &mut workers);
+    }
+    assert_eq!(total, 0, "allocations in the callback while mixing, recording and playing a mixdown");
+    drop(backend);
+    let _ = std::fs::remove_dir_all(&dir);
+}

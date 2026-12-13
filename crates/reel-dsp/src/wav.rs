@@ -53,6 +53,69 @@ pub fn write_float(path: &Path, frames: &[Frame], rate: u32) -> io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// The 44-byte header of a stereo WAV holding `frames` frames: 32-bit float, or PCM of
+/// `bits` bits. Sizes past what the format can say are capped.
+pub fn header(float: bool, bits: u16, rate: u32, frames: u64) -> [u8; 44] {
+    let bytes = if float { 4 } else { bits as u32 / 8 };
+    let align = 2 * bytes;
+    let data = (frames.saturating_mul(align as u64)).min(u32::MAX as u64 - 36) as u32;
+    let mut b = [0u8; 44];
+    b[0..4].copy_from_slice(b"RIFF");
+    b[4..8].copy_from_slice(&(36 + data).to_le_bytes());
+    b[8..16].copy_from_slice(b"WAVEfmt ");
+    b[16..20].copy_from_slice(&16u32.to_le_bytes());
+    b[20..22].copy_from_slice(&(if float { 3u16 } else { 1 }).to_le_bytes());
+    b[22..24].copy_from_slice(&2u16.to_le_bytes());
+    b[24..28].copy_from_slice(&rate.to_le_bytes());
+    b[28..32].copy_from_slice(&(rate * align).to_le_bytes());
+    b[32..34].copy_from_slice(&(align as u16).to_le_bytes());
+    b[34..36].copy_from_slice(&(if float { 32 } else { bits }).to_le_bytes());
+    b[36..40].copy_from_slice(b"data");
+    b[40..44].copy_from_slice(&data.to_le_bytes());
+    b
+}
+
+/// How an exported file was written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Export {
+    /// 24-bit PCM, which every player opens.
+    Pcm24,
+    /// 32-bit float, used when a sample is past full scale so nothing is clipped.
+    Float,
+}
+
+/// Writes `frames` to `path` for use in other programs: 24-bit PCM, or 32-bit float when a
+/// sample lies past full scale. Never replaces a file that is already there.
+pub fn write_export(path: &Path, frames: &[Frame], rate: u32) -> io::Result<Export> {
+    let over = frames.iter().any(|f| f[0].abs() > 1.0 || f[1].abs() > 1.0 || !f[0].is_finite() || !f[1].is_finite());
+    let how = if over { Export::Float } else { Export::Pcm24 };
+    let mut b = Vec::with_capacity(44 + frames.len() * 8);
+    b.extend_from_slice(&header(over, 24, rate, frames.len() as u64));
+    for f in frames {
+        for &s in f {
+            let s = if s.is_finite() { s } else { 0.0 };
+            if over {
+                b.extend_from_slice(&s.to_le_bytes());
+            } else {
+                let v = (s as f64 * 8_388_607.0).round().clamp(-8_388_608.0, 8_388_607.0) as i32;
+                b.extend_from_slice(&v.to_le_bytes()[..3]);
+            }
+        }
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.part"));
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(&b)?;
+    file.sync_all()?;
+    drop(file);
+    let placed = match std::fs::hard_link(&tmp, path) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists && !path.exists() => std::fs::rename(&tmp, path),
+        other => other,
+    };
+    let _ = std::fs::remove_file(&tmp);
+    placed.map(|_| how)
+}
+
 /// Sound read from a WAV file: stereo frames (a mono file plays on both sides, more channels
 /// keep the first two) and the file's rate.
 pub struct WavData {

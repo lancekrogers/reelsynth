@@ -513,9 +513,25 @@ impl Transport {
         (n, None)
     }
 
+    /// Each track's left and right gain from the mixer; see `Deck::set_gains`.
+    pub fn set_gains(&mut self, gains: [[f32; 2]; crate::TRACKS]) {
+        self.deck.set_gains(gains);
+    }
+
+    /// The loudest frame of each track since the last call, after the mixer's gains.
+    pub fn take_peaks(&mut self) -> [f32; crate::TRACKS] {
+        self.deck.take_peaks()
+    }
+
     /// Mixes the tape with `input` (what is played live) into `out`, recording `input` when a
     /// recording runs. `out` and `input` are at most `MAX_FRAMES` long.
     pub fn process(&mut self, input: &[Frame], out: &mut [Frame]) {
+        self.process_apart(input, out, None);
+    }
+
+    /// As `process`, with the count-in's clicks added to `clicks` instead of `out`, so they can
+    /// stay out of a mixdown.
+    pub fn process_apart(&mut self, input: &[Frame], out: &mut [Frame], mut clicks: Option<&mut [Frame]>) {
         self.messages();
         self.held.retry(&mut self.link.rec);
         let n = out.len().min(input.len()).min(MAX_FRAMES);
@@ -537,6 +553,7 @@ impl Transport {
             if moving {
                 self.deck.read_live(self.head, &self.speeds[i..end], &mut self.tape[i..end]);
             } else {
+                self.deck.settle_gains();
                 self.tape[i..end].fill([0.0; 2]);
             }
             if self.recording.is_some() && !self.flushing {
@@ -582,7 +599,17 @@ impl Transport {
             let c = self.count_click() as f32;
             let t = self.tape[k];
             let x = input[k];
-            *o = [t[0] * g + x[0] * monitor + c, t[1] * g + x[1] * monitor + c];
+            *o = [t[0] * g + x[0] * monitor, t[1] * g + x[1] * monitor];
+            match clicks.as_deref_mut().and_then(|cl| cl.get_mut(k)) {
+                Some(cl) => {
+                    cl[0] += c;
+                    cl[1] += c;
+                }
+                None => {
+                    o[0] += c;
+                    o[1] += c;
+                }
+            }
         }
         self.report(n);
     }
