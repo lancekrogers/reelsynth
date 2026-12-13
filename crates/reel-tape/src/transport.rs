@@ -259,6 +259,7 @@ impl Transport {
                 ToAudio::Tracks { tracks, capacity } => {
                     let old = self.deck.swap_tracks(tracks);
                     self.deck.capacity = capacity;
+                    self.set_loop(self.loop_in, self.loop_out);
                     self.give_back(FromAudio::Tracks(old));
                 }
                 ToAudio::Seek(p) => self.locate(p),
@@ -335,7 +336,7 @@ impl Transport {
     }
 
     fn set_loop(&mut self, a: Option<i64>, b: Option<i64>) {
-        let cap = self.deck.capacity.max(0);
+        let cap = if self.deck.capacity > 0 { self.deck.capacity } else { i64::MAX };
         let (a, b) = (a.map(|v| v.clamp(0, cap)), b.map(|v| v.clamp(0, cap)));
         (self.loop_in, self.loop_out) = match (a, b) {
             (Some(x), Some(y)) if y < x => (Some(y), Some(x)),
@@ -564,7 +565,7 @@ impl Transport {
     fn count_click(&mut self) -> f64 {
         if self.state == COUNT_IN {
             let total = self.beat_len * self.beats as u64;
-            let into = total - self.count_left;
+            let into = total.saturating_sub(self.count_left);
             if into.is_multiple_of(self.beat_len) {
                 self.click = 0.3;
                 self.click_phase = 0.0;

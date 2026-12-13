@@ -114,7 +114,28 @@ fn bad_takes_in_a_manifest_are_rejected() {
         assert!(Manifest::parse(&with(bad)).is_err(), "accepted {bad:?}");
     }
     assert!(Manifest::parse(&good.replace("head 0", "head NaN")).is_err());
-    assert!(Manifest::parse(&good.replace("version 1", "version 2")).is_err());
+    assert!(Manifest::parse(&good.replace("version 2", "version 3")).is_err());
+    for bad in
+        ["lifted 10\n", "lifted 10\npart 5 0 10 1 0\n", "lifted 10\npart 1 5 10 1 0\n", "lifted 0\npart 1 0 1 1 0\n"]
+    {
+        assert!(Manifest::parse(&good.replacen("live\n", &format!("{bad}live\n"), 1)).is_err(), "accepted {bad:?}");
+    }
+}
+
+/// A tape saved before the lift buffer could hold several takes still opens, its buffer intact.
+#[test]
+fn a_version_one_manifest_still_loads() {
+    let v1 = "reelsynth tape\nversion 1\nname old\ncapacity 100000\nstyle clean\nreader band-limited\nhead 12.5\n\
+              lifted 500 300 7 20\nlive\ntrack 1\ntake 0 1000 3 0\ntrack 2\ntrack 3\ntrack 4\n\
+              undo lift\ntrack 1\ntake 0 1000 3 0\ntake 1000 300 7 20\ntrack 2\ntrack 3\ntrack 4\nend\n";
+    let m = Manifest::parse(v1).unwrap();
+    let l = m.lifted.as_ref().unwrap();
+    assert_eq!((l.len, l.parts.len(), l.parts[0].take.start, l.parts[0].take.len), (300, 1, 0, 300));
+    assert_eq!(l.parts[0].take.chunk.0, 7);
+    assert_eq!(m.undo[0].name, "lift");
+    let again = Manifest::parse(&m.to_text()).unwrap();
+    assert_eq!(again, m, "saved again as version 2 and read back the same");
+    assert!(m.to_text().contains("version 2"));
 }
 
 #[test]

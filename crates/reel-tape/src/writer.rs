@@ -135,13 +135,18 @@ impl Writer {
         work
     }
 
-    /// Makes what was recorded so far durable without storing it; the next load recovers it.
+    /// The output is going away: stores what was recorded as if the recording had ended, so the
+    /// panel gets it now. If storing fails the pass stays on disk and the next load recovers it.
     pub fn close(&mut self) {
         self.flush_run();
         if let Some(p) = &mut self.pass
             && let Err(e) = p.sync()
         {
             self.fail(e.to_string());
+        }
+        if self.track.is_some() && self.pass.is_some() {
+            self.commit();
+            self.track = None;
         }
     }
 

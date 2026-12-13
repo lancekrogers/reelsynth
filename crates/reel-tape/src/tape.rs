@@ -3,6 +3,7 @@ use crate::deck::Deck;
 use crate::error::TapeError;
 use crate::history::{History, Step, chunks_of};
 use crate::interp::Interp;
+use crate::lift::Lifted;
 use crate::recorder::{Pass, Recorder, WriteModel};
 use crate::store::{ChunkId, ChunkStore, FRAME_BYTES, MemStore};
 use crate::style::Style;
@@ -25,7 +26,7 @@ pub struct Tape {
     pub name: String,
     pub head: f64,
     pub(crate) history: History,
-    pub(crate) clipboard: Option<Take>,
+    pub(crate) clipboard: Option<Lifted>,
     pub(crate) store: Arc<dyn ChunkStore>,
     pub(crate) folder: Option<PathBuf>,
     pub(crate) doomed: Vec<ChunkId>,
@@ -219,36 +220,6 @@ impl Tape {
         f[0]
     }
 
-    /// Lifts the take under `pos` into the lift buffer and removes it from the tape.
-    pub fn lift(&mut self, track: usize, pos: i64) -> bool {
-        let Some(i) = self.tracks.get(track).and_then(|t| t.index_at(pos)) else { return false };
-        let before = self.tracks.clone();
-        let take = self.tracks[track].takes.remove(i);
-        let old = self.clipboard.replace(take);
-        self.changed(format!("lift on track {}", track + 1), before, old.map(|t| t.chunk).into_iter().collect());
-        true
-    }
-
-    /// The take in the lift buffer.
-    pub fn lifted(&self) -> Option<&Take> {
-        self.clipboard.as_ref()
-    }
-
-    /// Drops the lifted take at `pos`, replacing what lies under it. Returns the new head (end of the drop).
-    pub fn drop_at(&mut self, track: usize, pos: i64) -> Option<i64> {
-        let take = self.clipboard?;
-        let end = pos.saturating_add(take.len).min(self.capacity);
-        if track >= self.tracks.len() || pos < 0 || end <= pos {
-            return None;
-        }
-        let before = self.tracks.clone();
-        let tr = &mut self.tracks[track];
-        tr.cut_range(pos, end);
-        tr.insert(Take { start: pos, len: end - pos, ..take });
-        self.changed(format!("drop on track {}", track + 1), before, Vec::new());
-        Some(end)
-    }
-
     pub fn split(&mut self, track: usize, pos: i64) -> bool {
         let Some(i) = self.tracks.get(track).and_then(|t| t.index_at(pos)) else { return false };
         let t = self.tracks[track].takes[i];
@@ -375,7 +346,7 @@ impl Tape {
     }
 
     fn live(&self) -> HashSet<ChunkId> {
-        chunks_of(&self.tracks).chain(self.clipboard.map(|t| t.chunk)).collect()
+        chunks_of(&self.tracks).chain(self.clipboard.iter().flat_map(|l| l.chunks())).collect()
     }
 
     fn bytes_of(&self, id: ChunkId) -> u64 {
@@ -435,7 +406,7 @@ impl Tape {
         let live: HashSet<ChunkId> = chunks_of(&self.tracks).collect();
         let mut all = live.clone();
         all.extend(self.history.chunks());
-        all.extend(self.clipboard.map(|t| t.chunk));
+        all.extend(self.clipboard.iter().flat_map(|l| l.chunks()));
         let sum = |s: &HashSet<ChunkId>| s.iter().map(|&id| self.bytes_of(id) as usize).sum();
         (sum(&live), sum(&all))
     }

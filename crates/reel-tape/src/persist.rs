@@ -170,7 +170,7 @@ impl Tape {
             interp: self.interp,
             head: self.head,
             tracks: self.tracks.clone(),
-            lifted: self.clipboard,
+            lifted: self.clipboard.clone(),
             undo: self.history.undo.clone(),
             redo: self.history.redo.clone(),
         }

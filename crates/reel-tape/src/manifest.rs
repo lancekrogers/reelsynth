@@ -1,5 +1,6 @@
 use crate::history::Step;
 use crate::interp::Interp;
+use crate::lift::{Lifted, Part};
 use crate::store::ChunkId;
 use crate::style::Style;
 use crate::tape::TRACKS;
@@ -7,7 +8,7 @@ use crate::track::{Take, Track};
 use std::fmt::Write;
 
 const HEADER: &str = "reelsynth tape";
-pub const MANIFEST_VERSION: u32 = 1;
+pub const MANIFEST_VERSION: u32 = 2;
 /// Bound on every stored position, length and offset, far above a tape's length.
 const LIMIT: i64 = 1 << 40;
 
@@ -20,7 +21,7 @@ pub struct Manifest {
     pub interp: Interp,
     pub head: f64,
     pub tracks: Vec<Track>,
-    pub lifted: Option<Take>,
+    pub lifted: Option<Lifted>,
     pub undo: Vec<Step>,
     pub redo: Vec<Step>,
 }
@@ -49,8 +50,11 @@ impl Manifest {
         let reader = if self.interp == Interp::Hermite { "hermite" } else { "band-limited" };
         let _ = writeln!(s, "reader {reader}");
         let _ = writeln!(s, "head {}", self.head);
-        if let Some(t) = &self.lifted {
-            take_line(&mut s, "lifted", t);
+        if let Some(l) = &self.lifted {
+            let _ = writeln!(s, "lifted {}", l.len);
+            for p in &l.parts {
+                take_line(&mut s, &format!("part {}", p.track + 1), &p.take);
+            }
         }
         let _ = writeln!(s, "live");
         tracks_block(&mut s, &self.tracks);
@@ -76,7 +80,7 @@ impl Manifest {
             .iter()
             .chain(self.undo.iter().chain(&self.redo).flat_map(|s| s.tracks.iter()))
             .flat_map(|t| t.takes.iter().map(|k| k.chunk))
-            .chain(self.lifted.map(|t| t.chunk))
+            .chain(self.lifted.iter().flat_map(|l| l.chunks()))
             .collect();
         v.sort();
         v.dedup();
@@ -150,15 +154,38 @@ impl Parser<'_> {
         Ok(tracks)
     }
 
+    fn parts(&mut self, len: &str, n: usize) -> Res<Lifted> {
+        let len = num(Some(len.trim()), n, "lift length")?;
+        let mut parts = Vec::new();
+        while let Some((_, l)) = self.lines.peek() {
+            let Some(rest) = l.strip_prefix("part ") else { break };
+            let rest = rest.to_string();
+            let (n, _) = self.next()?;
+            let (t, rest) = rest.split_once(' ').ok_or((n, "a part needs a track and a take".to_string()))?;
+            let track = num(Some(t), n, "part track")? as usize;
+            let take = take(rest, n)?;
+            if !(1..=TRACKS).contains(&track) || take.end() > len {
+                return Err((n, "a part's track or place is out of range".into()));
+            }
+            parts.push(Part { track: track - 1, take });
+        }
+        if parts.is_empty() || len == 0 {
+            return Err((n, "the lift buffer has no parts".into()));
+        }
+        Ok(Lifted { parts, len })
+    }
+
     fn manifest(mut self) -> Res<Manifest> {
         let (n, l) = self.next()?;
         if l != HEADER {
             return Err((n, "not a tape manifest".into()));
         }
         let (n, v) = self.field("version")?;
-        if v != MANIFEST_VERSION.to_string() {
-            return Err((n, format!("manifest version {v} is not supported")));
-        }
+        let version: u32 = match v.as_str() {
+            "1" => 1,
+            "2" => 2,
+            _ => return Err((n, format!("manifest version {v} is not supported"))),
+        };
         let name = self.field("name")?.1;
         let (n, v) = self.field("capacity")?;
         let capacity = num(Some(&v), n, "capacity")?;
@@ -182,7 +209,12 @@ impl Parser<'_> {
         {
             let rest = rest.to_string();
             let (n, _) = self.next()?;
-            lifted = Some(take(&rest, n)?);
+            lifted = Some(if version == 1 {
+                let t = take(&rest, n)?;
+                Lifted { len: t.len, parts: vec![Part { track: 0, take: Take { start: 0, ..t } }] }
+            } else {
+                self.parts(&rest, n)?
+            });
         }
         self.field("live")?;
         let tracks = self.tracks(capacity)?;
