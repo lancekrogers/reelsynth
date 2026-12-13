@@ -129,16 +129,22 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     let mut out = Vec::new();
     let head = |out: &mut Vec<(Cmd, ListRow)>, t: &str| out.push((Cmd::Help, ListRow::heading(t)));
     let sounds = m.mode.has_sounds();
+    let output_key = m.skin() != super::types::Skin::Studio;
+    let (settings_key, mixdowns_key) = if output_key {
+        ("SHIFT then the output key, or Shift+\\", "the output key, or \\")
+    } else {
+        ("MENU only", "MENU only")
+    };
     if m.audio.is_err() {
         head(&mut out, "No sound output yet");
-        out.push((Cmd::Settings, row("Settings: choose a sound output", "MENU only")));
+        out.push((Cmd::Settings, row("Settings: choose a sound output", settings_key)));
     } else {
         head(&mut out, "Setup");
-        out.push((Cmd::Settings, row("Settings: sound output, MIDI, input, velocity", "MENU only")));
+        out.push((Cmd::Settings, row("Settings: sound output, MIDI, input, velocity", settings_key)));
     }
     head(&mut out, "Mix down and export");
     out.push((Cmd::BounceExport, row("Mix down the tape and export it", "a WAV file, MENU only")));
-    out.push((Cmd::Mixdowns, row("Mixdowns: record what you hear, play, export", "MENU only")));
+    out.push((Cmd::Mixdowns, row("Mixdowns: record what you hear, play, export", mixdowns_key)));
     out.push((Cmd::ExportTracks, row("Export the four tracks as WAV files", "MENU only")));
     match m.last_export.as_slice() {
         [one] => {

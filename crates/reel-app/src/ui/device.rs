@@ -187,7 +187,8 @@ fn key(pen: &mut Pen, l: &Layout, v: &View, c: Control, r: Rect) {
     let d = rad * 0.55;
     let w = (s * 0.035).max(1.5);
     icon(pen, l, v, c, centre, d, w, ink);
-    if v.help.is_some() || !l.grid() {
+    let worded = matches!(c, Control::OctaveDown | Control::OctaveUp | Control::Shift | Control::Output);
+    if (v.help.is_some() || !l.grid()) && !worded {
         let name = Rect::from_min_max(pos2(r.left() + 2.0, r.bottom() - l.unit * 1.2), r.max - vec2(2.0, 1.0));
         pen.text(name, &c.label(), l.unit * 0.7, INK, Align2::CENTER_BOTTOM, 1);
     }
