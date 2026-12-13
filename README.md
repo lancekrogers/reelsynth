@@ -20,7 +20,11 @@ audio device, window or input yet.
   to what is there. Speed can change while recording or playing; reading is band-limited, so a
   fast tape does not alias and a slow one loses top end the way tape does. Takes can be lifted,
   dropped, split and joined, and every change can be undone. Four playback styles (clean,
-  fine, worn, lofi) colour the sound without changing the recording.
+  fine, worn, lofi) colour the sound without changing the recording. Tapes are kept in
+  folders (up to eight), saved atomically, and undo and redo are capped at 64 steps.
+
+`PARITY.md` lists every behaviour of the instrument the app follows, with its status and the
+test that proves it.
 
 ## Crates
 

@@ -1,0 +1,298 @@
+# Parity
+
+One row per behaviour of the hardware model this instrument follows (the newer model where the two differ). Row ids are neutral and stable; the wording is ours.
+
+Status:
+
+- `done`: built and proven by the test or measurement named in the proof column.
+- `partial`: the behaviour is built and proven below the panel; the note says what is still to come.
+- `later`: not built yet; the note names the stage of work that builds it (sound model, panel, tape, sound design, mix and output, target machine), or says it comes after the first version and why.
+- `out`: no equivalent on a computer, or outside an instrument app.
+- `unconfirmed`: what the hardware does is not known; the note gives our choice.
+
+Proofs are test function names in `crates/*/tests`.
+
+## Counts
+
+| Status | Rows |
+| --- | --- |
+| done | 3 |
+| partial | 22 |
+| later | 147 |
+| out | 9 |
+| unconfirmed | 11 |
+| **total** | **192** |
+
+Of the `later` rows, 101 are planned in this version, 41 come after it, and 5 are not yet placed.
+
+## Modes and sounds
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| M1 | Four modes: synth, drum, tape, mixer; the four keys under the screen change meaning with the mode | later |  | Panel work |
+| M2 | A sound is four modules: engine, envelope, effect, modulator | later |  | Sound-model work |
+| M3 | Keys 1-8 pick one of eight sound slots in synth and in drum mode | later |  | Sound-model work |
+| M4 | In tape and mixer mode keys 1-8 are performance keys | later |  | Tape work |
+| M5 | In tape mode the four keys pick tracks 1-4 | later |  | Tape work |
+| M6 | In mixer mode the four keys open mixer, EQ, master effect and master out | later |  | Mix-and-output work |
+| M7 | A tuner for an external sound | later |  | After the first version: input processing is out |
+| M8 | Revert a sound to its last saved version | later |  | Sound-model work |
+| M9 | Erase a track, confirmed first | partial | `undo_then_redo_is_sample_identical` | Erase is a history step (the newer model has undo); confirmation in tape work |
+| M10 | A signal path screen | later |  | Mix-and-output work |
+| M11 | Randomise the loaded sound | later |  | Sound-model work |
+| M12 | Change only the engine, keeping envelope, effect and modulator | later |  | Sound-model work |
+| M13 | Load a whole sound into a slot | later |  | Sound-model work |
+| M14 | Choosers for the effect and the modulator | later |  | Sound-design work |
+| M15 | Nothing to save by hand: tape and sounds are kept as they change | partial | `saved_tape_loads_into_a_new_instance_identically` | Tapes save atomically; autosave of everything in mix-and-output work |
+| M16 | Save a sound by holding its key; the copy is named from the date and time | later |  | Sound-model work (the command); the hold in panel work |
+
+## Panel and hardware
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | later |  | Panel work |
+| H2 | Keyboard size | unconfirmed |  | Chosen: on-screen keys, computer keyboard rows and a MIDI keyboard, with octave shift (panel work) |
+| H3 | Octave shift with the arrow keys in synth and drum mode | later |  | Panel work |
+| H4 | Holding help while playing shows the note name | later |  | Panel work |
+| H5 | Audio in and out and MIDI through the computer's devices | later |  | Output in panel work, input in sound-design work |
+| H6 | Bluetooth MIDI | later |  | After the first version |
+| H7 | Radio receive and transmit | out |  | No radio in a computer |
+| H8 | Speaker and microphone | later |  | The computer's own devices: output in panel work, input in sound-design work |
+| H9 | Tilt and motion sensors | out |  | A laptop has none; L2 and Q7 use them |
+| H10 | Battery and charging | out |  | Hardware |
+| H11 | Screen elements coloured like the encoder that changes them | later |  | Panel work |
+| H12 | An animated picture per engine | later |  | Panel work, drawn from scratch |
+
+## Synth engines
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| E1 | Four-operator FM engine: amount, frequency, topology, detune | partial | `fm_sidebands_sit_at_carrier_plus_minus_n_times_modulator`; `fm_amount_controls_sideband_level`; `bright_settings_alias_far_less_at_c7_with_oversampling` | Engine proven; panel to come (panel work) |
+| E2 | Waveguide string engine: tension, decay, detune, impulse type | partial | `string_pitch_tracks_note_within_three_cents`; `string_decays_and_tension_lengthens_it` | Engine proven; panel to come (panel work) |
+| E3 | Phase distortion engine: shift, amount, filter, tilt | partial | `phase_spectrum_widens_with_distortion_amount`; `phase_filter_closes_distortion_over_the_note` | Engine proven; panel to come (panel work) |
+| E4 | Oscillator-stack engine (up to six chained oscillators) | later |  | After the first version: other engines |
+| E5 | Raw wave-shaper engine with octave, detune and ring modulation | later |  | After the first version: other engines |
+| E6 | Dual square-wave engine with filter and modulation | later |  | After the first version: other engines |
+| E7 | Frequency-domain engine with an eight-bit character | later |  | After the first version: other engines |
+| E8 | Dual-oscillator engine with several envelopes and a shifted parameter row | later |  | After the first version: other engines |
+| E9 | Multi-oscillator engine with wave shaper or noise, filter and detune | later |  | After the first version: other engines |
+| E10 | Noise engine seeded from the machine's processor id | later |  | After the first version: other engines |
+| E11 | Newer-model engine: waveform, modulation, resonant filter | later |  | After the first version |
+| E12 | Vocoder with the input as modulator | later |  | After the first version |
+| E13 | Input processor: volume, compressor, tone, overdrive | later |  | After the first version: input processing |
+| E14 | Number of engines | unconfirmed |  | Chosen: three engines and the two samplers in the first version |
+
+## Sampling and the synth sampler
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| A1 | Chromatic stereo sampler: start, loop in, loop out, end | later |  | Sound-design work |
+| A2 | Sampler shifted row: direction, fine tune, loop fade, gain | later |  | Sound-design work |
+| A3 | Zoom on a sample point by tapping its encoder | later |  | Sound-design work |
+| A4 | Longest synth sample | unconfirmed |  | Chosen in sound-design work (the older model allows 6 s) |
+| A5 | Sampling: choose a source, set threshold and gain, hold a key to record, trim | later |  | Sound-design work |
+| A6 | Sources: microphone, line in, computer audio, resample of the output | later |  | Sound-design work; no radio (H7) |
+
+## Envelope and play mode
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| V1 | Attack, decay, sustain, release envelope on the second screen key | partial | `release_starts_from_current_level`; `no_click_at_note_off` | Engine proven; screen to come (panel work) |
+| V2 | Polyphonic play, eight voices | partial | `polyphony_caps_and_steals` | Sound-model work adds the play-mode setting |
+| V3 | Mono play | later |  | Sound-model work |
+| V4 | Legato play | later |  | Sound-model work |
+| V5 | Unison play | later |  | Sound-model work |
+| V6 | Portamento | later |  | Sound-model work |
+| V7 | Pitch-bend range | later |  | Sound-model work |
+| V8 | Sound volume | later |  | Sound-model work |
+
+## Effects
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| X1 | One effect per sound with on and off, four parameters, shifted fine tune | later |  | Sound-design work |
+| X2 | Delay: range, speed, feedback, level | later |  | Sound-design work |
+| X3 | Three-dimensional feedback plate | later |  | After the first version: other effects |
+| X4 | Dual resonant filter | later |  | After the first version: other effects |
+| X5 | Telephone-line degrader | later |  | After the first version: other effects |
+| X6 | Low-pass drive: frequency, drive, rounds, power | later |  | Sound-design work |
+| X7 | Reverb: tone, turns, damping, mix | later |  | Sound-design work |
+| X8 | Pitch-shifting delay | later |  | After the first version: other effects |
+| X9 | Phaser | later |  | After the first version: other effects |
+| X10 | Distance and gate effect | later |  | After the first version: other effects |
+| X11 | Rate and bit reducer | later |  | After the first version: other effects |
+| X12 | The effect set doubles as the master effect | later |  | Mix-and-output work |
+
+## Modulators
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| L1 | A modulator on any engine, envelope or effect parameter, with on and off | later |  | Sound-design work |
+| L2 | External-source modulator: tilt, input, envelope, sum | later |  | After the first version: other modulators; no tilt sensor (H9) |
+| L3 | Randomiser of a module's parameters with its own attack and decay | later |  | After the first version: other modulators |
+| L4 | Tremolo: pitch and volume amounts (may be negative), five shapes | later |  | Sound-design work |
+| L5 | Value: one parameter, four shapes, note-synced or free | later |  | Sound-design work |
+| L6 | Four incoming MIDI controllers as modulation sources | later |  | After the first version: other modulators |
+| L7 | Accessory-driven modulators of the older model | out |  | Need hardware accessories; the newer model lacks them |
+| L8 | Velocity: key velocity to a destination and to volume | later |  | Sound-design work |
+| L9 | Retrigger per note or free-running; tempo-locked or free clock | later |  | Sound-design work |
+
+## Drum mode
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| D1 | Twelve-second drum sampler; a slice per key set by in and out points | later |  | Sound-design work |
+| D2 | Slice pitch, in, out, play mode (to end, loop, once); shifted direction and level | later |  | Sound-design work |
+| D3 | Copy a slice with lift and drop | later |  | Sound-design work |
+| D4 | Stereo drum samples | later |  | Sound-design work |
+| D5 | Stacked two-channel mode, pan and fade per slice | later |  | After the first version |
+| D6 | Drum envelope as a transient shaper: attack, gain, release, timing | later |  | Not in the first version's scope; owner to place |
+| D7 | Dual-oscillator drum synth, one sound per key | later |  | After the first version: other engines |
+| D8 | Load a prepared audio file of up to 12 s as a kit | later |  | Sound-design work |
+| D9 | Factory kit layout | unconfirmed |  | Chosen: no factory content; our own starting kits |
+| D10 | A drum kit is a four-module sound like a synth sound | later |  | Sound-model work |
+
+## Sequencers
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| Q1 | A sequencer per mode stores notes and plays the current sound | later |  | Sound-design work |
+| Q2 | Sequencer chooser | later |  | Sound-design work, visible rather than behind a key |
+| Q3 | Note-loop sequencer: up to 128 notes, transposed by the key played | later |  | Sound-design work |
+| Q4 | Sixteen-step sequencer that can be latched to keep playing | later |  | Sound-design work |
+| Q5 | Physics sequencer: notes bounce in a spinning container | later |  | After the first version: other sequencer types |
+| Q6 | Two-layer performance sequencer | later |  | After the first version: other sequencer types |
+| Q7 | Drawing sequencer | later |  | After the first version: other sequencer types |
+| Q8 | Arpeggiator | later |  | After the first version: other sequencer types |
+| Q9 | Held-note sequencer of the newer model | later |  | After the first version; its parameters are unconfirmed |
+| Q10 | Number of sequencer types | unconfirmed |  | Chosen: two types in the first version |
+
+## Tempo and sync
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| C1 | Tempo drives sequencers, synced modulators and the tape | later |  | Sound-design work |
+| C2 | Set tempo by encoder or tapping; shifted fine | later |  | Sound-design work |
+| C3 | Free mode: tempo and tape speed independent | later |  | Sound-design work |
+| C4 | Beat-matched tape: tempo tied to tape speed, bar markers on the tape | later |  | Sound-design work |
+| C5 | Follow MIDI clock; nudge by one clock | later |  | Sound-design work |
+| C6 | Click sync: clock on the left channel, audio on the right | later |  | After the first version: sync modes beyond MIDI clock |
+| C7 | Double-rate click for modular gear | later |  | After the first version: sync modes beyond MIDI clock |
+| C8 | Metronome | later |  | Sound-design work |
+| C9 | Bluetooth MIDI clock | later |  | After the first version |
+
+## Tape
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| T1 | Four tracks per tape | done | `tape_is_stereo_end_to_end` |  |
+| T2 | Stereo tracks stored as 32-bit float | done | `tape_is_stereo_end_to_end`; `chunk_file_is_a_header_then_little_endian_stereo_f32` | The older model's tracks may be mono (unconfirmed) |
+| T3 | Six minutes per track at normal speed | done | `a_six_minute_track_plays_within_the_cache` |  |
+| T4 | Tape sample rate | unconfirmed |  | Chosen: 44.1 kHz, as on the older model |
+| T5 | Up to eight tapes | partial | `eight_tapes_list_create_rename_and_erase`; `saved_tape_loads_into_a_new_instance_identically` | Load is lazy; switch time measured in target-machine work; browser screen in tape work |
+| T6 | Four tape styles: clean, fine, worn, lofi | partial | `styles_are_deterministic_and_clean_is_transparent` | Our own colouring; chooser in tape work |
+| T7 | Tape speed changes any time, also while recording; slower tape loses top end | partial | `record_at_one_play_at_two_is_octave_up_and_half_duration`; `record_at_two_play_at_one_is_octave_down_and_double_duration`; `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `slow_record_band_limits_like_tape`; `fast_read_band_limits_with_sinc`; `slow_writes_leave_no_fold` | How the device makes slow tape duller is unconfirmed; chosen: band-limited writing and reading; real time in tape work |
+| T8 | Speed range, shifted speed steps, speed shown in percent | unconfirmed |  | Chosen in tape work |
+| T9 | Record: pick a track, set the level, arm and play | later |  | Tape work |
+| T10 | Count-in when recording starts | later |  | Tape work |
+| T11 | Recording always overdubs | partial | `overdub_sums_with_what_is_on_tape` | Transport in tape work |
+| T12 | Rewind and fast-forward | later |  | Tape work |
+| T13 | Jump to the start or to the end of the last take | later |  | Tape work |
+| T14 | Reverse play | partial | `reverse_play_reads_frames_backwards_sample_exact`; `record_in_reverse_then_play_forward_reverses_the_material` | Transport in tape work |
+| T15 | Record with the reels still, moving the tape by hand; pitch follows the motion | partial | `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `a_write_below_the_slowest_band_limited_speed_still_works` | Varying-speed writes proven; the control in tape work |
+| T16 | Takes drawn on the tracks; scrub the head | later |  | Tape work |
+| T17 | Slide a take until it meets the next one | later |  | Not in the first version's scope; owner to place |
+| T18 | Lift: take a take off the tape into the lift buffer | partial | `lift_then_drop_at_same_place_round_trips_sample_exact` | Buffer shown by name in tape work |
+| T19 | Drop: paste the lifted take at the head; dropping again pastes the next copy after it | partial | `drop_elsewhere_shifts_the_audio_exactly_and_repeated_drop_advances` | Keys in tape work |
+| T20 | Split a take | partial | `split_then_join_is_identity` | Keys in tape work |
+| T21 | Join a take with its neighbour | partial | `split_then_join_is_identity`; `join_across_a_gap_renders_the_same_audio` | Keys in tape work |
+| T22 | Lift all four tracks | later |  | Tape work |
+| T23 | Lift the region between the loop points | later |  | Tape work |
+| T24 | Undo of tape changes | partial | `undo_restores_after_record_overdub_and_edits`; `undo_then_redo_is_sample_identical`; `depth_is_capped_at_sixty_four_oldest_first`; `overdubs_keep_history_within_the_byte_cap` | Keys in tape work |
+| T25 | Redo | partial | `undo_then_redo_is_sample_identical`; `a_change_after_undo_clears_redo_and_frees_its_audio` | Keys in tape work |
+| T26 | Keys for undo and redo | unconfirmed |  | Chosen in tape work |
+| T27 | Drop that merges into the take under it | later |  | After the first version: keys unconfirmed |
+| T28 | Jump between beat markers | later |  | After the first version: keys unconfirmed |
+| T29 | Loop in, loop out, loop on and off, loop the current take | later |  | Tape work |
+| T30 | Move the loop; step a bar when stopped | later |  | Tape work |
+| T31 | Break: the tape stops while the loop keeps time silently | later |  | Tape work |
+| T32 | Reverse as a performance key | later |  | Tape work |
+| T33 | Tempo-locked repeat | later |  | After the first version |
+| T34 | Two encoder memories recalled while held, blended when both are held | later |  | After the first version |
+| T35 | Store a sound on tape as data; bounce four tracks into a sampler | later |  | Not in the first version's scope; owner to place |
+| T36 | Resample everything heard onto a track | later |  | Sound-design work (resample source) |
+| T37 | Erase a whole track | partial | `undo_then_redo_is_sample_identical` | Same as M9; undoable here |
+| T38 | Tape browser: load, new, erase, rename | partial | `eight_tapes_list_create_rename_and_erase`; `creating_over_an_existing_tape_is_refused` | Screen in tape work |
+| T39 | Bar markers with beat match; a bar is four beats of four steps | later |  | Sound-design work |
+
+## Mixer and master
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| K1 | Track level 0 to 99; shifted pan | later |  | Mix-and-output work |
+| K2 | Track mute | later |  | Mix-and-output work |
+| K3 | Three-band EQ with an amount; amount at zero bypasses | later |  | Mix-and-output work |
+| K4 | EQ band on and off | later |  | Mix-and-output work |
+| K5 | Master effect: not on the tape, included in a mixdown | later |  | Mix-and-output work |
+| K6 | Master out: left, right, drive, release, linked stereo | later |  | Mix-and-output work |
+| K7 | How the master drive works | unconfirmed |  | Chosen in mix-and-output work: a level-dependent gain that pumps at long release |
+| K8 | Signal path screen warns when a level on the path is zero | later |  | Mix-and-output work |
+
+## Mixdown and export
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| O1 | Mixdown: start, stop, prepare another; two six-minute recordings kept | later |  | Mix-and-output work |
+| O2 | A mixdown includes EQ, master effect and drive | later |  | Mix-and-output work |
+| O3 | Export the four tracks as separate files | later |  | Mix-and-output work |
+| O4 | Transmit the mix by radio | out |  | No radio (H7) |
+| O5 | Multichannel audio of the tracks | later |  | After the first version |
+| O6 | Track files are the raw tape | later |  | Mix-and-output work |
+
+## MIDI and connections
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| N1 | Play from a MIDI keyboard on a chosen channel | later |  | Panel work |
+| N2 | MIDI out of played and sequenced notes | later |  | Not in the first version's scope; owner to place |
+| N3 | Controller mode | later |  | After the first version |
+| N4 | Show the files to a computer | out |  | The files are on the computer already (F1) |
+| N5 | Charging setting | out |  | Hardware |
+| N6 | Control-surface mappings for music software | out |  | Outside an instrument app |
+| N7 | Bluetooth MIDI and a list of MIDI devices | later |  | Device list in panel work; Bluetooth after the first version |
+| N8 | Keyboard velocity and detuning settings | later |  | Velocity in panel work; detuning not placed |
+| N9 | MIDI channel, clock and note filters, song position | later |  | Channel in panel work, clock in sound-design work |
+| N10 | MIDI monitor | later |  | After the first version |
+| N11 | MIDI controllers for engine, envelope, effect, modulator and master-effect parameters, and one to pick synth or drum | later |  | Not in the first version's scope; owner to place |
+| N12 | Other MIDI controller numbers | unconfirmed |  | Chosen: none beyond N11 |
+
+## Files
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| F1 | Sounds, tapes and mixdowns are files | partial | `saved_tape_loads_into_a_new_instance_identically` | Sounds in sound-model work, mixdowns in mix-and-output work |
+| F2 | A sound file carries its settings | later |  | Sound-model work, in our own format |
+| F3 | Name length | later |  | Sound-model work |
+| F4 | Folders: synth and drum sounds (own and saved copies), tapes, mixdowns | later |  | Sound-model work (sounds); tapes done in T38; mixdowns in mix-and-output work |
+| F5 | Moving files to and from the instrument | out |  | The files are on the computer already |
+| F6 | Reading the hardware's sound files | later |  | After the first version: patch-file import |
+| F7 | File formats for tapes and mixdowns | unconfirmed |  | Chosen: our own chunk files for tapes, WAV for export |
+
+## Ease for a new user
+
+| Id | Behaviour | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| U1 | The lift buffer is shown and named | later |  | Tape work |
+| U2 | A warning before a pass overdubs material | later |  | Tape work |
+| U3 | The armed state blinks with plain text | later |  | Tape work |
+| U4 | Shifted functions revealed while SHIFT is held; an on-screen SHIFT latch | later |  | Panel work |
+| U5 | Parameter names and values always shown | later |  | Panel work |
+| U6 | Rename a sound in the app; saved state shown | later |  | Sound-model work (rename command); screen in panel work |
+| U7 | Different words for changing the engine and loading a sound | later |  | Sound-model work (command names) |
+| U8 | A visible sequencer chooser | later |  | Sound-design work |
+| U9 | Larger edit targets in the step sequencer | later |  | Sound-design work |
+| U10 | Show what each encoder memory holds | later |  | After the first version with T34 |
+| U11 | Feedback on every encoder step | later |  | Panel work |
+| U12 | Waveform with slice markers | later |  | Sound-design work |
+| U13 | A screen and keys sized for the computer | later |  | Panel work |
+| U14 | Normal file dialogs | later |  | Mix-and-output work |
