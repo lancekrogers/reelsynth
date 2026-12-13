@@ -16,8 +16,8 @@ pub const DIVISIONS: [(f64, &str); 11] = [
     (0.25, "1/16"),
     (1.0 / 3.0, "1/8 triplet"),
     (0.5, "1/8"),
-    (0.75, "dotted 1/8"),
     (2.0 / 3.0, "1/4 triplet"),
+    (0.75, "dotted 1/8"),
     (1.0, "1/4"),
     (1.5, "dotted 1/4"),
     (2.0, "1/2"),
@@ -46,6 +46,8 @@ pub struct Delay {
     pos: usize,
     rate: f32,
     time: Smooth,
+    /// Fades the input in after a clear, so the first echo does not start mid-wave.
+    opening: Smooth,
     fresh: bool,
     target: f32,
     feedback: f32,
@@ -64,6 +66,7 @@ impl Delay {
             pos: 0,
             rate,
             time: Smooth::new(0.05, rate),
+            opening: Smooth { value: 1.0, ..Smooth::new(0.005, rate) },
             fresh: true,
             target: 0.0,
             feedback: 0.0,
@@ -79,6 +82,7 @@ impl Delay {
         self.right.fill(0.0);
         self.fresh = true;
         self.phase = 0.0;
+        self.opening.value = 0.0;
     }
 
     /// Sets the four values (each 0 to 1); with `tempo`, the time is a division of the beat.
@@ -119,7 +123,7 @@ impl Delay {
             self.pos = (self.pos + 1) % n;
             let l = Self::read(&self.left, self.pos, d);
             let r = Self::read(&self.right, self.pos, d);
-            let input = 0.5 * (f[0] + f[1]);
+            let input = 0.5 * (f[0] + f[1]) * self.opening.next(1.0);
             self.left[self.pos] = input + self.feedback * r;
             self.right[self.pos] = self.feedback * l;
             f[0] += self.level * l;

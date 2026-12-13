@@ -98,7 +98,7 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     };
     out.push((Row::TouchVelocity, value("Touch and click velocity", tv.into())));
     out.push((Row::Takeover, value("MIDI knobs meet a value by", m.takeover().name().into())));
-    out.push((Row::Heading, ListRow::heading("Sound input (for sampling, later)")));
+    out.push((Row::Heading, ListRow::heading("Sound input (for sampling)")));
     let input = s.get("input.device");
     device_rows(&mut out, &m.devices.inputs, input, s.get("input.label"), ("System default", ""), Row::Input);
     out.push((Row::InputChannels, value("Input channels", channels(m))));

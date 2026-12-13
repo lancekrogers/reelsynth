@@ -212,3 +212,50 @@ fn no_effect_makes_nan_or_runs_away_at_its_corners() {
         }
     }
 }
+
+/// The largest jump between neighbouring samples of either channel.
+fn largest_step(v: &[Frame]) -> f32 {
+    v.windows(2).map(|w| (w[1][0] - w[0][0]).abs().max((w[1][1] - w[0][1]).abs())).fold(0.0, f32::max)
+}
+
+#[test]
+fn switching_an_effect_on_or_off_or_moving_the_room_size_does_not_click() {
+    let tone = 200.0;
+    let amp = 0.5;
+    let smooth = amp * std::f32::consts::TAU * tone / SR;
+    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive] {
+        let mut e = Effects::new(SR);
+        let mut x = sine(tone, 44_100, amp);
+        let p = [0.5, 0.6, 0.6, 1.0];
+        for (b, chunk) in x.chunks_mut(64).enumerate() {
+            let on = (b / 80) % 2 == 1;
+            e.process(on.then_some(kind), p, 120.0, false, chunk);
+        }
+        let worst = largest_step(&x);
+        let block = 80 * 64;
+        let steady_on = largest_step(&x[block + 2000..2 * block]);
+        let bound = 1.5 * steady_on.max(smooth);
+        assert!(worst < bound, "{kind:?}: a step of {worst:.4} where the steady sound moves at most {steady_on:.4}");
+    }
+    let room = |moving: bool| {
+        let mut e = Effects::new(SR);
+        let mut x = sine(tone, 44_100, amp);
+        for (b, chunk) in x.chunks_mut(64).enumerate() {
+            let size = if moving { 0.5 + 0.5 * (b as f32 * 0.2).sin() } else { 0.5 };
+            e.process(Some(FxKind::Reverb), [0.6, size, 0.3, 1.0], 120.0, false, chunk);
+        }
+        let x = &x[4410..];
+        let peak = x.iter().map(|f| f[0].abs().max(f[1].abs())).fold(0.0, f32::max);
+        largest_step(x) / peak
+    };
+    let (still, moving) = (room(false), room(true));
+    assert!(moving < 1.5 * still, "reverb size moving every block: steps of {moving:.4} of the peak, still {still:.4}");
+}
+
+#[test]
+fn tempo_divisions_grow_with_each_detent() {
+    let d: Vec<f64> = reel_dsp::fx::DIVISIONS.iter().map(|(beats, _)| *beats).collect();
+    assert!(d.windows(2).all(|w| w[1] > w[0]), "{d:?}");
+    let b: Vec<f64> = reel_dsp::lfo::SYNC_BEATS.iter().map(|(beats, _)| *beats).collect();
+    assert!(b.windows(2).all(|w| w[1] < w[0]), "a modulator's speed rises with each detent: {b:?}");
+}

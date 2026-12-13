@@ -13,28 +13,40 @@ pub fn reverb_seconds(size: f32) -> f32 {
     log_scale(size, 0.4, 7.0)
 }
 
+/// The most a loop's length moves toward a new size each sample, in samples: a size change
+/// glides, bending the tail's pitch by at most this fraction.
+const GLIDE: f32 = 0.03;
+
 struct Line {
     buf: Vec<f32>,
     pos: usize,
-    len: usize,
+    len: f32,
+    target: f32,
     gain: f32,
     damp: f32,
 }
 
 impl Line {
     fn new(max: usize) -> Self {
-        Line { buf: vec![0.0; max], pos: 0, len: max, gain: 0.0, damp: 0.0 }
+        Line { buf: vec![0.0; max], pos: 0, len: -1.0, target: 1.0, gain: 0.0, damp: 0.0 }
     }
 
     #[inline]
     fn out(&self) -> f32 {
-        self.buf[(self.pos + self.buf.len() - self.len) % self.buf.len()]
+        let n = self.buf.len();
+        let back = self.len.floor();
+        let frac = self.len - back;
+        let i = (self.pos + n - back as usize) % n;
+        let a = self.buf[i];
+        let b = self.buf[(i + n - 1) % n];
+        a + frac * (b - a)
     }
 
     #[inline]
     fn push(&mut self, x: f32) {
         self.pos = (self.pos + 1) % self.buf.len();
         self.buf[self.pos] = x;
+        self.len += (self.target - self.len).clamp(-GLIDE, GLIDE);
     }
 }
 
@@ -97,7 +109,10 @@ impl Reverb {
         }
         self.lows = [0.0; LINES];
         self.tone = [0.0; 2];
-        self.mix.value = self.mix_target;
+        self.mix.value = 0.0;
+        for l in &mut self.lines {
+            l.len = -1.0;
+        }
     }
 
     pub fn set(&mut self, p: [f32; 4]) {
@@ -107,8 +122,11 @@ impl Reverb {
         let rt = reverb_seconds(p[1]);
         let damp = p[2].clamp(0.0, 1.0) * 0.75;
         for (l, ms) in self.lines.iter_mut().zip(LENGTHS_MS) {
-            l.len = ((ms * scale * self.rate / 1000.0) as usize).clamp(1, l.buf.len() - 1);
-            l.gain = 10f32.powf(-3.0 * l.len as f32 / (rt * self.rate));
+            l.target = (ms * scale * self.rate / 1000.0).clamp(1.0, (l.buf.len() - 3) as f32);
+            if l.len < 0.0 {
+                l.len = l.target;
+            }
+            l.gain = 10f32.powf(-3.0 * l.target / (rt * self.rate));
             l.damp = damp;
         }
         self.mix_target = p[3].clamp(0.0, 1.0);

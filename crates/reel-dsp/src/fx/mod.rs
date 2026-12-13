@@ -19,45 +19,101 @@ pub enum FxKind {
     Drive,
 }
 
+/// Seconds an effect takes to fade in when it is switched on, or out when it is switched off.
+const FADE: f32 = 0.02;
+/// The longest buffer `Effects::process` takes in one piece; longer ones are split.
+const CHUNK: usize = 256;
+
 /// One of each effect, made up front, so switching between them allocates nothing.
 pub struct Effects {
     delay: Delay,
     reverb: Reverb,
     drive: Drive,
-    current: Option<FxKind>,
+    /// The effect being run: the chosen one, or the last one while it fades out.
+    active: Option<FxKind>,
+    /// How much of the effect is heard against the dry sound, 0 to 1.
+    wet: f32,
+    last: ([f32; 4], f64, bool),
+    dry: Vec<Frame>,
+    step: f32,
 }
 
 impl Effects {
     pub fn new(rate: f32) -> Self {
-        Effects { delay: Delay::new(rate), reverb: Reverb::new(rate), drive: Drive::new(rate), current: None }
+        Effects {
+            delay: Delay::new(rate),
+            reverb: Reverb::new(rate),
+            drive: Drive::new(rate),
+            active: None,
+            wet: 0.0,
+            last: ([0.0; 4], 120.0, false),
+            dry: vec![[0.0; 2]; CHUNK],
+            step: 1.0 / (FADE * rate).max(1.0),
+        }
     }
 
-    /// Processes `buf` in place with `kind` (or passes it through when `None`). A switch to
-    /// another effect, or from off to on, starts that effect from silence.
+    /// Processes `buf` in place with `kind` (or passes it through when `None`). Another effect
+    /// starts from silence; switching on or off fades over 20 ms, so a tail is not cut.
     pub fn process(&mut self, kind: Option<FxKind>, params: [f32; 4], tempo: f64, synced: bool, buf: &mut [Frame]) {
-        if kind != self.current {
-            match kind {
-                Some(FxKind::Delay) => self.delay.clear(),
-                Some(FxKind::Reverb) => self.reverb.clear(),
-                Some(FxKind::Drive) => self.drive.clear(),
-                None => {}
-            }
-            self.current = kind;
+        for chunk in buf.chunks_mut(CHUNK) {
+            self.chunk(kind, params, tempo, synced, chunk);
         }
-        match kind {
-            Some(FxKind::Delay) => {
+    }
+
+    fn chunk(&mut self, kind: Option<FxKind>, params: [f32; 4], tempo: f64, synced: bool, buf: &mut [Frame]) {
+        if let Some(k) = kind {
+            if self.active != Some(k) {
+                self.clear(k);
+                self.active = Some(k);
+                self.wet = 0.0;
+            }
+            self.last = (params, tempo, synced);
+        }
+        let Some(k) = self.active else { return };
+        let target = if kind.is_some() { 1.0 } else { 0.0 };
+        if target == 1.0 && self.wet >= 1.0 {
+            self.run(k, params, tempo, synced, buf);
+            return;
+        }
+        let dry = &mut self.dry[..buf.len()];
+        dry.copy_from_slice(buf);
+        let (p, t, s) = self.last;
+        self.run(k, p, t, s, buf);
+        let mut g = self.wet;
+        for (w, d) in buf.iter_mut().zip(self.dry.iter()) {
+            g = if target > g { (g + self.step).min(1.0) } else { (g - self.step).max(0.0) };
+            for c in 0..2 {
+                w[c] = d[c] + g * (w[c] - d[c]);
+            }
+        }
+        self.wet = g;
+        if target == 0.0 && g <= 0.0 {
+            self.active = None;
+        }
+    }
+
+    fn clear(&mut self, k: FxKind) {
+        match k {
+            FxKind::Delay => self.delay.clear(),
+            FxKind::Reverb => self.reverb.clear(),
+            FxKind::Drive => self.drive.clear(),
+        }
+    }
+
+    fn run(&mut self, k: FxKind, params: [f32; 4], tempo: f64, synced: bool, buf: &mut [Frame]) {
+        match k {
+            FxKind::Delay => {
                 self.delay.set(params, if synced { Some(tempo) } else { None });
                 self.delay.process(buf);
             }
-            Some(FxKind::Reverb) => {
+            FxKind::Reverb => {
                 self.reverb.set(params);
                 self.reverb.process(buf);
             }
-            Some(FxKind::Drive) => {
+            FxKind::Drive => {
                 self.drive.set(params);
                 self.drive.process(buf);
             }
-            None => {}
         }
     }
 }

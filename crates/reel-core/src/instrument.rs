@@ -70,6 +70,11 @@ pub struct Instrument {
     rate: f32,
 }
 
+/// Whether modulator `m` moves the envelope of sounding notes.
+fn moves_env(m: &Module<ModKind>) -> bool {
+    m.on && matches!(m.kind, ModKind::Value | ModKind::Velocity) && destination(m).0 == Target::Envelope
+}
+
 /// How much velocity changes a note's level under modulator `m`.
 fn curve(m: &Module<ModKind>) -> f32 {
     if m.on && m.kind == ModKind::Velocity { m.params[1].clamp(0.0, 1.0) } else { reel_dsp::VELOCITY_CURVE }
@@ -144,9 +149,13 @@ impl Instrument {
             self.synths[self.current].all_notes_off();
             self.current = next;
         }
+        let was_moving = moves_env(&self.voice.modulator);
         let s = &mut self.synths[next];
         s.params = v.params;
         s.env = v.env;
+        if was_moving && !moves_env(&v.modulator) {
+            s.set_env_live(v.env);
+        }
         s.set_play(v.play);
         s.set_pitch_offset(0.0);
         s.set_velocity_curve(curve(&v.modulator));
@@ -158,9 +167,7 @@ impl Instrument {
     fn render_block(&mut self, frames: usize) {
         let v = self.voice;
         let base = Base { params: v.params, env: v.env, effect: v.effect.params };
-        let moves_env = v.modulator.on
-            && matches!(v.modulator.kind, ModKind::Value | ModKind::Velocity)
-            && destination(&v.modulator).0 == Target::Envelope;
+        let moves_env = moves_env(&v.modulator);
         let mut at = 0;
         while at < frames {
             let n = (frames - at).min(MOD_BLOCK);

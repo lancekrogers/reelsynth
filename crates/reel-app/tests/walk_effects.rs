@@ -22,7 +22,7 @@ fn hear(w: &mut Walk, name: &str, hold: f32, tail: f32) -> (Vec<f32>, Vec<f32>) 
         modifiers: egui::Modifiers::NONE,
     };
     w.host.render(RATE / 10);
-    let hint = if w.p.model.played { "" } else { "keyboard strip" };
+    let hint = if w.p.model.played { "C4" } else { "keyboard strip" };
     w.step(&format!("{name}-hold-a-key"), hint, Press::Events(vec![egui::Event::PointerMoved(at), button(true)]));
     let held = left(&w.host.render((hold * RATE as f32) as usize));
     w.step(&format!("{name}-let-go"), "", Press::Events(vec![button(false)]));
@@ -75,6 +75,7 @@ fn add_an_effect_and_a_modulator_and_hear_them() {
         Press::Events(click(w.layout.encoders[0].center())),
     );
     assert!(w.p.model.status.contains("follows the tempo"), "{}", w.p.model.status);
+    assert!(w.coach().contains("for free time"), "the coach offers the way back: {}", w.coach());
 
     w.step("open-modulator", "T4", Press::Control(Control::T(3)));
     assert_eq!(w.p.model.sound().modulator.kind, ModKind::Value);

@@ -216,3 +216,47 @@ fn velocity_scales_the_target_and_the_volume() {
     let full = level(1.0, 0.2) / level(1.0, 1.0);
     assert!((full - 0.2).abs() < 0.02, "volume 100: level follows velocity: {full:.3}");
 }
+
+#[test]
+fn rates_and_echo_times_hold_at_44_1_khz() {
+    let rate = 44_100.0;
+    let s = with_modulator(ModKind::Value, [4.0 / 9.0, 0.0, 0.4, 0.6], [0.0, 1.0, 0.0, 0.0]);
+    let mut i = Instrument::with_sound(rate, &s);
+    i.apply(Command::Tempo(120.0));
+    i.apply(Command::NoteOn { note: 60, velocity: 1.0 });
+    let mut buf = vec![0.0; (rate as usize / 4) * 2];
+    i.render(&mut buf, 2);
+    assert!((i.modulator_phase() - 0.5).abs() < 0.01, "{}", i.modulator_phase());
+
+    let mut s = with_effect(EffectKind::Delay, [0.3, 0.0, 0.0, 1.0]);
+    s.env = Env { attack: 0.0005, decay: 0.002, sustain: 0.0, release: 0.001 };
+    let mut i = Instrument::with_sound(rate, &s);
+    let mut out = vec![0.0; rate as usize * 2];
+    i.render(&mut out[..8820], 2);
+    i.apply(Command::NoteOn { note: 69, velocity: 1.0 });
+    i.render(&mut out, 2);
+    let l = left(&out);
+    let echo = reel_dsp::fx::delay_seconds(0.3, None).0;
+    let onset = |from: usize| (from..l.len()).find(|&k| l[k].abs() > 1e-3).unwrap();
+    let first = onset(0);
+    let second = onset(first + (0.5 * echo * rate) as usize);
+    let measured = (second - first) as f32 / rate;
+    assert!((measured - echo).abs() < 2.0 / rate, "echo at {measured:.5} s, set {echo:.5} s");
+}
+
+#[test]
+fn switching_off_a_modulator_on_the_envelope_gives_held_notes_their_envelope_back() {
+    let sustain_target = 1.0 / 3.0 + 0.1;
+    let mut s = with_modulator(ModKind::Value, [0.0, 0.0, sustain_target, 2.0 / 4.0 + 0.05], [0.0; 4]);
+    s.env.decay = 0.02;
+    let mut i = Instrument::with_sound(RATE, &s);
+    i.apply(Command::NoteOn { note: 69, velocity: 1.0 });
+    let mut buf = vec![0.0; 9600 * 2];
+    i.render(&mut buf, 2);
+    let pulled = rms(window(&left(&buf), 0.15, 0.2));
+    s.modulator.on = false;
+    i.apply(s.command());
+    i.render(&mut buf, 2);
+    let back = rms(window(&left(&buf), 0.15, 0.2));
+    assert!(back > pulled * 1.5, "the sustain returns once the modulator is off: {pulled:.4} then {back:.4}");
+}

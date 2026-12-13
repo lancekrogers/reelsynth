@@ -57,7 +57,7 @@ pub fn line(m: &Model) -> String {
             let s = m.sound();
             let what = if page == 0 { format!("{} {}", engine_label(s.engine), p.name(s)) } else { p.name(s).into() };
             let tap = if page == 2 && i == 0 && s.effect.kind == reel_core::EffectKind::Delay {
-                "; tap it to follow the tempo"
+                if super::modules::delay_synced(s) { "; tap it for free time" } else { "; tap it to follow the tempo" }
             } else {
                 ""
             };
@@ -67,6 +67,9 @@ pub fn line(m: &Model) -> String {
     match page {
         0 => "T2 is the envelope, T3 the effect, T4 the modulator; keys 1-8 pick sounds".into(),
         1 => "SHIFT then T1 changes the engine; keys 1-8 pick sounds".into(),
+        2 if s.effect.kind == reel_core::EffectKind::Delay && super::modules::delay_synced(s) => {
+            "Tap the blue encoder for free time; T4 is the modulator, SHIFT then T3 another effect".into()
+        }
         2 if s.effect.kind == reel_core::EffectKind::Delay => {
             "Tap the blue encoder to follow the tempo; T4 is the modulator, SHIFT then T3 another effect".into()
         }

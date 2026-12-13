@@ -61,9 +61,17 @@ impl Drive {
                 let v1 = a1 * ic1 + a2 * v3;
                 let v2 = ic2 + a2 * ic1 + a3 * v3;
                 self.state[c] = [2.0 * v1 - ic1, 2.0 * v2 - ic2];
-                let y = if self.pre > 1.0001 { (v2 * self.pre).tanh() } else { v2 };
+                let y = if self.pre > 1.0001 { (v2 * self.pre).tanh() } else { knee(v2) };
                 *x = y * self.post;
             }
         }
     }
+}
+
+/// Unchanged up to full scale, then bent smoothly toward twice full scale, so a ringing filter
+/// with no drive cannot run away.
+#[inline]
+fn knee(x: f32) -> f32 {
+    let a = x.abs();
+    if a <= 1.0 { x } else { x.signum() * (1.0 + (a - 1.0).tanh()) }
 }
