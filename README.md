@@ -156,6 +156,7 @@ and new-user walks write their pictures there.
 Cargo builds into `.build-private/` in the checkout.
 
 - `docs/WORKFLOW.md`: every task walked as a new user, with the test that walks it.
-- `docs/listening.md`: what to listen for in the demo renders.
+- `docs/listening.md`: what to listen for in the demo renders. Golden renders, once the owner
+  approves them, are regression fixtures: they catch a sound changing, not a sound being wrong.
 - `docs/target-bench.md`: installing on a Linux touchscreen machine or a Raspberry Pi, and the
   benches that say whether it keeps up.
