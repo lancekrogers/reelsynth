@@ -1,6 +1,7 @@
 //! The window side: layout, drawing, pictures, input and offscreen rendering. It draws the
 //! panel model's view and feeds it actions; it holds no instrument state of its own.
 
+mod direct;
 mod draw;
 mod input;
 mod layout;
@@ -12,8 +13,9 @@ pub mod render;
 mod sample_pictures;
 mod seq_pictures;
 
+pub use direct::{DirectTouch, MISSES};
 pub use draw::{row_at, row_on_screen};
-pub use input::{DRAG_STEP, PanelInput, SLOP, WHEEL_STEP, control_key, note_key};
+pub use input::{DIRECT_TOUCH, DRAG_STEP, PanelInput, SLOP, WHEEL_STEP, control_key, hit_name, note_key};
 pub use layout::{Layout, MIN_TARGET, TypeKey};
 pub use paint::TextLog;
 
@@ -29,12 +31,28 @@ pub struct Panel {
     pub layout: Option<Layout>,
     /// The model's clock follows the window's; tests that drive time themselves turn it off.
     pub clock: bool,
+    /// The touchscreen read directly; None reads touches from the window only.
+    pub direct: Option<DirectTouch>,
     list_key: Option<(String, usize)>,
 }
 
 impl Panel {
     pub fn new(model: Model) -> Panel {
-        Panel { model, input: PanelInput::default(), texts: Vec::new(), layout: None, clock: true, list_key: None }
+        Panel {
+            model,
+            input: PanelInput::default(),
+            texts: Vec::new(),
+            layout: None,
+            clock: true,
+            direct: None,
+            list_key: None,
+        }
+    }
+
+    /// Also reads the touchscreen itself, as `options` say.
+    pub fn with_touch(mut self, options: crate::touch::Options) -> Panel {
+        self.direct = Some(DirectTouch::new(options));
+        self
     }
 
     /// Reads this frame's input, passes the actions on, and draws.
@@ -49,6 +67,14 @@ impl Panel {
             self.model.act(Action::Tick(now));
         }
         let before = View::of(&self.model);
+        if let Some(direct) = self.direct.as_mut() {
+            let geometry = ui.input(|i| (crate::touch::Viewport::read(i), i.viewport().fullscreen.unwrap_or(false)));
+            let instant = std::time::Instant::now();
+            let ins = (&mut self.input, &layout, &before);
+            for a in direct.frame(ui.ctx(), geometry, instant, &events, ins, &mut self.model) {
+                self.model.act(a);
+            }
+        }
         let actions = self.input.handle(&events, mods, now, &layout, &before);
         for a in actions {
             self.model.act(a);
@@ -58,6 +84,9 @@ impl Panel {
         self.texts.clear();
         let mut pen = paint::Pen { painter: ui.painter(), log: &mut self.texts };
         draw::draw(&mut pen, &layout, &view, self.input.list_scroll);
+        if let Some(badge) = self.direct.as_ref().and_then(DirectTouch::badge) {
+            draw::badge(&mut pen, &layout, &badge);
+        }
         self.layout = Some(layout);
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }

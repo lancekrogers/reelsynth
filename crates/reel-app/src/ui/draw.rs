@@ -65,6 +65,14 @@ fn coach(pen: &mut Pen, l: &Layout, v: &View) {
     pen.text(l.coach.shrink2(vec2(10.0, 2.0)), &v.coach, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, rows);
 }
 
+/// The touch path's note, at the right end of the coach line.
+pub fn badge(pen: &mut Pen, l: &Layout, text: &str) {
+    let c = l.coach;
+    let r = Rect::from_min_max(pos2(c.right() - (c.width() * 0.4).min(l.unit * 18.0), c.top()), c.max);
+    pen.painter.rect_filled(r, CornerRadius::same(6), SCREEN);
+    pen.text(r.shrink2(vec2(8.0, 2.0)), text, l.unit * 0.85, DIM, Align2::RIGHT_CENTER, 2);
+}
+
 fn display(pen: &mut Pen, l: &Layout, v: &View) {
     let d = l.display;
     pen.frame(d, SCREEN, KEY);

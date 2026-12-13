@@ -1,12 +1,18 @@
 //! Turns window events into panel actions. Each finger, the mouse and each key holds what it
 //! pressed until it lets go. While fingers are on the screen, the mouse egui emulates from the
 //! first finger is ignored, so a touch never plays twice.
+//!
+//! Fingers read straight from the touchscreen ([`PanelInput::direct`]) act the same way. While
+//! they own touch, window touches are only counted: they grab nothing and their cancel
+//! releases nothing.
 
 use super::draw;
 use super::layout::Layout;
 use crate::panel::{Action, Control, RowAction, Source, View};
+use crate::touch::Hand;
+use crate::touch::log::Landed;
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchPhase};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Points of vertical drag per encoder step.
 pub const DRAG_STEP: f32 = 8.0;
@@ -16,6 +22,8 @@ pub const SLOP: f32 = 6.0;
 pub const WHEEL_STEP: f32 = 24.0;
 /// Seconds after the last touch during which mouse events are taken as the emulated finger.
 const TOUCH_QUIET: f64 = 0.5;
+/// Marks the touch ids of fingers read from the touchscreen itself, apart from the window's.
+pub const DIRECT_TOUCH: u64 = 1 << 63;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Grab {
@@ -38,6 +46,79 @@ pub struct PanelInput {
     last_touch: Option<f64>,
     hover: Option<Pos2>,
     pub list_scroll: f32,
+    /// The direct path plays; window touches only calibrate.
+    direct_owns: bool,
+    /// Window touches down while the direct path plays.
+    counted: HashSet<u64>,
+    /// Where each direct finger was last, for a list tap at its lift.
+    direct_at: HashMap<u64, Pos2>,
+    /// The direct fingers that went down in the last `direct` call, and what each landed on.
+    pub direct_downs: Vec<(u64, Landed)>,
+}
+
+/// What a touch lands on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Target {
+    Typing(Option<char>),
+    SheetClose,
+    Sheet,
+    Key(i32, f32),
+    Encoder(usize),
+    Control(Control),
+    Step(usize),
+    Lane(usize, f32),
+}
+
+fn target(l: &Layout, v: &View, p: Pos2) -> Option<Target> {
+    if let Some(n) = &v.naming
+        && l.type_area().contains(p)
+    {
+        return Some(Target::Typing(l.type_keys(n.caps).into_iter().find(|k| k.rect.contains(p)).map(|k| k.ch)));
+    }
+    let list = v.list.is_some();
+    if list && l.sheet_close.contains(p) {
+        return Some(Target::SheetClose);
+    }
+    if list && l.sheet.contains(p) {
+        return Some(Target::Sheet);
+    }
+    if let Some((key, at)) = l.key_at(p) {
+        return Some(Target::Key(key, at));
+    }
+    if let Some(i) = l.encoder_at(p) {
+        return Some(Target::Encoder(i));
+    }
+    if let Some(c) = l.control_at(p) {
+        return Some(Target::Control(c));
+    }
+    let steps = v.seq.as_ref().is_some_and(|s| s.kind == Some(reel_core::seq::SeqKind::Steps));
+    if steps
+        && !list
+        && let Some(i) = super::seq_pictures::cell_at(l.picture(), p)
+    {
+        return Some(Target::Step(i));
+    }
+    if v.tape.is_some()
+        && !list
+        && let Some((lane, at)) = l.lane_at(p)
+    {
+        return Some(Target::Lane(lane, at));
+    }
+    None
+}
+
+/// What a touch at `p` lands on, named for the touch log; None for nothing.
+pub fn hit_name(l: &Layout, v: &View, p: Pos2) -> Option<String> {
+    Some(match target(l, v, p)? {
+        Target::Typing(_) => "typing".into(),
+        Target::SheetClose => Control::Menu.label(),
+        Target::Sheet => "list".into(),
+        Target::Key(k, _) => format!("key {k}"),
+        Target::Encoder(i) => format!("encoder {}", i + 1),
+        Target::Control(c) => c.label(),
+        Target::Step(i) => format!("step {}", i + 1),
+        Target::Lane(lane, _) => format!("lane {}", lane + 1),
+    })
 }
 
 const NOTE_KEYS: [Key; 17] = [
@@ -130,6 +211,8 @@ impl PanelInput {
                 _ => {}
             }
         }
+        self.counted.clear();
+        self.direct_at.clear();
         self.release_keys(&mut out);
         if self.shift {
             self.shift = false;
@@ -145,6 +228,7 @@ impl PanelInput {
             self.last_touch = Some(now);
         }
         let quiet = self.last_touch.is_some_and(|t| now - t < TOUCH_QUIET)
+            || !self.counted.is_empty()
             || self.grabs.keys().any(|s| matches!(s, Source::Touch(_)));
         for e in events {
             if let Event::PointerMoved(p) | Event::PointerButton { pos: p, .. } | Event::Touch { pos: p, .. } = e {
@@ -153,6 +237,16 @@ impl PanelInput {
             match e {
                 Event::Touch { id, phase, pos, .. } => {
                     let src = Source::Touch(id.0);
+                    if self.counted.contains(&id.0)
+                        || (self.direct_owns && *phase == TouchPhase::Start && !self.grabs.contains_key(&src))
+                    {
+                        if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
+                            self.counted.remove(&id.0);
+                        } else {
+                            self.counted.insert(id.0);
+                        }
+                        continue;
+                    }
                     match phase {
                         TouchPhase::Start => self.down(src, *pos, l, v, &mut out),
                         TouchPhase::Move => self.moved(src, *pos, l, v, &mut out),
@@ -204,43 +298,91 @@ impl PanelInput {
     }
 
     fn down(&mut self, src: Source, p: Pos2, l: &Layout, v: &View, out: &mut Vec<Action>) {
-        if let Some(n) = &v.naming
-            && l.type_area().contains(p)
-        {
-            if let Some(k) = l.type_keys(n.caps).into_iter().find(|k| k.rect.contains(p)) {
-                out.push(Action::Type(k.ch));
+        let grab = match target(l, v, p) {
+            Some(Target::Typing(ch)) => {
+                out.extend(ch.map(Action::Type));
+                Grab::Nothing
             }
-            self.grabs.insert(src, Grab::Nothing);
-            return;
-        }
-        let grab = if v.list.is_some() && l.sheet_close.contains(p) {
-            out.push(Action::Press(Control::Menu));
-            Grab::Control(Control::Menu)
-        } else if v.list.is_some() && l.sheet.contains(p) {
-            Grab::List { start: p.y, scroll: self.list_scroll, moved: false }
-        } else if let Some((key, at)) = l.key_at(p) {
-            out.push(Action::KeyDown { key, source: src, position: Some(at) });
-            Grab::Key(key)
-        } else if let Some(i) = l.encoder_at(p) {
-            Grab::Encoder { i, start: p.y, steps: 0, moved: false }
-        } else if let Some(c) = l.control_at(p) {
-            out.push(Action::Press(c));
-            Grab::Control(c)
-        } else if let Some(i) = v
-            .seq
-            .as_ref()
-            .filter(|s| s.kind == Some(reel_core::seq::SeqKind::Steps) && v.list.is_none())
-            .and_then(|_| super::seq_pictures::cell_at(l.picture(), p))
-        {
-            out.push(Action::SeqTap(i));
-            Grab::Nothing
-        } else if let Some((lane, at)) = l.lane_at(p).filter(|_| v.tape.is_some() && v.list.is_none()) {
-            out.push(Action::TapeTouch { lane, at, first: true });
-            Grab::Lane(lane)
-        } else {
-            Grab::Nothing
+            Some(Target::SheetClose) => {
+                out.push(Action::Press(Control::Menu));
+                Grab::Control(Control::Menu)
+            }
+            Some(Target::Sheet) => Grab::List { start: p.y, scroll: self.list_scroll, moved: false },
+            Some(Target::Key(key, at)) => {
+                out.push(Action::KeyDown { key, source: src, position: Some(at) });
+                Grab::Key(key)
+            }
+            Some(Target::Encoder(i)) => Grab::Encoder { i, start: p.y, steps: 0, moved: false },
+            Some(Target::Control(c)) => {
+                out.push(Action::Press(c));
+                Grab::Control(c)
+            }
+            Some(Target::Step(i)) => {
+                out.push(Action::SeqTap(i));
+                Grab::Nothing
+            }
+            Some(Target::Lane(lane, at)) => {
+                out.push(Action::TapeTouch { lane, at, first: true });
+                Grab::Lane(lane)
+            }
+            None => Grab::Nothing,
         };
         self.grabs.insert(src, grab);
+    }
+
+    /// Window touches down now, playing or only counted.
+    pub fn window_touches(&self) -> usize {
+        let playing = self.grabs.keys().filter(|s| matches!(s, Source::Touch(id) if id & DIRECT_TOUCH == 0)).count();
+        playing + self.counted.len()
+    }
+
+    /// Whether window touches play (false) or only calibrate (true); set by the direct path
+    /// once a frame, before `handle`.
+    pub fn set_direct_owns(&mut self, owns: bool) {
+        self.direct_owns = owns;
+    }
+
+    /// This frame's fingers from the touchscreen read directly, before `handle`.
+    pub fn direct(&mut self, hands: &[Hand], l: &Layout, v: &View) -> Vec<Action> {
+        self.direct_downs.clear();
+        let mut out = Vec::new();
+        for hand in hands {
+            match *hand {
+                Hand::Down { id, pos, .. } => {
+                    let src = Source::Touch(DIRECT_TOUCH | id);
+                    self.abort(src, &mut out);
+                    self.direct_at.insert(id, pos);
+                    self.down(src, pos, l, v, &mut out);
+                    let hit = hit_name(l, v, pos).unwrap_or_default();
+                    self.direct_downs.push((id, Landed { hit }));
+                }
+                Hand::Move { id, pos, .. } => {
+                    if let Some(at) = self.direct_at.get_mut(&id) {
+                        *at = pos;
+                        self.moved(Source::Touch(DIRECT_TOUCH | id), pos, l, v, &mut out);
+                    }
+                }
+                Hand::Up { id } => {
+                    if let Some(p) = self.direct_at.remove(&id) {
+                        self.up(Source::Touch(DIRECT_TOUCH | id), p, l, v, &mut out);
+                    }
+                }
+                Hand::Abort { id } => {
+                    self.direct_at.remove(&id);
+                    self.abort(Source::Touch(DIRECT_TOUCH | id), &mut out);
+                }
+            }
+        }
+        out
+    }
+
+    /// Lets go of what `src` holds without finishing its gesture: no encoder push, no row tap.
+    fn abort(&mut self, src: Source, out: &mut Vec<Action>) {
+        match self.grabs.remove(&src) {
+            Some(Grab::Key(_)) => out.push(Action::KeyUp { source: src }),
+            Some(Grab::Control(c)) => out.push(Action::Release(c)),
+            _ => {}
+        }
     }
 
     fn moved(&mut self, src: Source, p: Pos2, l: &Layout, v: &View, out: &mut Vec<Action>) {

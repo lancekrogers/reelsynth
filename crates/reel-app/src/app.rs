@@ -12,6 +12,11 @@ impl ReelApp {
         ReelApp { panel: Panel::new(model) }
     }
 
+    pub fn with_touch(mut self, options: crate::touch::Options) -> ReelApp {
+        self.panel = self.panel.with_touch(options);
+        self
+    }
+
     fn close(&mut self) {
         crate::panel::mixdown::quit(&mut self.panel.model);
     }
