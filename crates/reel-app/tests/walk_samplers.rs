@@ -3,7 +3,7 @@ use common::*;
 use reel_app::host::FakeHost;
 use reel_app::panel::{Action, Control, Mode, Overlay};
 use reel_dsp::analysis::{cents, peak_freq, rms};
-use reel_dsp::sampler::SliceMode;
+use reel_dsp::sampler::{DrumSlice, SliceMode};
 use reel_dsp::{Frame, Kind};
 
 fn scroll_until(w: &mut Walk, text: &str) {
@@ -129,6 +129,30 @@ fn kit() -> (Vec<Frame>, [usize; 4]) {
     (take, at)
 }
 
+/// The left channel of `x` from `a` to `b`.
+fn part(x: &[Frame], a: usize, b: usize) -> Vec<f32> {
+    x[a..b].iter().map(|f| f[0]).collect()
+}
+
+/// Asserts `heard` starts with `want` times one constant, then is silent.
+fn exact(heard: &[f32], want: &[f32], what: &str) {
+    let i = want.iter().enumerate().fold(0, |b, (i, x)| if x.abs() > want[b].abs() { i } else { b });
+    let scale = heard[i] / want[i];
+    assert!(scale > 0.1, "{what} plays: {scale}");
+    for (n, (o, x)) in heard.iter().zip(want).enumerate() {
+        assert!((o - x * scale).abs() < 1e-5, "{what}, frame {n}: {o} is not the recording times {scale} ({x})");
+    }
+    assert!(heard[want.len()..].iter().all(|x| x.abs() < 1e-6), "{what}: nothing after the slice's out point");
+}
+
+fn type_name(w: &mut Walk, word: &str) {
+    for c in word.chars() {
+        let label = if c == ' ' { "Space".to_string() } else { c.to_string() };
+        let k = w.layout.type_keys(false).into_iter().find(|k| k.label == label).unwrap();
+        w.step(&format!("type-{}", if c == ' ' { '_' } else { c }), &label, Press::Events(click(k.rect.center())));
+    }
+}
+
 #[test]
 fn make_a_drum_kit() {
     let host = FakeHost::with(lists());
@@ -143,55 +167,82 @@ fn make_a_drum_kit() {
     w.step("drum-mode", "DRUM", Press::Control(Control::Mode(Mode::Drum)));
     w.step("press-sample", "SAMPLE", Press::Control(Control::Sample));
     assert_eq!(w.p.model.sound().engine, Kind::Drums);
+    assert_eq!(w.p.model.sound().name, "drum kit");
     choose_microphone(&mut w);
+    w.step("threshold", "threshold", Press::Encoder(1, 10));
+    assert!(w.p.model.status.contains("Threshold -49 dB"), "{}", w.p.model.status);
+    w.step("gain", "gain", Press::Encoder(2, 5));
+    assert!(w.p.model.status.contains("Gain +2 dB"), "{}", w.p.model.status);
 
     let key = key_centre(&w, 0);
     w.step("hold-to-record", "Hold a key", Press::Events(down(key)));
+    assert!(w.coach().contains("Waiting for sound above the threshold"), "{}", w.coach());
     host.render(44_100);
     w.step("let-go", "let go", Press::Events(up(key)));
     assert!(w.p.model.status.contains("each hit is on its own key"), "{}", w.p.model.status);
     let sample = host.sample().expect("the take reaches the drum sampler");
-    assert_eq!(sample.frames, take, "at the output's own rate the take is kept sample for sample");
+    let gain = 10f32.powf(1.8 / 20.0);
+    assert_eq!(sample.len(), take.len() - at[0], "the take starts at the first sound above the threshold");
+    for (n, (a, b)) in sample.frames.iter().zip(&take[at[0]..]).enumerate() {
+        assert!((a[0] - b[0] * gain).abs() < 1e-6 && (a[1] - b[1] * gain).abs() < 1e-6, "frame {n}");
+    }
+    let rec = sample.frames.clone();
+    let hits: Vec<usize> = at.iter().map(|a| a - at[0]).chain([rec.len()]).collect();
     let slices = w.p.model.sound().slices;
-    let ends = [at[1], at[2], at[3], 44_100];
     for k in 0..4 {
-        assert_eq!(slices[k].frames(take.len()), (at[k], ends[k]), "hit {k} is on its own key");
+        assert_eq!(slices[k].frames(rec.len()), (hits[k], hits[k + 1]), "hit {k} is on its own key");
     }
-    assert!(!w.p.model.sound().slices[4..].iter().any(|s| s.end > s.start));
+    assert!(!slices[4..].iter().any(|s| s.end > s.start));
 
-    host.render(4_410);
-    let hit = hold(&mut w, "play-second-hit", "tap them to hear", 1, 12_000);
-    let want: Vec<f32> = take[at[1]..at[2]].iter().map(|f| f[0]).collect();
-    let i = want.iter().enumerate().fold(0, |b, (i, x)| if x.abs() > want[b].abs() { i } else { b });
-    let scale = hit[i] / want[i];
-    assert!(scale > 0.1, "the second hit plays: {scale}");
-    for (n, (o, x)) in hit.iter().zip(&want).enumerate() {
-        assert!((o - x * scale).abs() < 1e-5, "frame {n}: {o} is not the take times {scale} ({x})");
+    for (k, name) in ["C4", "C#4", "D4", "D#4"].into_iter().enumerate() {
+        host.render(4_410);
+        let hint = if k == 0 { "tap them to hear" } else { "tap a key" };
+        let len = hits[k + 1] - hits[k];
+        let heard = hold(&mut w, &format!("play-{name}"), hint, k as i32, len + 2_000);
+        exact(&heard, &part(&rec, hits[k], hits[k + 1]), name);
+        assert!(w.coach().contains(&format!("Editing {name}")), "{}", w.coach());
     }
-    assert!(hit[want.len()..].iter().all(|x| x.abs() < 1e-6), "nothing after the slice's out point");
 
+    w.step("pick-c#4", "tap a key", Press::Key(1));
     assert!(w.coach().contains("LIFT then DROP"), "{}", w.coach());
     w.step("lift", "LIFT", Press::Control(Control::Lift));
     assert!(w.p.model.status.contains("C#4 lifted"), "{}", w.p.model.status);
     w.step("pick-e4", "tap another key", Press::Key(4));
     assert_eq!(w.p.model.slice, 4);
-    assert!(w.coach().contains("E4 has no slice"), "{}", w.coach());
+    assert!(w.coach().contains("E4 has no slice: DROP puts the lifted one here"), "{}", w.coach());
     w.step("drop", "DROP", Press::Control(Control::Drop));
     assert_eq!(w.p.model.sound().slices[4], w.p.model.sound().slices[1], "the slice is copied");
     w.step("loop-it", "play mode", Press::Encoder(3, -1));
-    assert_eq!(w.p.model.sound().slices[4].mode, SliceMode::Loop, "{}", w.p.model.status);
-    host.render(4_410);
-    let held = hold(&mut w, "hold-the-loop", "E4", 4, 30_000);
-    let slice_len = at[2] - at[1];
-    assert!(rms(&held[slice_len + 100..slice_len + 1_500]) > 0.05, "a looped slice starts again while held");
-    assert!(rms(&held[2 * slice_len + 100..2 * slice_len + 1_500]) > 0.05, "and again");
+    let (two, five) = (w.p.model.sound().slices[1], w.p.model.sound().slices[4]);
+    assert_eq!(five.mode, SliceMode::Loop, "{}", w.p.model.status);
+    assert_eq!(DrumSlice { mode: SliceMode::Once, ..five }, two, "E4 is C#4's slice apart from its play mode");
+    let len = hits[2] - hits[1];
+    host.render(len + 1_000);
+    let held = hold(&mut w, "hold-the-loop", "E4", 4, 3 * len);
+    exact(&held[..len], &part(&rec, hits[1], hits[2]), "the loop's first pass");
+    assert!(rms(&held[len + 100..len + 1_500]) > 0.05, "a looped slice starts again while held");
+    assert!(rms(&held[2 * len + 100..2 * len + 1_500]) > 0.05, "and again");
+
+    w.step("open-menu", "MENU", Press::Control(Control::Menu));
+    scroll_until(&mut w, "Name and save this sound");
+    w.step("name-and-save", "Name and save this sound", Press::Row("Name and save this sound"));
+    for _ in 0.."drum kit".len() {
+        let k = w.layout.type_keys(false).into_iter().find(|k| k.label == "Delete").unwrap();
+        w.step("delete", "Delete", Press::Events(click(k.rect.center())));
+    }
+    type_name(&mut w, "kit one");
+    let k = w.layout.type_keys(false).into_iter().find(|k| k.label == "Done").unwrap();
+    w.step("done", "Done", Press::Events(click(k.rect.center())));
+    assert!(w.p.model.status.contains("as kit one"), "{}", w.p.model.status);
+    let file = w.tmp.dirs().sounds().join("kit-one.sound");
+    let saved = reel_core::preset::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(&saved, w.p.model.sound(), "the saved kit reads back as it is");
 
     w.p.model.save_now();
     let again = open(&w.tmp, &host).model;
     let kept = &again.sounds.drum.slot(again.sounds.drum.selected()).sound;
-    assert_eq!(kept.slices, w.p.model.sound().slices, "the kit comes back as it was");
-    assert_eq!(kept.sample, w.p.model.sound().sample);
-    assert_eq!(host.sample().expect("reloaded").frames, take, "and its recording is read back exactly");
+    assert_eq!(kept, w.p.model.sound(), "the kit comes back as it was on the next start");
+    assert_eq!(host.sample().expect("reloaded").frames, rec, "and its recording is read back exactly");
     w.finish();
 }
 
