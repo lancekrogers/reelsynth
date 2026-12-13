@@ -23,7 +23,7 @@ Proofs are test function names in `crates/*/tests`.
 | unconfirmed | 11 |
 | **total** | **192** |
 
-Of the `later` rows, 65 are planned in this version, 41 come after it, and 5 are not yet placed.
+Of the `later` rows, 69 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
@@ -146,7 +146,7 @@ Of the `later` rows, 65 are planned in this version, 41 come after it, and 5 are
 | D3 | Copy a slice with lift and drop | later |  | Sound-design work |
 | D4 | Stereo drum samples | later |  | Sound-design work |
 | D5 | Stacked two-channel mode, pan and fade per slice | later |  | After the first version |
-| D6 | Drum envelope as a transient shaper: attack, gain, release, timing | later |  | Not in the first version's scope; owner to place |
+| D6 | Drum envelope as a transient shaper: attack, gain, release, timing | later |  | Sound-design work (drum sampler task) |
 | D7 | Drum synth of two oscillators with a sound per key | later |  | After the first version: other engines |
 | D8 | Load a prepared audio file of up to 12 s as a kit | later |  | Sound-design work |
 | D9 | Factory kit layout | unconfirmed |  | Chosen: no factory content; our own starting kits |
@@ -201,7 +201,7 @@ Of the `later` rows, 65 are planned in this version, 41 come after it, and 5 are
 | T14 | Reverse play | partial | `reverse_play_reads_frames_backwards_sample_exact`; `record_in_reverse_then_play_forward_reverses_the_material` | Transport in tape work |
 | T15 | Record with the reels still, moving the tape by hand; pitch follows the motion | partial | `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `a_write_below_the_slowest_band_limited_speed_still_works` | Varying-speed writes proven; the control in tape work |
 | T16 | Takes drawn on the tracks; scrub the head | later |  | Tape work |
-| T17 | Slide a take until it meets the next one | later |  | Not in the first version's scope; owner to place |
+| T17 | Slide a take until it meets the next one | later |  | Tape work |
 | T18 | Lift: take a take off the tape into the lift buffer | partial | `lift_then_drop_at_same_place_round_trips_sample_exact` | Buffer shown by name in tape work |
 | T19 | Drop: paste the lifted take at the head; dropping again pastes the next copy after it | partial | `drop_elsewhere_shifts_the_audio_exactly_and_repeated_drop_advances` | Keys in tape work |
 | T20 | Split a take | partial | `split_then_join_is_identity` | Keys in tape work |
@@ -219,7 +219,7 @@ Of the `later` rows, 65 are planned in this version, 41 come after it, and 5 are
 | T32 | Reverse as a performance key | later |  | Tape work |
 | T33 | Tempo-locked repeat | later |  | After the first version |
 | T34 | Two encoder memories recalled while held, blended when both are held | later |  | After the first version |
-| T35 | Store a sound on tape as data; bounce four tracks into a sampler | later |  | Not in the first version's scope; owner to place |
+| T35 | Store a sound on tape as data; bounce four tracks into a sampler | later |  | After the first version: sounds are kept as files here, so a sound stored on tape as data adds nothing; bouncing what is heard into a sampler is the resample source (T36) |
 | T36 | Resample everything heard onto a track | later |  | Sound-design work (resample source) |
 | T37 | Erase a whole track | partial | `undo_then_redo_is_sample_identical` | Same as M9; undoable here |
 | T38 | Tape browser: load, new, erase, rename | partial | `eight_tapes_list_create_rename_and_erase`; `creating_over_an_existing_tape_is_refused` | Screen in tape work |
@@ -254,7 +254,7 @@ Of the `later` rows, 65 are planned in this version, 41 come after it, and 5 are
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
 | N1 | Play from a MIDI keyboard on a chosen channel | done | `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders`; `a_chosen_midi_channel_ignores_the_others`; `note_on_with_velocity_zero_is_a_note_off` | Every channel by default, or one chosen on the settings page |
-| N2 | MIDI out of played and sequenced notes | later |  | Not in the first version's scope; owner to place |
+| N2 | MIDI out of played and sequenced notes | later |  | Sound-design work (tempo and clock task): played and sequenced notes to a chosen MIDI output, off by default |
 | N3 | Controller mode | later |  | After the first version |
 | N4 | Show the files to a computer | out |  | The files are on the computer already (F1) |
 | N5 | Charging setting | out |  | Hardware |
@@ -263,7 +263,7 @@ Of the `later` rows, 65 are planned in this version, 41 come after it, and 5 are
 | N8 | Keyboard velocity and detuning settings | partial | `settings_rows_change_with_left_and_right`; `a_touch_without_pressure_plays_loud_and_position_mode_reads_height` | Computer-key velocity and touch velocity on the settings page; detuning not placed |
 | N9 | MIDI channel, clock and note filters, song position | partial | `a_chosen_midi_channel_ignores_the_others` | Channel on the settings page; clock and song position in sound-design work; note filters not placed |
 | N10 | MIDI monitor | later |  | After the first version |
-| N11 | MIDI controllers for engine, envelope, effect, modulator and master-effect parameters, and one to pick synth or drum | later |  | Not in the first version's scope; owner to place |
+| N11 | MIDI controllers for engine, envelope, effect, modulator and master-effect parameters, and one to pick synth or drum | later |  | Mix-and-output work (mixer task): CC 50-53 envelope, 54-57 effect, 58-61 modulator, 70-73 master effect, 93 synth or drum; 46-49 stay the four encoders |
 | N12 | Other MIDI controller numbers | unconfirmed |  | Chosen: none beyond N11 |
 
 ## Files
