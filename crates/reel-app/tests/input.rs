@@ -291,6 +291,110 @@ fn a_chosen_midi_channel_ignores_the_others() {
     assert_eq!(reel_app::panel::settings_page::rows(&r.m)[ch].1.detail, "every channel");
 }
 
+fn row_at(m: &Model, row: reel_app::panel::settings_page::Row) -> usize {
+    reel_app::panel::settings_page::rows(m).iter().position(|(r, _)| *r == row).unwrap()
+}
+
+fn choose_midi(m: &mut Model, id: &str) {
+    use reel_app::panel::settings_page as sp;
+    sp::open(m);
+    let at = row_at(m, sp::Row::Midi(Some(id.into())));
+    sp::activate(m, at);
+}
+
+#[test]
+fn choosing_another_midi_keyboard_listens_on_every_channel_again() {
+    use reel_app::panel::settings_page as sp;
+    let mut r = Rig::new();
+    r.host.0.borrow_mut().lists.midi.push(device("fake-midi-2", "Pads 8", "", 0));
+    choose_midi(&mut r.m, "fake-midi-1");
+    let ch = row_at(&r.m, sp::Row::MidiChannel);
+    sp::change(&mut r.m, ch, 3);
+    assert_eq!(sp::midi_channel(&r.m), Some(2));
+    choose_midi(&mut r.m, "fake-midi-1");
+    assert_eq!(sp::midi_channel(&r.m), Some(2), "choosing the same keyboard again keeps its channel");
+    choose_midi(&mut r.m, "fake-midi-2");
+    assert_eq!(sp::midi_channel(&r.m), None, "another keyboard is heard on every channel");
+    assert!(r.m.status.contains("every channel"), "{}", r.m.status);
+    r.host.midi_in(MidiEvent::NoteOn { channel: 0, note: 60, velocity: 100 });
+    r.m.act(Action::Tick(1.0));
+    assert_eq!(r.m.last_note.map(|n| n.0), Some(60));
+}
+
+#[test]
+fn a_note_on_another_channel_says_which_and_what_is_listened_to() {
+    let mut r = Rig::new();
+    r.m.settings.set("midi.input", Some("fake-midi-1"));
+    r.m.settings.set("midi.channel", Some("3"));
+    reel_app::panel::settings_page::apply_midi(&mut r.m);
+    r.host.midi_in(MidiEvent::NoteOn { channel: 0, note: 60, velocity: 100 });
+    r.m.act(Action::Tick(1.0));
+    assert_eq!(r.m.last_note, None, "the note is still kept out");
+    assert!(r.m.status.contains("channel 1 ignored") && r.m.status.contains("listening on 3"), "{}", r.m.status);
+    r.m.status.clear();
+    r.host.midi_in(MidiEvent::ControlChange { channel: 0, controller: 7, value: 1 });
+    r.host.midi_in(MidiEvent::NoteOff { channel: 0, note: 60 });
+    r.m.act(Action::Tick(1.1));
+    assert!(!r.m.status.contains("ignored"), "only notes are reported: {}", r.m.status);
+    r.host.midi_in(MidiEvent::NoteOn { channel: 2, note: 62, velocity: 100 });
+    r.m.act(Action::Tick(1.2));
+    assert_eq!(r.m.last_note.map(|n| n.0), Some(62));
+}
+
+#[test]
+fn the_chosen_midi_keyboard_is_followed_out_and_back_in_at_any_address() {
+    let mut r = Rig::new();
+    choose_midi(&mut r.m, "fake-midi-1");
+    assert_eq!(r.host.0.borrow().midi_open.as_deref(), Some("fake-midi-1"));
+    r.host.0.borrow_mut().lists.midi.clear();
+    r.m.act(Action::Tick(1.0));
+    assert!(r.host.0.borrow().midi_open.is_none(), "an unplugged keyboard is closed");
+    assert!(r.m.status.contains("Keys 25 unplugged"), "{}", r.m.status);
+    r.host.0.borrow_mut().lists.midi.push(device("fake-midi-1", "Pads 8", "", 0));
+    r.m.act(Action::Tick(2.0));
+    assert!(r.host.0.borrow().midi_open.is_none(), "another keyboard at its old address is not taken for it");
+    r.host.0.borrow_mut().lists.midi.push(device("fake-midi-3", "Keys 25", "", 0));
+    r.m.act(Action::Tick(2.5));
+    assert!(r.host.0.borrow().midi_open.is_none(), "the inputs are looked at once a second");
+    r.m.act(Action::Tick(3.0));
+    assert_eq!(r.host.0.borrow().midi_open.as_deref(), Some("fake-midi-3"), "it is opened where it came back");
+    assert_eq!(r.m.settings.get("midi.input"), Some("fake-midi-3"));
+    assert!(r.m.status.contains("MIDI keyboard: Keys 25"), "{}", r.m.status);
+    r.host.midi_in(MidiEvent::NoteOn { channel: 0, note: 64, velocity: 100 });
+    r.m.act(Action::Tick(3.1));
+    assert_eq!(r.m.last_note.map(|n| n.0), Some(64));
+}
+
+#[test]
+fn a_midi_keyboard_missing_at_start_plays_once_plugged_in() {
+    let tmp = TempDir::new("midilate");
+    let host = FakeHost::with(lists());
+    {
+        let mut m = open(&tmp, &host).model;
+        choose_midi(&mut m, "fake-midi-1");
+        m.save_now();
+    }
+    host.0.borrow_mut().lists.midi.clear();
+    let mut m = open(&tmp, &host).model;
+    assert!(matches!(m.midi, Some(Err(_))), "{:?}", m.midi);
+    assert!(m.status.contains("MIDI:"), "the start says the keyboard is missing: {}", m.status);
+    host.0.borrow_mut().lists.midi = lists().midi;
+    m.act(Action::Tick(1.0));
+    assert_eq!(host.0.borrow().midi_open.as_deref(), Some("fake-midi-1"));
+    host.midi_in(MidiEvent::NoteOn { channel: 0, note: 60, velocity: 100 });
+    m.act(Action::Tick(1.1));
+    assert_eq!(m.last_note.map(|n| n.0), Some(60));
+}
+
+#[test]
+fn a_midi_port_name_drops_the_address_the_system_gave_it() {
+    use reel_app::panel::settings_page::port_name;
+    assert_eq!(port_name("MPKmini2:MPKmini2 MIDI 1 24:0"), "MPKmini2:MPKmini2 MIDI 1");
+    assert_eq!(port_name("reface CP:reface CP MIDI 1 24:0 [24:0]"), "reface CP:reface CP MIDI 1");
+    assert_eq!(port_name("Keys 25"), "Keys 25");
+    assert_eq!(port_name("IAC Driver Bus 1"), "IAC Driver Bus 1");
+}
+
 fn ev(k: Key, physical: Option<Key>, pressed: bool, modifiers: Modifiers) -> Event {
     Event::Key { key: k, physical_key: physical, pressed, repeat: false, modifiers }
 }

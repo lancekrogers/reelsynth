@@ -172,6 +172,11 @@ is 0, turn the orange encoder up on the tape screen. Recording adds to what is o
 coach says so before it starts. For sampling, the input is chosen once in Settings, and a take
 that holds nothing says why (no input, level zero, or nothing above the threshold).
 
+**The MIDI keyboard is silent.** Choose it in MENU, then Settings. The chosen keyboard is
+followed when it is unplugged and plugged in again, even at another port, and a newly chosen
+keyboard is heard on every channel. A note on a channel other than the one chosen is kept out,
+and the top line says which channel it came on and which is listened to.
+
 ## Documentation
 
 - [docs/WORKFLOW.md](docs/WORKFLOW.md): every task walked as a new user, each one a test, with

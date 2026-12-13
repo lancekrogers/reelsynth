@@ -55,6 +55,8 @@ pub struct Model {
     pub audio: Result<OutputInfo, String>,
     /// The MIDI input: None off, else its name or why it is not open.
     pub midi: Option<Result<String, String>>,
+    /// When the MIDI inputs were last looked at, to follow the keyboard being plugged in.
+    pub(super) midi_looked: Option<f64>,
     pub(super) host: Box<dyn Host>,
     pub now: f64,
     changed_at: Option<f64>,
@@ -120,6 +122,7 @@ impl Model {
             settings: Settings::default(),
             audio: Err("no output opened yet".into()),
             midi: None,
+            midi_looked: None,
             host,
             now: 0.0,
             changed_at: None,
@@ -695,6 +698,10 @@ impl Model {
         for e in self.host.take_midi() {
             self.midi_event(e);
         }
+        if let Some(c) = self.host.take_ignored() {
+            self.status = super::settings_page::ignored_text(self, c);
+        }
+        super::settings_page::follow_midi(self);
         tape::tick(self);
         super::mixer::tick(self);
         super::mixdown::tick(self);

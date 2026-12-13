@@ -15,6 +15,7 @@ use reel_tape::live::{LiveConfig, LivePanel, Threads, link};
 mod fake;
 pub use fake::{Fake, FakeHost};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -36,6 +37,10 @@ pub trait Host {
     /// channel (0 to 15), messages on other channels are ignored.
     fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String>;
     fn close_midi(&mut self);
+    /// The MIDI inputs there are now. Lists nothing else, so it is cheap enough to call often.
+    fn list_midi(&mut self) -> Result<Vec<DeviceEntry>, String>;
+    /// The channel (0 to 15) of the last note the chosen channel kept out since the last call.
+    fn take_ignored(&mut self) -> Option<u8>;
     /// Sends a command to the instrument; false when no output is open or the queue is full.
     fn send(&mut self, cmd: Command) -> bool;
     /// MIDI messages that arrived since the last call. Notes and bend have already been
@@ -93,6 +98,14 @@ pub fn on_channel(e: &MidiEvent, channel: Option<u8>) -> bool {
     channel.is_none_or(|want| want == c)
 }
 
+/// The channel of a note kept out by the chosen channel, worth telling the player about.
+pub fn ignored_note(e: &MidiEvent) -> Option<u8> {
+    match e {
+        MidiEvent::NoteOn { channel, .. } => Some(*channel),
+        _ => None,
+    }
+}
+
 /// What the MIDI thread plays at once, without waiting for the panel.
 pub fn midi_command(e: MidiEvent) -> Option<Command> {
     match e {
@@ -117,6 +130,8 @@ pub struct DeviceHost {
     aux: Arc<Mutex<Option<Sender<Command>>>>,
     midi: Option<reel_audio::MidiIn>,
     seen: Option<rtrb::Consumer<MidiEvent>>,
+    /// One more than the channel of the last note kept out by the chosen channel; 0 for none.
+    ignored: Arc<AtomicU8>,
     live: Option<Rc<LivePanel>>,
     threads: Option<Threads>,
     leftover: Vec<WriterNote>,
@@ -227,8 +242,13 @@ impl Host for DeviceHost {
         self.close_midi();
         let (mut tx, rx) = rtrb::RingBuffer::new(1024);
         let aux = self.aux.clone();
+        let ignored = self.ignored.clone();
+        ignored.store(0, Ordering::Relaxed);
         let conn = reel_audio::open_midi_input(id, move |e| {
             if !on_channel(&e, channel) {
+                if let Some(c) = ignored_note(&e) {
+                    ignored.store(c + 1, Ordering::Relaxed);
+                }
                 return;
             }
             if let Some(c) = midi_command(e)
@@ -259,6 +279,14 @@ impl Host for DeviceHost {
             _ => {}
         }
         self.ui.as_mut().is_some_and(|s| s.send(cmd))
+    }
+
+    fn list_midi(&mut self) -> Result<Vec<DeviceEntry>, String> {
+        reel_audio::list_midi_inputs()
+    }
+
+    fn take_ignored(&mut self) -> Option<u8> {
+        self.ignored.swap(0, Ordering::Relaxed).checked_sub(1)
     }
 
     fn take_midi(&mut self) -> Vec<MidiEvent> {
