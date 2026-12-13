@@ -5,6 +5,7 @@ const EXC_GAIN: f32 = 0.6;
 
 struct Loop {
     buf: Vec<f32>,
+    len: usize,
     idx: usize,
     prev: f32,
     lp: f32,
@@ -41,27 +42,47 @@ fn allpass_for(delay: f64, w: f64) -> f64 {
     0.5 * (lo + hi)
 }
 
+/// Delay-line length a loop needs at most: one period of the lowest MIDI note.
+pub fn max_loop_len(sr: f32) -> usize {
+    (sr as f64 / note_hz(0.0) as f64).ceil() as usize + 2
+}
+
 impl Loop {
-    fn new(freq: f64, tension: f32, sr: f64) -> Self {
+    fn with_capacity(cap: usize) -> Self {
+        Loop {
+            buf: vec![0.0; cap],
+            len: 1,
+            idx: 0,
+            prev: 0.0,
+            lp: 0.0,
+            b: 0.0,
+            ap_a: 0.0,
+            ap_x1: 0.0,
+            ap_y1: 0.0,
+            gain: 0.0,
+        }
+    }
+
+    /// Tunes the loop to `freq` and clears it. Never grows the buffer.
+    fn start(&mut self, freq: f64, tension: f32, sr: f64) {
         let period = sr / freq;
         let w = std::f64::consts::TAU * freq / sr;
         let b = 0.05 + 0.75 * (1.0 - tension.clamp(0.0, 1.0) as f64);
         let rem = period - 0.5 - onepole_delay(b, w);
-        let n = (rem - 0.5).floor().max(1.0);
-        let ap_a = allpass_for(rem - n, w);
+        let n = ((rem - 0.5).floor().max(1.0) as usize).min(self.buf.len());
+        let ap_a = allpass_for(rem - n as f64, w);
         let t60 = 0.4 + 5.6 * (tension.clamp(0.0, 1.0) as f64).powf(1.5);
         let gain = 10f64.powf(-3.0 * period / (sr * t60));
-        Loop {
-            buf: vec![0.0; n as usize],
-            idx: 0,
-            prev: 0.0,
-            lp: 0.0,
-            b: b as f32,
-            ap_a: ap_a as f32,
-            ap_x1: 0.0,
-            ap_y1: 0.0,
-            gain: gain as f32,
-        }
+        self.buf[..n].fill(0.0);
+        self.len = n;
+        self.idx = 0;
+        self.prev = 0.0;
+        self.lp = 0.0;
+        self.b = b as f32;
+        self.ap_a = ap_a as f32;
+        self.ap_x1 = 0.0;
+        self.ap_y1 = 0.0;
+        self.gain = gain as f32;
     }
 
     fn tick(&mut self, exc: f32) -> f32 {
@@ -75,13 +96,14 @@ impl Loop {
         self.ap_y1 = y;
         let v = exc + y;
         self.buf[self.idx] = v;
-        self.idx = (self.idx + 1) % self.buf.len();
+        self.idx = (self.idx + 1) % self.len;
         v
     }
 }
 
 pub struct StringVoice {
-    loops: Vec<Loop>,
+    loops: [Loop; 2],
+    active: usize,
     rng: u64,
     exc_level: f32,
     exc_coef: f32,
@@ -94,34 +116,52 @@ pub struct StringVoice {
 }
 
 impl StringVoice {
-    pub fn new(note: u8, p: &Params, sr: f32, seed: u64) -> Self {
+    /// A silent voice whose delay lines are sized for the lowest note at rate `sr`.
+    pub fn with_capacity(sr: f32) -> Self {
+        let cap = max_loop_len(sr);
+        StringVoice {
+            loops: [Loop::with_capacity(cap), Loop::with_capacity(cap)],
+            active: 0,
+            rng: 0,
+            exc_level: 0.0,
+            exc_coef: 0.0,
+            exc_hold: 0,
+            exc_type: 0,
+            dark: 0.0,
+            sine_phase: 0.0,
+            sine_inc: 0.0,
+            norm: 0.0,
+        }
+    }
+
+    /// Plucks `note`, reusing the delay lines.
+    pub fn start(&mut self, note: u8, p: &Params, sr: f32, seed: u64) {
         let f0 = note_hz(note as f32) as f64;
         let tension = p[0];
         let tau = 0.0005 + 0.08 * p[1].clamp(0.0, 1.0).powi(2);
         let detune = p[2].clamp(0.0, 1.0) * DETUNE_CENTS;
         let exc_type = (p[3].clamp(0.0, 1.0) * 3.999) as usize;
-        let mut loops = vec![Loop::new(f0, tension, sr as f64)];
+        self.loops[0].start(f0, tension, sr as f64);
+        self.active = 1;
         if detune > 0.05 {
-            loops.push(Loop::new(f0 * 2f64.powf(detune as f64 / 1200.0), tension, sr as f64));
+            self.loops[1].start(f0 * 2f64.powf(detune as f64 / 1200.0), tension, sr as f64);
+            self.active = 2;
         }
         let cycles = tau * f0 as f32;
         let norm = match exc_type {
             2 | 3 => 1.0 / (1.0 + 0.5 * cycles),
             _ => 2.0 / (1.0 + cycles).sqrt(),
-        } / loops.len() as f32;
+        } / self.active as f32;
         let period = (sr as f64 / f0).round().max(2.0) as usize;
-        StringVoice {
-            loops,
-            rng: 0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0x2545_F491_4F6C_DD1D),
-            exc_level: 1.0,
-            exc_coef: (-1.0 / (tau * sr)).exp(),
-            exc_hold: period,
-            exc_type,
-            dark: 0.0,
-            sine_phase: 0.0,
-            sine_inc: f0 as f32 / sr,
-            norm,
-        }
+        self.rng = 0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0x2545_F491_4F6C_DD1D);
+        self.exc_level = 1.0;
+        self.exc_coef = (-1.0 / (tau * sr)).exp();
+        self.exc_hold = period;
+        self.exc_type = exc_type;
+        self.dark = 0.0;
+        self.sine_phase = 0.0;
+        self.sine_inc = f0 as f32 / sr;
+        self.norm = norm;
     }
 
     fn noise(&mut self) -> f32 {
@@ -160,7 +200,7 @@ impl StringVoice {
             0.0
         };
         let mut out = 0.0;
-        for l in self.loops.iter_mut() {
+        for l in self.loops[..self.active].iter_mut() {
             out += l.tick(exc);
         }
         out

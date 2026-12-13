@@ -64,12 +64,27 @@ struct Slot {
     held: bool,
 }
 
+impl Slot {
+    fn idle(kind: Kind, env: Env, sr: f32) -> Self {
+        let p = [0.0; 4];
+        let osc = match kind {
+            Kind::Fm => Osc::Fm(FmVoice::new(60, &p, sr)),
+            Kind::String => Osc::String(StringVoice::with_capacity(sr)),
+            Kind::Phase => Osc::Phase(PhaseVoice::new(60, &p, sr)),
+        };
+        Slot { osc, env: Adsr::new(env, sr), note: 0, gain: 0.0, age: 0, held: false }
+    }
+}
+
+/// Eight voices of one engine. Voices and their delay lines are allocated when the synth is
+/// made; playing notes allocates nothing.
 pub struct Synth {
-    pub kind: Kind,
+    kind: Kind,
     pub params: Params,
     pub env: Env,
     pub sr: f32,
     slots: Vec<Slot>,
+    order: Vec<usize>,
     clock: u64,
     decimator: Decimator,
     scratch: Vec<f32>,
@@ -86,16 +101,22 @@ impl Synth {
 
     pub fn with_oversample(kind: Kind, params: Params, env: Env, sr: f32, factor: usize) -> Self {
         let factor = factor.clamp(1, MAX_OVERSAMPLE);
+        let rate = sr * factor as f32;
         Synth {
             kind,
             params,
             env,
             sr,
-            slots: Vec::with_capacity(MAX_VOICES),
+            slots: (0..MAX_VOICES).map(|_| Slot::idle(kind, env, rate)).collect(),
+            order: Vec::with_capacity(MAX_VOICES),
             clock: 0,
             decimator: Decimator::new(factor),
             scratch: vec![0.0; BLOCK * factor],
         }
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
     }
 
     pub fn oversample(&self) -> usize {
@@ -115,40 +136,40 @@ impl Synth {
         self.clock += 1;
         let p = self.params;
         let sr = self.internal_rate();
-        let osc = match self.kind {
-            Kind::Fm => Osc::Fm(FmVoice::new(note, &p, sr)),
-            Kind::String => Osc::String(StringVoice::new(note, &p, sr, self.clock)),
-            Kind::Phase => Osc::Phase(PhaseVoice::new(note, &p, sr)),
+        let slots = &self.slots;
+        self.order.retain(|&i| slots[i].env.stage != Stage::Idle);
+        let i = match (0..MAX_VOICES).find(|&i| self.slots[i].env.stage == Stage::Idle) {
+            Some(i) => {
+                self.order.push(i);
+                i
+            }
+            None => self.steal_index(),
         };
-        let mut env = Adsr::new(self.env, sr);
-        env.gate_on();
-        let slot = Slot {
-            osc,
-            env,
-            note,
-            gain: VOICE_GAIN * (0.3 + 0.7 * velocity.clamp(0.0, 1.0)),
-            age: self.clock,
-            held: true,
-        };
-        self.slots.retain(|s| s.env.stage != Stage::Idle);
-        if self.slots.len() < MAX_VOICES {
-            self.slots.push(slot);
-        } else {
-            let i = self.steal_index();
-            self.slots[i] = slot;
+        let clock = self.clock;
+        let s = &mut self.slots[i];
+        match &mut s.osc {
+            Osc::Fm(v) => *v = FmVoice::new(note, &p, sr),
+            Osc::String(v) => v.start(note, &p, sr, clock),
+            Osc::Phase(v) => *v = PhaseVoice::new(note, &p, sr),
         }
+        s.env = Adsr::new(self.env, sr);
+        s.env.gate_on();
+        s.note = note;
+        s.gain = VOICE_GAIN * (0.3 + 0.7 * velocity.clamp(0.0, 1.0));
+        s.age = clock;
+        s.held = true;
     }
 
     fn steal_index(&self) -> usize {
         let released = self
-            .slots
+            .order
             .iter()
-            .enumerate()
+            .map(|&i| (i, &self.slots[i]))
             .filter(|(_, s)| !s.held)
             .min_by(|a, b| a.1.env.level.total_cmp(&b.1.env.level));
         match released {
             Some((i, _)) => i,
-            None => self.slots.iter().enumerate().min_by_key(|(_, s)| s.age).map(|(i, _)| i).unwrap_or(0),
+            None => self.order.iter().copied().min_by_key(|&i| self.slots[i].age).unwrap_or(0),
         }
     }
 
@@ -170,7 +191,11 @@ impl Synth {
             let scratch = &mut self.scratch[..n];
             scratch.fill(0.0);
             let p = self.params;
-            for s in self.slots.iter_mut().filter(|s| s.env.stage != Stage::Idle) {
+            for &i in &self.order {
+                let s = &mut self.slots[i];
+                if s.env.stage == Stage::Idle {
+                    continue;
+                }
                 for o in scratch.iter_mut() {
                     let x = match &mut s.osc {
                         Osc::Fm(v) => v.tick(&p),

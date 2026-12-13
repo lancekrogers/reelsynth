@@ -159,6 +159,7 @@ on_both_stores!(
     read_ahead_follows_the_direction_of_travel,
     missing_chunk_plays_silence_and_is_reported_once,
     short_chunk_plays_what_is_there,
+    a_deck_plays_a_swapped_take_list,
 );
 
 #[test]
@@ -243,4 +244,20 @@ fn a_six_minute_track_plays_within_the_cache() {
     assert!(t.faults().is_empty());
     let (live, _) = t.memory();
     assert!(live > 40 * config.bytes(), "the track is far larger than the cache");
+}
+
+fn a_deck_plays_a_swapped_take_list(m: &Maker) {
+    let mut t = m.tape(200_000);
+    t.record(0, 0.0, &noise(20_000, 60), |_| 1.0, WriteModel::Resampled);
+    let mut deck = t.deck(CacheConfig::default());
+    let mut out = vec![[0.0; 2]; 20_000];
+    deck.read_block_loading(t.store(), 0.0, |_| 1.0, &mut out);
+    assert_eq!(out, t.play(0.0, 20_000, |_| 1.0));
+    t.erase(0);
+    t.record(1, 0.0, &noise(20_000, 61), |_| 1.0, WriteModel::Resampled);
+    let old = deck.swap_tracks(t.snapshot());
+    assert_eq!(old[0].takes.len(), 1);
+    deck.reset_style();
+    deck.read_block_loading(t.store(), 0.0, |_| 1.0, &mut out);
+    assert_eq!(out, t.play(0.0, 20_000, |_| 1.0));
 }
