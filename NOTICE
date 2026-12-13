@@ -1,0 +1,16 @@
+reelsynth: naming and content rule
+
+1. No maker, product or brand names of any hardware instrument appear in this repository:
+   not in code, documentation, user-interface text, file names or commit messages.
+
+2. Engines, effects, modulators, sequencers and tape styles are named by technique or
+   function (for example FM, String, Phase, Delay, Reverb, Low-pass drive, step sequencer).
+   Names a manufacturer coined for its own modules are not used, even when they are
+   ordinary words.
+
+3. Nothing is copied from any manufacturer's manuals, firmware, graphics, fonts, presets,
+   kits or samples. Screen pictures are drawn from scratch; fonts carry open licences that
+   are recorded where they are added.
+
+4. Research notes about hardware are kept outside this repository. This repository describes
+   the instrument on its own terms.

@@ -1,2 +1,45 @@
 # reelsynth
-Four-track tape synthesizer for desktop and touch
+
+A four-track tape synthesizer for desktop and touch, inspired by hardware tape-synth workflows.
+
+You play a sound, shape it with four colour-coded encoders, and record it onto a stereo
+four-track tape. The tape behaves like tape: change its speed and the pitch follows, play it
+backwards, record while the speed moves, and edit by lifting, dropping, splitting and joining
+takes rather than on a timeline. A mixer and master section turn the four tracks into a
+stereo mixdown.
+
+## Status
+
+Offline core only. The three synthesis engines and the tape render to WAV files; there is no
+audio device, window or input yet.
+
+- **Engines**: FM (four operators, four routings), String (a plucked or bowed waveguide) and
+  Phase (phase distortion), each with four parameters, an ADSR envelope and eight voices. FM
+  and Phase run at four times the sample rate so high notes stay clean.
+- **Tape**: four stereo tracks of six minutes at 44.1 kHz, 32-bit float. Recording always adds
+  to what is there. Speed can change while recording or playing; reading is band-limited, so a
+  fast tape does not alias and a slow one loses top end the way tape does. Takes can be lifted,
+  dropped, split and joined, and every change can be undone. Four playback styles (clean,
+  fine, worn, lofi) colour the sound without changing the recording.
+
+## Crates
+
+| Crate | Contents |
+| --- | --- |
+| `reel-dsp` | engines, envelope, voices, oversampling, signal measurements, WAV writer |
+| `reel-tape` | tape, takes and edits, varispeed reading and writing, styles, the demos tool |
+| `reel-core` | sound model, sequencers, mixer (to come) |
+| `reel-audio` | audio and MIDI devices (to come) |
+| `reel-app` | the instrument's panel (to come) |
+
+## Build and test
+
+Requires a current stable Rust (edition 2024) and [just](https://github.com/casey/just).
+
+```
+just build
+just check          # format check, clippy, tests
+just demos <dir>    # render the demo WAVs into <dir> and print measurements
+```
+
+Cargo builds into `.build-private/` in the checkout.
