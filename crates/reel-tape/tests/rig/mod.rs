@@ -16,7 +16,11 @@ pub struct Rig {
 
 impl Rig {
     pub fn new(tape: Tape, rate: f32) -> Rig {
-        let (panel, audio, w) = link(LiveConfig::default());
+        Rig::with(tape, rate, LiveConfig::default())
+    }
+
+    pub fn with(tape: Tape, rate: f32, config: LiveConfig) -> Rig {
+        let (panel, audio, w) = link(config);
         let t = Transport::new(rate, audio);
         panel.set_tape(tape.shared_store(), tape.snapshot(), tape.capacity, tape.folder().map(|p| p.to_path_buf()));
         let mut r = Rig { panel, t, w, tape, block: 256 };

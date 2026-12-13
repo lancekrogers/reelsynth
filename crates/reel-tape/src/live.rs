@@ -97,6 +97,7 @@ pub struct LiveStatus {
     pub(crate) rec_peak: AtomicU32,
     pub(crate) blocks: AtomicU64,
     pub(crate) loads: AtomicU64,
+    pub(crate) leaked: AtomicU64,
     pub(crate) flushing: AtomicBool,
     faults: Mutex<Vec<Fault>>,
 }
@@ -125,6 +126,7 @@ impl Default for LiveStatus {
             rec_peak: AtomicU32::new(0),
             blocks: AtomicU64::new(0),
             loads: AtomicU64::new(0),
+            leaked: AtomicU64::new(0),
             flushing: AtomicBool::new(false),
             faults: Mutex::new(Vec::new()),
         }
@@ -231,6 +233,11 @@ impl LiveStatus {
     }
 
     /// Blocks the loader has read from disk.
+    /// Buffers the callback could not hand back (the loader stopped taking them).
+    pub fn leaked(&self) -> u64 {
+        self.leaked.load(Relaxed)
+    }
+
     pub fn loads(&self) -> u64 {
         self.loads.load(Relaxed)
     }
@@ -346,7 +353,8 @@ impl Workers {
                     std::thread::sleep(POLL);
                 }
             }
-            writer.step();
+            while writer.step() {}
+            writer.close();
         })?;
         Ok(Threads { stop, handles: vec![a, b] })
     }
@@ -356,6 +364,13 @@ impl Workers {
 pub struct Threads {
     stop: Arc<AtomicBool>,
     handles: Vec<JoinHandle<()>>,
+}
+
+impl Threads {
+    /// True while both threads run.
+    pub fn alive(&self) -> bool {
+        self.handles.iter().all(|h| !h.is_finished())
+    }
 }
 
 impl Drop for Threads {

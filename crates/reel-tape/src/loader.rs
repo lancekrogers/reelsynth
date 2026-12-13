@@ -32,7 +32,8 @@ pub struct Loader {
 enum Want {
     Ready,
     Loaded,
-    Full,
+    NoRoom,
+    Busy,
 }
 
 impl Loader {
@@ -93,6 +94,7 @@ impl Loader {
                     self.capacity = capacity;
                     self.pending = Some(tracks);
                     self.keys.fill(None);
+                    self.tracks = Arc::new(Vec::new());
                     self.clear = true;
                 }
                 Ok(ToWorkers::Tracks(t)) => self.pending = Some(t),
@@ -106,9 +108,11 @@ impl Loader {
             work = true;
         }
         if self.clear {
-            if self.tx.push(ToAudio::Clear).is_err() {
+            if self.tx.slots() < 2 {
                 return true;
             }
+            let _ = self.tx.push(ToAudio::Tracks { tracks: self.tracks.clone(), capacity: self.capacity });
+            let _ = self.tx.push(ToAudio::Clear);
             self.clear = false;
         }
         let complete = self.plan();
@@ -155,8 +159,9 @@ impl Loader {
         [around(h, v), seek, lp]
     }
 
-    /// Loads every wanted block; false if some could not be loaded yet (no free buffer or
-    /// slot, or the ring to the callback is full).
+    /// Loads the blocks around the head and a pending seek, then the loop start with what
+    /// room is left. False only while the ring to the callback is full; blocks that do not fit
+    /// in the cache are skipped (they play as misses) rather than holding everything up.
     fn plan(&mut self) -> bool {
         let Some(store) = self.store.clone() else { return true };
         self.round += 1;
@@ -186,8 +191,8 @@ impl Loader {
             let (o0, o1) = (t.offset + a - t.start, t.offset + e - t.start - 1);
             for idx in o0.max(0) / b..=o1.max(0) / b {
                 match self.want(store, t.chunk, idx as u64) {
-                    Want::Ready | Want::Loaded => {}
-                    Want::Full => {
+                    Want::Ready | Want::Loaded | Want::NoRoom => {}
+                    Want::Busy => {
                         ok = false;
                         return;
                     }
@@ -206,7 +211,8 @@ impl Loader {
         let victim = (0..self.keys.len())
             .filter(|&i| self.keys[i].is_none() || self.stamps[i] < self.round)
             .min_by_key(|&i| (self.keys[i].is_some(), self.stamps[i]));
-        let (Some(slot), Some(mut buf)) = (victim, self.spare.pop()) else { return Want::Full };
+        let Some(slot) = victim else { return Want::NoRoom };
+        let Some(mut buf) = self.spare.pop() else { return Want::Busy };
         self.read(store, chunk, index, &mut buf);
         match self.tx.push(ToAudio::Install { slot, key, buf }) {
             Ok(()) => {
@@ -217,9 +223,9 @@ impl Loader {
             }
             Err(rtrb::PushError::Full(ToAudio::Install { buf, .. })) => {
                 self.spare.push(buf);
-                Want::Full
+                Want::Busy
             }
-            Err(_) => Want::Full,
+            Err(_) => Want::Busy,
         }
     }
 

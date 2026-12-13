@@ -125,11 +125,29 @@ impl Tape {
         }
         let (track, (start, end)) = (pass.track(), pass.range());
         let end = end.min(self.capacity);
-        let old = self.tracks[track].clone();
-        let (chunk, unread) = pass.commit(&*self.store, &old).map_err(|e| TapeError::io(what(), e))?;
-        for (id, e) in unread {
-            self.fault(Some(id), e.to_string());
+        let Some(old) = self.tracks.get(track).cloned() else {
+            return Err(TapeError::io(what(), io::Error::new(io::ErrorKind::InvalidData, "no such track")));
+        };
+        if start >= end {
+            pass.remove().map_err(|e| TapeError::io(what(), e))?;
+            return Ok(None);
         }
+        let named = |id: ChunkId| self.to_manifest().chunks().contains(&id);
+        let whole = |id: ChunkId| self.store.frames(id).is_ok_and(|n| n == (pass.range().1 - start) as u64);
+        let chunk = match pass.stored() {
+            Some(id) if named(id) => {
+                pass.remove().map_err(|e| TapeError::io(what(), e))?;
+                return Ok(None);
+            }
+            Some(id) if whole(id) => id,
+            _ => {
+                let (chunk, unread) = pass.commit(&*self.store, &old).map_err(|e| TapeError::io(what(), e))?;
+                for (id, e) in unread {
+                    self.fault(Some(id), e.to_string());
+                }
+                chunk
+            }
+        };
         let before = self.tracks.clone();
         let tr = &mut self.tracks[track];
         tr.cut_range(start, end);

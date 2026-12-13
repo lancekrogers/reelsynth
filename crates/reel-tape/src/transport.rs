@@ -17,11 +17,17 @@ pub const WIND: f64 = 4.0;
 pub const MAX_SCRUB: f64 = 4.0;
 /// Seconds a speed change takes to settle (time constant of the glide).
 pub const GLIDE: f64 = 0.02;
+/// Slowest the head moves while a scrub turn plays out, so it lands where the turn put it.
+pub const MIN_SCRUB: f64 = 0.25;
 /// Seconds a scrub turn takes to play out.
 pub const SCRUB_TIME: f64 = 0.03;
 /// Most frames processed at once; longer blocks are split.
 pub const MAX_FRAMES: usize = 1024;
 const FLUSH_PER_BLOCK: usize = 1024;
+/// Ring slots kept free of frames so the start, end and loop marks of a pass always fit.
+const CONTROL_ROOM: usize = 16;
+/// Shortest loop that plays as a loop, in tape frames (50 ms).
+pub const MIN_LOOP: i64 = RATE as i64 / 20;
 const BREAK_FADE: f64 = 0.005;
 
 /// A command to the tape transport. Positions are in tape frames.
@@ -81,22 +87,51 @@ pub fn glide_coef(rate: f64) -> f64 {
     1.0 - (-1.0 / (GLIDE * rate)).exp()
 }
 
+/// Start, end and loop marks the ring had no room for, sent before anything else.
+struct Held {
+    q: [Rec; 8],
+    len: usize,
+    lost: u64,
+}
+
+impl Held {
+    fn retry(&mut self, tx: &mut rtrb::Producer<Rec>) {
+        let mut sent = 0;
+        while sent < self.len && tx.push(self.q[sent]).is_ok() {
+            sent += 1;
+        }
+        self.q.copy_within(sent..self.len, 0);
+        self.len -= sent;
+    }
+
+    fn send(&mut self, tx: &mut rtrb::Producer<Rec>, r: Rec) {
+        self.retry(tx);
+        if self.len == 0 && tx.push(r).is_ok() {
+            return;
+        }
+        if self.len < self.q.len() {
+            self.q[self.len] = r;
+            self.len += 1;
+        } else {
+            self.lost += 1;
+        }
+    }
+}
+
 struct RingSink<'a> {
     tx: &'a mut rtrb::Producer<Rec>,
-    lost: &'a mut u64,
+    held: &'a mut Held,
 }
 
 impl Sink for RingSink<'_> {
     fn put(&mut self, p: i64, f: Frame) {
-        if self.tx.push(Rec::Frame(p, f)).is_err() {
-            *self.lost += 1;
+        if self.held.len > 0 || self.tx.slots() <= CONTROL_ROOM || self.tx.push(Rec::Frame(p, f)).is_err() {
+            self.held.lost += 1;
         }
     }
 
     fn mark(&mut self) {
-        if self.tx.push(Rec::Boundary).is_err() {
-            *self.lost += 1;
-        }
+        self.held.send(self.tx, Rec::Boundary);
     }
 }
 
@@ -145,7 +180,7 @@ pub struct Transport {
     speeds: Vec<f64>,
     rec_in: Vec<Frame>,
     tape: Vec<Frame>,
-    lost: u64,
+    held: Held,
     peak: f32,
 }
 
@@ -192,7 +227,7 @@ impl Transport {
             speeds: vec![0.0; MAX_FRAMES],
             rec_in: vec![[0.0; 2]; MAX_FRAMES],
             tape: vec![[0.0; 2]; MAX_FRAMES],
-            lost: 0,
+            held: Held { q: [Rec::End; 8], len: 0, lost: 0 },
             peak: 0.0,
         }
     }
@@ -208,6 +243,7 @@ impl Transport {
     fn give_back(&mut self, m: FromAudio) {
         if let Err(rtrb::PushError::Full(m)) = self.link.to_loader.push(m) {
             std::mem::forget(m);
+            self.link.status.leaked.fetch_add(1, Relaxed);
         }
     }
 
@@ -253,8 +289,14 @@ impl Transport {
             TapeCmd::Locate(p) => self.locate(p),
             TapeCmd::Scrub(d) if d.is_finite() => self.scrub += d,
             TapeCmd::Scrub(_) => {}
-            TapeCmd::LoopIn => self.set_loop(Some(self.head.round() as i64), self.loop_out),
-            TapeCmd::LoopOut => self.set_loop(self.loop_in, Some(self.head.round() as i64)),
+            TapeCmd::LoopIn => {
+                self.set_loop(Some(self.head.round() as i64), self.loop_out);
+                self.enter_loop();
+            }
+            TapeCmd::LoopOut => {
+                self.set_loop(self.loop_in, Some(self.head.round() as i64));
+                self.enter_loop();
+            }
             TapeCmd::LoopOn(on) => {
                 self.looping = on && self.loop_len() > 0;
                 self.enter_loop();
@@ -290,7 +332,7 @@ impl Transport {
 
     fn loop_len(&self) -> i64 {
         match (self.loop_in, self.loop_out) {
-            (Some(a), Some(b)) => (b - a).max(0),
+            (Some(a), Some(b)) if b - a >= MIN_LOOP => b - a,
             _ => 0,
         }
     }
@@ -343,7 +385,7 @@ impl Transport {
     }
 
     fn arm(&mut self, track: usize, still: bool) {
-        if self.recording.is_some() {
+        if self.recording.is_some() && !self.flushing {
             self.end_recording();
             return;
         }
@@ -366,9 +408,7 @@ impl Transport {
         self.rec.limit(0, self.deck.capacity.max(0));
         self.rec.start(self.head);
         self.peak = 0.0;
-        if self.link.rec.push(Rec::Begin(track)).is_err() {
-            self.lost += 1;
-        }
+        self.held.send(&mut self.link.rec, Rec::Begin(track));
         self.recording = Some(track);
         self.armed = None;
     }
@@ -380,11 +420,9 @@ impl Transport {
     }
 
     fn finish_flush(&mut self, max: usize) {
-        let Transport { rec, link, lost, .. } = self;
-        if rec.flush(max, RingSink { tx: &mut link.rec, lost }) {
-            if self.link.rec.push(Rec::End).is_err() {
-                self.lost += 1;
-            }
+        let Transport { rec, link, held, .. } = self;
+        if rec.flush(max, RingSink { tx: &mut link.rec, held }) {
+            self.held.send(&mut self.link.rec, Rec::End);
             self.flushing = false;
             self.recording = None;
         }
@@ -401,11 +439,9 @@ impl Transport {
             0.0
         };
         self.motion = if self.motion == 0.0 || target == 0.0 { target } else { glide(self.motion, target, self.glide) };
-        let s = (self.scrub * self.scrub_coef).clamp(-MAX_SCRUB, MAX_SCRUB);
+        let step = (self.scrub.abs() * self.scrub_coef).clamp(MIN_SCRUB * self.ratio, MAX_SCRUB * self.ratio);
+        let s = self.scrub.signum() * step.min(self.scrub.abs());
         self.scrub -= s;
-        if self.scrub.abs() < 1e-6 {
-            self.scrub = 0.0;
-        }
         self.motion * self.ratio + s
     }
 
@@ -429,10 +465,10 @@ impl Transport {
                     return (k + 1, Some(Event::Wrap { by: b - a, at: a }));
                 }
             }
-            if s > 0.0 && next >= cap && h < cap {
+            if s > 0.0 && next >= cap {
                 return (k + 1, Some(Event::Edge(EDGE_END)));
             }
-            if s < 0.0 && next < 0.0 && h >= 0.0 {
+            if s < 0.0 && next < 0.0 {
                 return (k + 1, Some(Event::Edge(EDGE_START)));
             }
             h = next;
@@ -444,6 +480,7 @@ impl Transport {
     /// recording runs. `out` and `input` are at most `MAX_FRAMES` long.
     pub fn process(&mut self, input: &[Frame], out: &mut [Frame]) {
         self.messages();
+        self.held.retry(&mut self.link.rec);
         let n = out.len().min(input.len()).min(MAX_FRAMES);
         let counting = self.state == COUNT_IN;
         for k in 0..n {
@@ -464,8 +501,8 @@ impl Transport {
                 self.tape[i..end].fill([0.0; 2]);
             }
             if self.recording.is_some() && !self.flushing {
-                let Transport { rec, link, lost, speeds, rec_in, .. } = self;
-                rec.write_block(&rec_in[i..end], |k| speeds[i + k], RingSink { tx: &mut link.rec, lost });
+                let Transport { rec, link, held, speeds, rec_in, .. } = self;
+                rec.write_block(&rec_in[i..end], |k| speeds[i + k], RingSink { tx: &mut link.rec, held });
             }
             self.head += self.speeds[i..end].iter().sum::<f64>();
             match event {
@@ -554,7 +591,7 @@ impl Transport {
         st.brk.store(self.brk, Relaxed);
         st.trick_reverse.store(self.trick_reverse, Relaxed);
         st.misses.store(self.deck.cache().misses(), Relaxed);
-        st.lost.fetch_add(std::mem::take(&mut self.lost), Relaxed);
+        st.lost.fetch_add(std::mem::take(&mut self.held.lost), Relaxed);
         st.rec_peak.store(self.peak.to_bits(), Relaxed);
         st.blocks.fetch_add(1, Relaxed);
         let waiting = self.link.rec.buffer().capacity() - self.link.rec.slots();

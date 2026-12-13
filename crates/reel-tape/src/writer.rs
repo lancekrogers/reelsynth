@@ -135,6 +135,16 @@ impl Writer {
         work
     }
 
+    /// Makes what was recorded so far durable without storing it; the next load recovers it.
+    pub fn close(&mut self) {
+        self.flush_run();
+        if let Some(p) = &mut self.pass
+            && let Err(e) = p.sync()
+        {
+            self.fail(e.to_string());
+        }
+    }
+
     fn take(&mut self, r: Rec) {
         match r {
             Rec::Begin(track) => {
@@ -255,6 +265,9 @@ impl Writer {
         let peak = pass.peak();
         let note = match result {
             Ok((chunk, unread)) => {
+                if let Err(e) = pass.mark_stored(chunk) {
+                    self.status.fault(Some(chunk), format!("noting the recording as stored: {e}"));
+                }
                 self.own.push((track, Take { start, len: end - start, chunk, offset: 0 }));
                 for (id, e) in &unread {
                     self.status.fault(Some(*id), e.to_string());

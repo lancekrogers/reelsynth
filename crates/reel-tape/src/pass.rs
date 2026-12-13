@@ -7,14 +7,18 @@ use std::path::{Path, PathBuf};
 
 const MAGIC: &[u8; 4] = b"RLPS";
 const VERSION: u32 = 1;
-/// Header: magic, format version, track, reserved, then the first and one-past-last tape
-/// positions written (all little-endian). Frames follow at `HEADER + position * 8`.
-pub const PASS_HEADER: u64 = 32;
+/// Header: magic, format version, track, reserved, the first and one-past-last tape positions
+/// written (synced on the first write and then now and then; recovery takes the end from the
+/// file's length), and the chunk the pass was stored as (all ones until then), all little-endian.
+/// Frames follow at `PASS_HEADER + position * 8`.
+pub const PASS_HEADER: u64 = 40;
+const NOT_STORED: u64 = u64::MAX;
 pub const PASS_EXT: &str = "pass";
 
 /// One recording pass as it is recorded: a file indexed by tape position, so writes in any
 /// direction land in place and a crash leaves everything synced so far readable. Positions
-/// never written read as silence.
+/// never written read as silence; a position written twice in one pass holds the sum, as the
+/// head records over what it just recorded.
 pub struct PassFile {
     path: PathBuf,
     file: File,
@@ -23,7 +27,9 @@ pub struct PassFile {
     hi: i64,
     peak: f32,
     written: u64,
+    stored: Option<ChunkId>,
     bytes: Vec<u8>,
+    old: Vec<u8>,
 }
 
 fn bad(path: &Path, why: &str) -> io::Error {
@@ -60,7 +66,18 @@ impl PassFile {
         let n = used.iter().max().map_or(1, |m| m + 1);
         let path = dir.join(format!("pass-{n:06}.{PASS_EXT}"));
         let file = OpenOptions::new().read(true).write(true).create_new(true).open(&path)?;
-        let mut p = PassFile { path, file, track, lo: 0, hi: 0, peak: 0.0, written: 0, bytes: Vec::new() };
+        let mut p = PassFile {
+            path,
+            file,
+            track,
+            lo: 0,
+            hi: 0,
+            peak: 0.0,
+            written: 0,
+            stored: None,
+            bytes: Vec::new(),
+            old: Vec::new(),
+        };
         p.write_header()?;
         p.file.sync_all()?;
         sync_dir(dir)?;
@@ -84,7 +101,21 @@ impl PassFile {
         if track >= crate::TRACKS || lo < 0 || hi < lo || hi > 1 << 40 {
             return Err(bad(path, "pass header out of range"));
         }
-        Ok(PassFile { path: path.to_path_buf(), file, track, lo, hi, peak: 0.0, written: 0, bytes: Vec::new() })
+        let stored = Some(long(32) as u64).filter(|&v| v != NOT_STORED).map(ChunkId);
+        let len = file.metadata()?.len().saturating_sub(PASS_HEADER) / FRAME_BYTES as u64;
+        let hi = if hi > lo { hi.max(len.min(1 << 40) as i64) } else { hi };
+        Ok(PassFile {
+            path: path.to_path_buf(),
+            file,
+            track,
+            lo,
+            hi,
+            peak: 0.0,
+            written: 0,
+            stored,
+            bytes: Vec::new(),
+            old: Vec::new(),
+        })
     }
 
     fn write_header(&mut self) -> io::Result<()> {
@@ -94,6 +125,7 @@ impl PassFile {
         h[8..12].copy_from_slice(&(self.track as u32).to_le_bytes());
         h[16..24].copy_from_slice(&self.lo.to_le_bytes());
         h[24..32].copy_from_slice(&self.hi.to_le_bytes());
+        h[32..40].copy_from_slice(&self.stored.map_or(NOT_STORED, |c| c.0).to_le_bytes());
         self.file.seek(SeekFrom::Start(0))?;
         self.file.write_all(&h)
     }
@@ -115,6 +147,18 @@ impl PassFile {
         self.hi <= self.lo
     }
 
+    /// The chunk this pass was stored as, once it has been.
+    pub fn stored(&self) -> Option<ChunkId> {
+        self.stored
+    }
+
+    /// Notes durably that the pass is now chunk `id`, so recovery after a crash before the
+    /// file is deleted does not add it twice.
+    pub fn mark_stored(&mut self, id: ChunkId) -> io::Result<()> {
+        self.stored = Some(id);
+        self.sync()
+    }
+
     /// Loudest sample written.
     pub fn peak(&self) -> f32 {
         self.peak
@@ -125,23 +169,35 @@ impl PassFile {
         self.written
     }
 
-    /// Writes `frames` at tape positions `start..`; a later write to a position replaces an
-    /// earlier one.
+    /// Adds `frames` at tape positions `start..` to what the pass holds there.
     pub fn write(&mut self, start: i64, frames: &[Frame]) -> io::Result<()> {
         if frames.is_empty() || start < 0 {
             return Ok(());
         }
+        let end = start + frames.len() as i64;
+        let (a, b) = (start.max(self.lo), end.min(self.hi));
+        self.old.clear();
+        self.old.resize(frames.len() * FRAME_BYTES, 0);
+        if !self.is_empty() && a < b {
+            let at = (a - start) as usize * FRAME_BYTES;
+            let len = (b - a) as usize * FRAME_BYTES;
+            self.file.seek(SeekFrom::Start(PASS_HEADER + a as u64 * FRAME_BYTES as u64))?;
+            self.file.read_exact(&mut self.old[at..at + len])?;
+        }
         self.bytes.clear();
-        for f in frames {
-            self.peak = self.peak.max(f[0].abs()).max(f[1].abs());
-            self.bytes.extend_from_slice(&f[0].to_le_bytes());
-            self.bytes.extend_from_slice(&f[1].to_le_bytes());
+        for (f, o) in frames.iter().zip(self.old.as_chunks::<FRAME_BYTES>().0) {
+            let l = f[0] + f32::from_le_bytes([o[0], o[1], o[2], o[3]]);
+            let r = f[1] + f32::from_le_bytes([o[4], o[5], o[6], o[7]]);
+            self.peak = self.peak.max(l.abs()).max(r.abs());
+            self.bytes.extend_from_slice(&l.to_le_bytes());
+            self.bytes.extend_from_slice(&r.to_le_bytes());
         }
         self.file.seek(SeekFrom::Start(PASS_HEADER + start as u64 * FRAME_BYTES as u64))?;
         self.file.write_all(&self.bytes)?;
-        let end = start + frames.len() as i64;
         if self.is_empty() {
             (self.lo, self.hi) = (start, end);
+            self.write_header()?;
+            self.file.sync_data()?;
         } else {
             (self.lo, self.hi) = (self.lo.min(start), self.hi.max(end));
         }

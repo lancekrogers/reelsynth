@@ -6,6 +6,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 mod common;
+mod rig;
 use common::{TempDir, noise, sine};
 
 struct Counting;
@@ -203,4 +204,54 @@ fn a_write_below_the_slowest_band_limited_speed_still_works() {
     assert!((end - RATE as f64 * 0.001).abs() < 1e-6);
     let frames: Vec<Frame> = (0..44).map(|p| t.frame_at(0, p)).collect();
     assert!(frames.iter().all(|f| f[0].is_finite() && f[0].abs() < 1.0));
+}
+
+/// The callback side of the live tape: playing, recording across loop wraps, reversing,
+/// scrubbing, and taking in loaded blocks and new take lists, counted one block at a time with
+/// the workers run between blocks.
+#[test]
+fn the_live_transport_allocates_nothing() {
+    let dir = TempDir::new("noalloc-live");
+    let tape = Tape::create(&dir.path().join("tape-1"), "live").unwrap();
+    let mut r = rig::Rig::new(tape, 48_000.0);
+    r.record(0, 0.0, &noise(2 * RATE as usize, 3));
+    let input = noise(RATE as usize, 4);
+    let mut out = vec![[0.0f32; 2]; 512];
+    let mut total = 0;
+    let mut swaps = 0;
+    let mut block = |r: &mut rig::Rig, cmd: Option<TapeCmd>, k: usize| {
+        r.w.pump();
+        let i = &input[(k * 512) % (input.len() - 512)..][..512];
+        let ((), n) = counted(|| {
+            if let Some(c) = cmd {
+                r.t.apply(c);
+            }
+            r.t.process(i, &mut out);
+        });
+        total += n;
+    };
+    let script = [
+        (0, TapeCmd::LoopSet { start: 20_000, end: 40_000 }),
+        (1, TapeCmd::Arm { track: 1, still: false }),
+        (2, TapeCmd::Play { reverse: false }),
+        (60, TapeCmd::Reverse(true)),
+        (80, TapeCmd::Speed(2.0)),
+        (100, TapeCmd::Break(true)),
+        (110, TapeCmd::Stop),
+        (120, TapeCmd::LoopOn(false)),
+        (121, TapeCmd::Scrub(30_000.0)),
+        (160, TapeCmd::Wind(1)),
+        (200, TapeCmd::Wind(0)),
+    ];
+    for k in 0..240 {
+        let cmd = script.iter().find(|(at, _)| *at == k).map(|(_, c)| *c);
+        if k == 130 {
+            r.panel.set_tracks(r.tape.snapshot());
+            swaps += 1;
+        }
+        block(&mut r, cmd, k);
+    }
+    assert_eq!(total, 0, "allocations in the live callback");
+    assert!(r.panel.status.loads() > 0 && swaps > 0);
+    assert_eq!(r.panel.status.leaked(), 0);
 }
