@@ -21,9 +21,10 @@ window.
 Test: `walk_first_run.rs` `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`.
 Pictures: `walk-first-run`.
 
-1. The app opens on the system's default output, and a key already plays.
-2. Press MENU, then Settings. Choose the USB interface and close: a key still plays, now
-   through the USB interface.
+1. The default output fails to start. The top line says so and says to open MENU, then
+   Settings.
+2. Press MENU, then Settings. Tap the USB interface, then tap it again to use it. Close: a key
+   plays through it.
 3. Open MENU, then Settings again. Choose the MIDI keyboard and close: its notes play.
 
 Proven:
@@ -77,7 +78,7 @@ Sampling a sound:
 
 Making a drum kit:
 
-1. Sample four hits.
+1. Record one take of four hits: each hit lands on its own key, C4 to D#4.
 2. Pick a key, then LIFT, and pick another key, then DROP, to copy a slice.
 3. Loop a slice and hold it.
 4. Name the kit and save it.
@@ -94,7 +95,7 @@ Test: `walk_tape.rs` `record_four_tracks_fix_one_change_speed_and_loop`. Picture
 3. Press STOP: the take is stored. Press << to go back to the start and listen.
 4. Do the same for tracks 2, 3 and 4, each with a different sound.
 5. Slow the tape down.
-6. Lift a take and drop it back somewhere else.
+6. Lift a take with LIFT and put it back with DROP.
 7. Use MENU to undo, then redo.
 8. Set loop in and loop out on keys 1 and 2, then switch the loop on with key 3.
 
@@ -108,7 +109,8 @@ Test: `walk_sequencer.rs` `run_a_sequencer_and_record_it_to_tape`. Pictures: `wa
 1. The first press of SEQ lists the two sequencers. Choose the note loop.
 2. Enter eight steps with keys, including a rest.
 3. Hold C4 to play the loop, and add E4 to it.
-4. Press TEMPO. Turn the tempo down, tap it four times, then set it exactly.
+4. Press TEMPO. Turn the tempo down, tap TEMPO four times in time, then set it exactly with
+   SHIFT and the blue encoder.
 5. Add swing, and switch hold on.
 6. Choose the step grid. Tap steps 1, 5, 9 and 13 on the picture itself, then play the grid.
 7. Press TAPE, arm a track, press PLAY: the sequencer is recorded until STOP.

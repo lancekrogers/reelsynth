@@ -432,3 +432,26 @@ fn the_display_names_the_last_note_and_its_velocity_with_help_held_too() {
     r.m.act(Action::KeyUp { source: Source::Mouse });
     r.m.act(Action::Release(Control::Help));
 }
+
+#[test]
+fn the_strip_shows_seven_to_fifteen_white_keys_and_octaves_shift_four_each_way() {
+    let whites = |w: f32| {
+        let l = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(w, 800.0)));
+        l.keys().iter().filter(|k| !k.2).count()
+    };
+    assert_eq!(whites(400.0), 7, "a narrow window keeps an octave");
+    assert_eq!(whites(3000.0), 15, "a wide one stops at two octaves and a C");
+    let mid = whites(1280.0);
+    assert!((7..=15).contains(&mid), "{mid}");
+    let mut r = Rig::new();
+    for _ in 0..10 {
+        r.m.act(Action::Press(Control::OctaveUp));
+        r.m.act(Action::Release(Control::OctaveUp));
+    }
+    assert_eq!(r.m.octave, 4);
+    for _ in 0..20 {
+        r.m.act(Action::Press(Control::OctaveDown));
+        r.m.act(Action::Release(Control::OctaveDown));
+    }
+    assert_eq!(r.m.octave, -4, "nine octaves in all");
+}
