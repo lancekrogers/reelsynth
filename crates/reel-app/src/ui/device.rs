@@ -215,7 +215,12 @@ fn icon(pen: &mut Pen, l: &Layout, v: &View, c: Control, o: Pos2, d: f32, w: f32
                 line(p, vec![at(x, 0.8), at(x, 0.8 - h)], w * 1.4, ink);
             }
         }
-        Control::T(i) => numeral(pen, o, d, &(i + 1).to_string(), ink),
+        Control::T(i) => {
+            numeral(pen, o - vec2(0.0, d * 0.25), d, &(i + 1).to_string(), ink);
+            let bar = Rect::from_center_size(o + vec2(0.0, d * 1.05), vec2(d * 1.3, (d * 0.22).max(3.0)));
+            pen.painter.rect_filled(bar, CornerRadius::same(2), hue(Hue::ALL[i.min(3)]));
+            pen.painter.rect_stroke(bar, CornerRadius::same(2), Stroke::new(1.0, FAINT), egui::StrokeKind::Outside);
+        }
         Control::Sound(i) => {
             let small = (d * 0.6).max(10.0);
             let big = (d * 1.1).max(12.0);

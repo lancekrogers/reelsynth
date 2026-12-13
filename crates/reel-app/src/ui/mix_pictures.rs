@@ -71,7 +71,10 @@ fn strips(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
         let label = if s.mute { format!("{} muted", i + 1) } else { format!("{} {}", i + 1, s.name) };
         let at = pos2(x0 + w * 0.5, r.bottom());
         let c = if s.mute { ARMED } else { TEXT };
-        let text = p.layout(label, small(unit), c, w * 0.96);
+        let mut job = egui::text::LayoutJob::simple_singleline(label, small(unit), c);
+        job.wrap =
+            egui::text::TextWrapping { max_width: w * 0.96, max_rows: 1, break_anywhere: true, ..Default::default() };
+        let text = p.layout_job(job);
         p.galley(at - vec2(text.size().x / 2.0, text.size().y), text, c);
     }
     out_meters(p, Rect::from_min_max(pos2(r.left() + w * 4.0, r.top() + name_h), r.max), v, unit);
