@@ -154,3 +154,15 @@ fn settings_rows_change_with_left_and_right() {
     settings_page::change(&mut m, ch, 1);
     assert_eq!(settings_page::rows(&m)[ch].1.detail, "3-4", "a four-channel input has two pairs");
 }
+
+#[test]
+fn a_save_that_fails_says_so() {
+    let tmp = TempDir::new("nosave");
+    std::fs::write(tmp.0.join("config"), "a file where the folder should be").unwrap();
+    let mut m = open(&tmp, &FakeHost::with(lists())).model;
+    press(&mut m, Control::OctaveUp);
+    let t = m.now;
+    m.act(Action::Tick(t + SAVE_DELAY + 0.1));
+    assert!(m.save_error.is_some());
+    assert!(m.status.starts_with("Not saved:"), "{}", m.status);
+}

@@ -551,6 +551,9 @@ impl Model {
         self.changed_at = None;
         if let Some(dirs) = self.dirs.clone() {
             self.save_error = crate::session::save(self, &dirs).err();
+            if let Some(e) = &self.save_error {
+                self.status = format!("Not saved: {e}");
+            }
         }
     }
 }
