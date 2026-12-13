@@ -1,0 +1,23 @@
+# Build, test and quality gates.
+
+# Build every crate
+build:
+    cargo build --workspace
+
+# Run all tests
+test *args:
+    cargo test --workspace {{args}}
+
+# Format the code
+fmt:
+    cargo fmt --all
+
+# Clippy on every target, warnings are errors
+lint:
+    cargo clippy --workspace --all-targets -- -D warnings
+
+# Formatting check, lint and tests: run before every commit
+check:
+    cargo fmt --all --check
+    just lint
+    just test

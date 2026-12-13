@@ -1,0 +1,5 @@
+/target/
+/.build-private/
+.DS_Store
+*.swp
+/*.wav

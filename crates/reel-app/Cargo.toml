@@ -1,0 +1,11 @@
+[package]
+name = "reel-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "reelsynth"
+path = "src/main.rs"
+
+[dependencies]

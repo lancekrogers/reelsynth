@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/reel-dsp",
+    "crates/reel-tape",
+    "crates/reel-core",
+    "crates/reel-audio",
+    "crates/reel-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+reel-dsp = { path = "crates/reel-dsp" }
+reel-tape = { path = "crates/reel-tape" }
+
+[profile.dev]
+opt-level = 2
+
+[profile.test]
+opt-level = 2
