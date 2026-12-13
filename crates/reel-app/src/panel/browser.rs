@@ -52,11 +52,7 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
         n => format!("This tape: {n}"),
     };
     out.push((Item::Heading, ListRow::heading(&this)));
-    let rename = match &m.tape.naming {
-        Some(buf) => row(format!("Name: {buf}_"), "type, Enter keeps it, Esc cancels"),
-        None => row("Rename this tape".into(), "tap, then type"),
-    };
-    out.push((Item::Rename, rename));
+    out.push((Item::Rename, row("Rename this tape".into(), "tap, then type")));
     let erase = if m.tape.erase_tape.is_some() && m.tape.erase_tape == m.tape.id {
         row(format!("Erase {} and all its audio? Tap again to erase", tape_name(m)), "cannot be undone")
     } else {
@@ -84,7 +80,7 @@ fn refresh(m: &mut Model) {
 pub fn open(m: &mut Model) {
     refresh(m);
     m.help = false;
-    m.tape.naming = None;
+    m.naming = None;
     m.tape.erase_tape = None;
     m.overlay = Some(Overlay::Tapes { sel: 0 });
     let sel = entries(m).iter().position(|(_, r)| r.mark).unwrap_or(1);
@@ -108,9 +104,6 @@ pub fn run(m: &mut Model, item: Item) {
     if !matches!(item, Item::Erase) {
         m.tape.erase_tape = None;
     }
-    if !matches!(item, Item::Rename) && m.tape.naming.is_some() {
-        m.tape.naming = None;
-    }
     match item {
         Item::Heading => {}
         Item::Load(id) if m.tape.id.as_deref() == Some(id.as_str()) => {
@@ -118,13 +111,7 @@ pub fn run(m: &mut Model, item: Item) {
         }
         Item::Load(id) => load(m, &id),
         Item::New => new(m),
-        Item::Rename => match m.tape.naming.take() {
-            Some(buf) => finish_name(m, buf),
-            None => {
-                m.tape.naming = Some(m.tape.tape.name.clone());
-                m.status = "Type a name, then Enter (Esc cancels)".into();
-            }
-        },
+        Item::Rename => super::naming::start(m, super::naming::NameTarget::Tape),
         Item::Erase => erase(m),
         Item::Style(k) => style(m, k),
     }
@@ -245,7 +232,7 @@ fn style(m: &mut Model, k: usize) {
     };
 }
 
-fn finish_name(m: &mut Model, buf: String) {
+pub(super) fn finish_name(m: &mut Model, buf: String) {
     let name = match clean_name(&buf) {
         Ok(n) => n,
         Err(_) => {
@@ -262,27 +249,6 @@ fn finish_name(m: &mut Model, buf: String) {
     }
     refresh(m);
     m.status = format!("Renamed the tape to {name}");
-}
-
-/// A character typed while a name is being edited.
-pub fn typed(m: &mut Model, c: char) {
-    let Some(buf) = m.tape.naming.as_mut() else { return };
-    match c {
-        '\n' | '\r' => {
-            let buf = std::mem::take(buf);
-            m.tape.naming = None;
-            finish_name(m, buf);
-        }
-        '\u{1b}' => {
-            m.tape.naming = None;
-            m.status = "Name unchanged".into();
-        }
-        '\u{8}' => {
-            buf.pop();
-        }
-        c if !c.is_control() && buf.chars().count() < 40 => buf.push(c),
-        _ => {}
-    }
 }
 
 /// The tapes the browser lists, for tests and the coach.

@@ -201,6 +201,15 @@ impl PanelInput {
     }
 
     fn down(&mut self, src: Source, p: Pos2, l: &Layout, v: &View, out: &mut Vec<Action>) {
+        if let Some(n) = &v.naming
+            && l.type_area().contains(p)
+        {
+            if let Some(k) = l.type_keys(n.caps).into_iter().find(|k| k.rect.contains(p)) {
+                out.push(Action::Type(k.ch));
+            }
+            self.grabs.insert(src, Grab::Nothing);
+            return;
+        }
         let grab = if v.list.is_some() && l.sheet_close.contains(p) {
             out.push(Action::Press(Control::Menu));
             Grab::Control(Control::Menu)

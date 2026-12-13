@@ -20,6 +20,7 @@ pub enum Cmd {
     ModulatorToggle,
     SoundChooser,
     Save,
+    SaveNamed,
     Revert,
     Randomise,
     Help,
@@ -76,6 +77,7 @@ impl Cmd {
             Cmd::ModulatorToggle,
             Cmd::SoundChooser,
             Cmd::Save,
+            Cmd::SaveNamed,
             Cmd::Revert,
             Cmd::Randomise,
             Cmd::Help,
@@ -119,6 +121,7 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         let mode = m.sound_mode.label();
         out.push((Cmd::Revert, row("Undo changes since the last save", &format!("SHIFT then {mode}, or Shift+{key}"))));
         out.push((Cmd::Save, row("Save this sound", &format!("hold key {n} for 2 s"))));
+        out.push((Cmd::SaveNamed, row("Name and save this sound", "MENU, then type")));
         out.push((Cmd::SoundChooser, row(&format!("Load another sound into {n}"), &format!("SHIFT then {n}"))));
         out.push((Cmd::Randomise, row("Random engine, effect and modulator values", "MENU only")));
     }
@@ -222,6 +225,11 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::Save => {
             let i = m.bank().selected();
             lists::save_sound(m, i);
+        }
+        Cmd::SaveNamed => {
+            let slot = m.bank().selected();
+            let mode = m.sound_mode;
+            super::naming::start(m, super::naming::NameTarget::Sound { mode, slot });
         }
         Cmd::Revert => shifted(m, Control::Mode(m.sound_mode)),
         Cmd::Randomise => lists::randomise(m),

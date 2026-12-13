@@ -118,7 +118,7 @@ pub fn toggle_menu(m: &mut Model) {
             Overlay::Choose { .. } => "Closed; nothing changed".into(),
             Overlay::Tapes { .. } => "Tapes closed".into(),
         };
-        m.tape.naming = None;
+        m.naming = None;
         m.tape.erase_tape = None;
         return;
     }

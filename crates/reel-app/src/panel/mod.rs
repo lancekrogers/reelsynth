@@ -6,6 +6,7 @@ mod coach;
 mod lists;
 mod menu;
 mod model;
+pub mod naming;
 mod params;
 mod screens;
 pub mod settings_page;

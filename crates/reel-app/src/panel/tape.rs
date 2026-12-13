@@ -70,8 +70,6 @@ pub struct TapeState {
     pub failed: Option<String>,
     /// Tapes the browser lists, read when it opens and after each change.
     pub listed: Vec<TapeInfo>,
-    /// The name being typed in the browser.
-    pub naming: Option<String>,
     /// The tape whose erase waits for a second tap.
     pub erase_tape: Option<String>,
     /// How long the last tape switch took, in milliseconds.
@@ -103,7 +101,6 @@ impl Default for TapeState {
             erasing: false,
             failed: None,
             listed: Vec::new(),
-            naming: None,
             erase_tape: None,
             switch_ms: None,
             touch_from: None,

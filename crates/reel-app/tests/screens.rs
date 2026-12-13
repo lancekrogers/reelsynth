@@ -71,6 +71,7 @@ fn screens() -> Vec<(&'static str, Setup)> {
                 m.act(Action::Type(c));
             }
         }),
+        ("sound-naming", |m| reel_app::panel::run_cmd(m, reel_app::panel::Cmd::SaveNamed)),
         ("played", |m| {
             m.act(Action::KeyDown { key: 4, source: reel_app::panel::Source::Mouse, position: Some(0.5) });
             m.act(Action::Turn { encoder: 0, steps: 12 });
@@ -117,6 +118,17 @@ fn every_touch_target_is_at_least_44_points() {
             assert!(r.width() >= min_w, "key {k} at {size_name}: {r:?}");
         }
         assert!(l.row_height() >= MIN_TARGET, "list rows at {size_name}");
+        for caps in [false, true] {
+            let keys = l.type_keys(caps);
+            assert_eq!(keys.len(), 43, "letters, digits, - . space and four keys");
+            for (i, k) in keys.iter().enumerate() {
+                assert!(k.rect.width() >= MIN_TARGET && k.rect.height() >= MIN_TARGET, "{k:?} at {size_name}");
+                assert!(l.type_area().contains_rect(k.rect), "{k:?} leaves the typing sheet at {size_name}");
+                for o in &keys[i + 1..] {
+                    assert!(k.rect.intersect(o.rect).area() < 1.0, "{k:?} overlaps {o:?} at {size_name}");
+                }
+            }
+        }
         let all: Vec<egui::Rect> =
             l.controls().iter().map(|(_, r)| *r).chain(l.encoders).chain([l.display, l.keyboard, l.coach]).collect();
         for (i, a) in all.iter().enumerate() {

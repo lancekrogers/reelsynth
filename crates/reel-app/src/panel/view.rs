@@ -61,6 +61,7 @@ pub struct View {
     pub oct_labels: [String; 2],
     /// A name is being typed: keys type letters instead of playing.
     pub typing: bool,
+    pub naming: Option<super::naming::Naming>,
 }
 
 impl View {
@@ -81,7 +82,13 @@ impl View {
             coach: coach::line(m),
             status: m.status.clone(),
             title: screens::title(m.mode, page, &s, shift),
-            sound_name: format!("{} {}: {}", m.sound_mode.label(), m.bank().selected() + 1, s.name),
+            sound_name: format!(
+                "{} {}: {}{}",
+                m.sound_mode.label(),
+                m.bank().selected() + 1,
+                s.name,
+                if m.bank().slot(m.bank().selected()).changed() { " (edited)" } else { "" }
+            ),
             mode: m.mode,
             page,
             page_names: m.mode.pages(),
@@ -122,7 +129,8 @@ impl View {
             } else {
                 ["OCT -".into(), "OCT +".into()]
             },
-            typing: m.tape.naming.is_some(),
+            typing: m.naming.is_some(),
+            naming: m.naming.clone(),
         }
     }
 

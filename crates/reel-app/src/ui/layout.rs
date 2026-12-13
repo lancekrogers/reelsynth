@@ -243,4 +243,76 @@ impl Layout {
     pub fn row_height(&self) -> f32 {
         (self.unit * 3.0).max(MIN_TARGET + 4.0)
     }
+
+    /// Where the sheet for typing a name is drawn: over the lists' place and the keyboard.
+    pub fn type_area(&self) -> Rect {
+        Rect::from_min_max(self.sheet.min, pos2(self.sheet.right(), self.keyboard.bottom()))
+    }
+
+    /// The line showing the name being typed.
+    pub fn type_field(&self) -> Rect {
+        let a = self.type_area();
+        Rect::from_min_size(pos2(a.left(), a.top() + self.sheet_title()), vec2(a.width(), MIN_TARGET + 4.0))
+    }
+
+    /// The keys of the typing sheet: what each types, its label, and where it is.
+    pub fn type_keys(&self, caps: bool) -> Vec<TypeKey> {
+        use crate::panel::naming::{BACKSPACE, CANCEL, CAPS, DONE};
+        let a = self.type_area();
+        let cols = if a.width() >= 640.0 { 10 } else { 8 };
+        let mut rows: Vec<Vec<(char, String, usize)>> = vec![Vec::new()];
+        let put = |rows: &mut Vec<Vec<(char, String, usize)>>, c: char, label: String, w: usize| {
+            let used: usize = rows.last().map_or(0, |r| r.iter().map(|k| k.2).sum());
+            if used + w > cols {
+                rows.push(Vec::new());
+            }
+            if let Some(r) = rows.last_mut() {
+                r.push((c, label, w));
+            }
+        };
+        for c in ('a'..='z').chain(['-', '.']) {
+            let c = if caps { c.to_ascii_uppercase() } else { c };
+            put(&mut rows, c, c.to_string(), 1);
+        }
+        put(&mut rows, ' ', "Space".into(), 2);
+        rows.push(Vec::new());
+        for c in '0'..='9' {
+            put(&mut rows, c, c.to_string(), 1);
+        }
+        rows.push(Vec::new());
+        let quarter = cols / 4;
+        let caps_label = if caps { "abc" } else { "ABC" };
+        put(&mut rows, CAPS, caps_label.into(), quarter);
+        put(&mut rows, BACKSPACE, "Delete".into(), quarter);
+        put(&mut rows, CANCEL, "Cancel".into(), (cols - 2 * quarter) / 2);
+        put(&mut rows, DONE, "Done".into(), cols - 2 * quarter - (cols - 2 * quarter) / 2);
+        let top = self.type_field().bottom() + 4.0;
+        let g = 4.0;
+        let h = ((a.bottom() - top - g * rows.len() as f32) / rows.len() as f32).min(64.0);
+        let w = (a.width() - g * (cols as f32 - 1.0)) / cols as f32;
+        let mut out = Vec::new();
+        for (r, row) in rows.iter().enumerate() {
+            let mut col = 0;
+            for (c, label, span) in row {
+                let x = a.left() + col as f32 * (w + g);
+                let y = top + r as f32 * (h + g);
+                let width = *span as f32 * w + (*span as f32 - 1.0) * g;
+                out.push(TypeKey {
+                    ch: *c,
+                    label: label.clone(),
+                    rect: Rect::from_min_size(pos2(x, y), vec2(width, h)),
+                });
+                col += span;
+            }
+        }
+        out
+    }
+}
+
+/// A key of the on-screen keyboard for names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TypeKey {
+    pub ch: char,
+    pub label: String,
+    pub rect: Rect,
 }

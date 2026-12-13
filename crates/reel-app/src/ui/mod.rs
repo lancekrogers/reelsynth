@@ -10,7 +10,7 @@ pub mod render;
 
 pub use draw::{row_at, row_on_screen};
 pub use input::{DRAG_STEP, PanelInput, SLOP, WHEEL_STEP, control_key, note_key};
-pub use layout::{Layout, MIN_TARGET};
+pub use layout::{Layout, MIN_TARGET, TypeKey};
 pub use paint::TextLog;
 
 use crate::panel::{Action, Model, View};

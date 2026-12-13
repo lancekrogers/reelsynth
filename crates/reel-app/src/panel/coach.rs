@@ -10,6 +10,9 @@ pub fn line(m: &Model) -> String {
     if m.help {
         return "Each encoder's job is shown; tap ? again to close".into();
     }
+    if m.naming.is_some() {
+        return "Type the name on the keys below or the computer's keys, then Done".into();
+    }
     if let Some(o) = m.overlay {
         return overlay(m, o);
     }
@@ -57,7 +60,6 @@ pub fn line(m: &Model) -> String {
 fn overlay(m: &Model, o: Overlay) -> String {
     match o {
         Overlay::Menu { .. } => "Tap a task to do it; Close or Esc shuts this list".into(),
-        Overlay::Tapes { .. } if m.tape.naming.is_some() => "Type the name, then Enter; Esc keeps the old one".into(),
         Overlay::Tapes { .. } => "Tap a tape to load it, or a style to hear it; Close shuts this list".into(),
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);

@@ -68,6 +68,7 @@ pub struct Model {
     pub level: f32,
     pub save_error: Option<String>,
     pub tape: TapeState,
+    pub naming: Option<super::naming::Naming>,
 }
 
 impl Model {
@@ -107,6 +108,7 @@ impl Model {
             level: 0.0,
             save_error: None,
             tape: TapeState::default(),
+            naming: None,
         }
     }
 
@@ -179,7 +181,7 @@ impl Model {
             }
             Action::Row(r) => lists::row(self, r),
             Action::TapeTouch { lane, at, first } => tape_keys::touch(self, lane, at, first),
-            Action::Type(c) => super::browser::typed(self, c),
+            Action::Type(c) => super::naming::typed(self, c),
             Action::Tick(now) => self.tick(now),
         }
     }
@@ -189,6 +191,13 @@ impl Model {
             self.shift_held = true;
             self.shift_used = false;
             self.latched_at_press = self.shift_latched;
+            return;
+        }
+        if self.naming.is_some() {
+            match c {
+                Control::Menu | Control::Back => super::naming::typed(self, super::naming::CANCEL),
+                _ => self.status = "Finish the name first: Done keeps it, Cancel leaves it".into(),
+            }
             return;
         }
         if c == Control::Help {
@@ -434,7 +443,7 @@ impl Model {
     }
 
     fn turn(&mut self, i: usize, steps: i32) {
-        if steps == 0 {
+        if steps == 0 || self.naming.is_some() {
             return;
         }
         if lists::turn(self, i, steps) {

@@ -38,6 +38,25 @@ pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32) {
     if let Some(list) = &v.list {
         sheet(pen, l, list, list_scroll);
     }
+    if let Some(n) = &v.naming {
+        type_sheet(pen, l, n);
+    }
+}
+
+fn type_sheet(pen: &mut Pen, l: &Layout, n: &crate::panel::naming::Naming) {
+    let a = l.type_area();
+    pen.painter.rect_filled(a.expand(1.0), CornerRadius::ZERO, BG);
+    pen.painter.rect_filled(a, CornerRadius::same(8), Color32::from_rgb(30, 34, 42));
+    let title = Rect::from_min_size(a.min + vec2(12.0, 0.0), vec2(a.width() - 24.0, l.sheet_title()));
+    pen.text(title, &n.title(), l.unit * 1.1, TEXT, Align2::LEFT_CENTER, 1);
+    let field = l.type_field().shrink2(vec2(8.0, 2.0));
+    pen.frame(field, SCREEN, hue(crate::panel::Hue::Blue));
+    pen.text(field.shrink2(vec2(10.0, 4.0)), &format!("{}_", n.buf), l.unit * 1.3, TEXT, Align2::LEFT_CENTER, 1);
+    for k in l.type_keys(n.caps) {
+        let lit = k.ch == crate::panel::naming::DONE;
+        let (fill, text) = if lit { (KEY_LIT, DARK_TEXT) } else { (KEY, TEXT) };
+        pen.button(k.rect, &k.label, fill, text, l.unit * 1.4);
+    }
 }
 
 fn coach(pen: &mut Pen, l: &Layout, v: &View) {
