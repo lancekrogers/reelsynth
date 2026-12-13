@@ -29,6 +29,7 @@ pub struct Tape {
     pub(crate) store: Arc<dyn ChunkStore>,
     pub(crate) folder: Option<PathBuf>,
     pub(crate) doomed: Vec<ChunkId>,
+    slid: Option<(usize, i64)>,
     faults: Mutex<Vec<Fault>>,
 }
 
@@ -57,6 +58,7 @@ impl Tape {
             store,
             folder: None,
             doomed: Vec::new(),
+            slid: None,
             faults: Mutex::new(Vec::new()),
         }
     }
@@ -179,6 +181,25 @@ impl Tape {
         Ok(())
     }
 
+    /// Puts a recording the writer stored as `chunk` on `track` over `start..end`, replacing
+    /// what was there (the chunk already holds it summed in), as one undoable step.
+    pub fn adopt(&mut self, track: usize, start: i64, end: i64, chunk: ChunkId) -> bool {
+        if track >= self.tracks.len() || end <= start || start < 0 || end > self.capacity {
+            return false;
+        }
+        let before = self.tracks.clone();
+        let tr = &mut self.tracks[track];
+        tr.cut_range(start, end);
+        tr.insert(Take { start, len: end - start, chunk, offset: 0 });
+        self.changed(format!("record track {}", track + 1), before, Vec::new());
+        true
+    }
+
+    /// The store the tape's audio lives in, for the loader and writer threads.
+    pub fn shared_store(&self) -> Arc<dyn ChunkStore> {
+        self.store.clone()
+    }
+
     /// Plays all tracks from `head` for `frames` output frames, the head moving `speed(n)` per frame.
     pub fn play(&self, head: f64, frames: usize, speed: impl Fn(usize) -> f64) -> Vec<Frame> {
         let mut deck = self.deck(CacheConfig::default());
@@ -270,6 +291,29 @@ impl Tape {
         true
     }
 
+    /// Moves the take under `pos` on `track` by up to `by` frames, stopping where it meets the
+    /// next take or an end of the tape. Returns how far it moved. Slides of the same take one
+    /// after another are one undo step.
+    pub fn slide(&mut self, track: usize, pos: i64, by: i64) -> i64 {
+        let Some(i) = self.tracks.get(track).and_then(|t| t.index_at(pos)) else { return 0 };
+        let takes = &self.tracks[track].takes;
+        let t = takes[i];
+        let lo = if i > 0 { takes[i - 1].end() } else { 0 };
+        let hi = takes.get(i + 1).map_or(self.capacity, |n| n.start);
+        let d = by.clamp(lo - t.start, hi - t.end());
+        if d == 0 {
+            return 0;
+        }
+        let again = self.slid == Some((track, t.start)) && !self.history.undo.is_empty();
+        let before = self.tracks.clone();
+        self.tracks[track].takes[i].start += d;
+        if !again {
+            self.changed(format!("slide on track {}", track + 1), before, Vec::new());
+        }
+        self.slid = Some((track, t.start + d));
+        d
+    }
+
     /// Removes every take of `track`. Undoable.
     pub fn erase(&mut self, track: usize) -> bool {
         if self.tracks.get(track).is_none_or(|t| t.takes.is_empty()) {
@@ -282,6 +326,7 @@ impl Tape {
     }
 
     pub fn undo(&mut self) -> bool {
+        self.slid = None;
         let Some(step) = self.history.undo.pop() else { return false };
         let current = std::mem::replace(&mut self.tracks, step.tracks);
         self.history.redo.push(Step { name: step.name, tracks: current });
@@ -290,6 +335,7 @@ impl Tape {
     }
 
     pub fn redo(&mut self) -> bool {
+        self.slid = None;
         let Some(step) = self.history.redo.pop() else { return false };
         let current = std::mem::replace(&mut self.tracks, step.tracks);
         self.history.undo.push(Step { name: step.name, tracks: current });
@@ -319,7 +365,8 @@ impl Tape {
         self.settle(Vec::new());
     }
 
-    fn changed(&mut self, name: String, before: Vec<Track>, mut candidates: Vec<ChunkId>) {
+    pub(crate) fn changed(&mut self, name: String, before: Vec<Track>, mut candidates: Vec<ChunkId>) {
+        self.slid = None;
         self.history.undo.push(Step { name, tracks: before });
         for s in self.history.redo.drain(..) {
             candidates.extend(chunks_of(&s.tracks));

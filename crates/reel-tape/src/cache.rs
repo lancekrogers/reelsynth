@@ -41,6 +41,11 @@ pub(crate) fn note_fault(faults: &mut Vec<Fault>, chunk: Option<ChunkId>, messag
     }
 }
 
+/// A zeroed block buffer.
+pub fn block_buf(frames: usize) -> Box<[Frame]> {
+    vec![[0.0; 2]; frames].into_boxed_slice()
+}
+
 /// Fixed-size blocks of chunk audio. Blocks are loaded only by `want` (which does I/O and is
 /// meant for a thread other than the audio callback); `copy` only reads what is resident and
 /// plays silence for anything else, counting a miss.
@@ -48,7 +53,7 @@ pub struct BlockCache {
     block: usize,
     keys: Vec<Option<(ChunkId, u64)>>,
     stamps: Vec<u64>,
-    data: Vec<Frame>,
+    data: Vec<Box<[Frame]>>,
     round: u64,
     hint: Cell<usize>,
     misses: Cell<u64>,
@@ -63,7 +68,7 @@ impl BlockCache {
             block,
             keys: vec![None; slots],
             stamps: vec![0; slots],
-            data: vec![[0.0; 2]; block * slots],
+            data: (0..slots).map(|_| block_buf(block)).collect(),
             round: 0,
             hint: Cell::new(0),
             misses: Cell::new(0),
@@ -73,7 +78,32 @@ impl BlockCache {
     }
 
     pub fn capacity_bytes(&self) -> usize {
-        self.data.len() * FRAME_BYTES
+        self.data.len() * self.block * FRAME_BYTES
+    }
+
+    pub fn slots(&self) -> usize {
+        self.keys.len()
+    }
+
+    pub fn block_frames(&self) -> usize {
+        self.block
+    }
+
+    /// Puts a block loaded elsewhere into `slot` and hands back the buffer it replaces, so
+    /// nothing is freed by the caller. A buffer of the wrong size is handed straight back.
+    pub fn install(&mut self, slot: usize, key: (ChunkId, u64), buf: Box<[Frame]>) -> Box<[Frame]> {
+        if slot >= self.keys.len() || buf.len() != self.block {
+            return buf;
+        }
+        self.keys[slot] = Some(key);
+        self.hint.set(slot);
+        std::mem::replace(&mut self.data[slot], buf)
+    }
+
+    /// Forgets every block (another tape's chunk ids may mean other audio).
+    pub fn clear(&mut self) {
+        self.keys.fill(None);
+        self.stamps.fill(0);
     }
 
     pub fn resident_bytes(&self) -> usize {
@@ -128,7 +158,7 @@ impl BlockCache {
             .min_by_key(|&i| (self.keys[i].is_some(), self.stamps[i]));
         let Some(i) = victim else { return false };
         let start = index * self.block as u64;
-        let buf = &mut self.data[i * self.block..(i + 1) * self.block];
+        let buf = &mut self.data[i][..];
         match store.frames(chunk) {
             Err(e) => {
                 buf.fill([0.0; 2]);
@@ -195,10 +225,7 @@ impl BlockCache {
             let (index, within) = (pos / b, (pos % b) as usize);
             let n = (self.block - within).min(out.len() - done);
             match self.find((chunk, index as u64)) {
-                Some(i) => {
-                    let from = i * self.block + within;
-                    out[done..done + n].copy_from_slice(&self.data[from..from + n]);
-                }
+                Some(i) => out[done..done + n].copy_from_slice(&self.data[i][within..within + n]),
                 None => {
                     out[done..done + n].fill([0.0; 2]);
                     self.misses.set(self.misses.get() + 1);

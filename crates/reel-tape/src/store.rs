@@ -17,10 +17,25 @@ pub const HEADER_BYTES: usize = 16;
 const CHUNK_EXT: &str = "chunk";
 const TEMP_EXT: &str = "tmp";
 const OPEN_HANDLES: usize = 32;
+/// Frames filled at once when a chunk is made a block at a time.
+pub const STREAM_BLOCK: usize = 1 << 16;
 
 /// Where chunk audio lives. Chunks are written once and never changed.
 pub trait ChunkStore: Send + Sync {
     fn create(&self, frames: &[Frame]) -> io::Result<ChunkId>;
+    /// Makes a chunk of `len` frames that `fill(offset, block)` supplies a block at a time, so
+    /// a long chunk never has to be held in memory whole.
+    fn create_streamed(
+        &self,
+        len: u64,
+        fill: &mut dyn FnMut(u64, &mut [Frame]) -> io::Result<()>,
+    ) -> io::Result<ChunkId> {
+        let mut v = vec![[0.0f32; 2]; len as usize];
+        for (k, block) in v.chunks_mut(STREAM_BLOCK).enumerate() {
+            fill((k * STREAM_BLOCK) as u64, block)?;
+        }
+        self.create(&v)
+    }
     /// Frames the chunk declares.
     fn frames(&self, id: ChunkId) -> io::Result<u64>;
     /// Copies frames from `offset` into `out` and returns how many the chunk really holds
@@ -223,17 +238,36 @@ fn bad_header(path: &Path) -> io::Error {
 
 impl ChunkStore for DiskStore {
     fn create(&self, frames: &[Frame]) -> io::Result<ChunkId> {
+        self.create_streamed(frames.len() as u64, &mut |offset, block| {
+            let at = offset as usize;
+            block.copy_from_slice(&frames[at..at + block.len()]);
+            Ok(())
+        })
+    }
+
+    fn create_streamed(
+        &self,
+        len: u64,
+        fill: &mut dyn FnMut(u64, &mut [Frame]) -> io::Result<()>,
+    ) -> io::Result<ChunkId> {
         let id = ChunkId(self.next.fetch_add(1, Ordering::SeqCst));
         let path = self.path(id);
         let tmp = self.dir.join(format!(".{}.{TEMP_EXT}", id.0));
-        let write = || -> io::Result<()> {
+        let mut write = || -> io::Result<()> {
             let mut w = io::BufWriter::with_capacity(1 << 20, File::create(&tmp)?);
             w.write_all(MAGIC)?;
             w.write_all(&VERSION.to_le_bytes())?;
-            w.write_all(&(frames.len() as u64).to_le_bytes())?;
-            for f in frames {
-                w.write_all(&f[0].to_le_bytes())?;
-                w.write_all(&f[1].to_le_bytes())?;
+            w.write_all(&len.to_le_bytes())?;
+            let mut block = vec![[0.0f32; 2]; STREAM_BLOCK.min(len as usize)];
+            let mut done = 0u64;
+            while done < len {
+                let n = (len - done).min(STREAM_BLOCK as u64) as usize;
+                fill(done, &mut block[..n])?;
+                for f in &block[..n] {
+                    w.write_all(&f[0].to_le_bytes())?;
+                    w.write_all(&f[1].to_le_bytes())?;
+                }
+                done += n as u64;
             }
             let f = w.into_inner().map_err(|e| e.into_error())?;
             f.sync_all()?;

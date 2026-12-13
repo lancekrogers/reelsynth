@@ -157,13 +157,13 @@ fn recording_allocates_nothing() {
                 rec.write_block(
                     block,
                     |k| speed * (1.0 + (i * 512 + k) as f64 * 1e-6),
-                    |_, f| {
+                    |_: i64, f: Frame| {
                         sum += f[0];
                         written += 1;
                     },
                 );
             }
-            rec.finish(|_, f| {
+            rec.finish(|_: i64, f: Frame| {
                 sum += f[0];
                 written += 1;
             });

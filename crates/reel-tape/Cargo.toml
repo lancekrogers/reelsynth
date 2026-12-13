@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 reel-dsp.workspace = true
+rtrb.workspace = true
 
 [[bin]]
 name = "reel-demos"

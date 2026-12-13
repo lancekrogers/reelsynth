@@ -48,13 +48,18 @@ pub struct Deck {
     z: [[f32; 2]; 2],
     heads: Vec<f64>,
     speeds: Vec<f64>,
+    drift: f64,
 }
 
 impl Deck {
     pub fn new(config: CacheConfig, tracks: Arc<Vec<Track>>, capacity: i64) -> Self {
+        Self::with_cache(BlockCache::new(config), tracks, capacity)
+    }
+
+    pub fn with_cache(cache: BlockCache, tracks: Arc<Vec<Track>>, capacity: i64) -> Self {
         Deck {
             reader: Reader::new(),
-            cache: BlockCache::new(config),
+            cache,
             tracks,
             capacity,
             interp: Interp::BandLimited,
@@ -64,6 +69,7 @@ impl Deck {
             z: [[0.0; 2]; 2],
             heads: vec![0.0; DECK_BLOCK],
             speeds: vec![0.0; DECK_BLOCK],
+            drift: 0.0,
         }
     }
 
@@ -77,6 +83,31 @@ impl Deck {
         &self.cache
     }
 
+    pub fn cache_mut(&mut self) -> &mut BlockCache {
+        &mut self.cache
+    }
+
+    /// Plays `out.len()` frames using only resident blocks, the head at `head` moving
+    /// `speeds[n]` per frame. The style's wow and flutter move the read position around the
+    /// head without moving the head itself, carried from one call to the next.
+    pub fn read_live(&mut self, head: f64, speeds: &[f64], out: &mut [Frame]) {
+        let mut h = head;
+        for (sp, block) in speeds.chunks(DECK_BLOCK).zip(out.chunks_mut(DECK_BLOCK)) {
+            let st = self.style;
+            for (k, &s) in sp.iter().enumerate() {
+                let t = self.clock as f64 / RATE as f64;
+                let w = st.wow_depth * (std::f64::consts::TAU * st.wow_hz * t).sin()
+                    + st.flutter_depth * (std::f64::consts::TAU * st.flutter_hz * t).sin();
+                self.heads[k] = h + self.drift;
+                self.speeds[k] = s * (1.0 + w);
+                self.drift += s * w;
+                h += s;
+                self.clock += 1;
+            }
+            self.render(0, block);
+        }
+    }
+
     pub fn take_faults(&mut self) -> Vec<Fault> {
         self.cache.take_faults()
     }
@@ -84,6 +115,7 @@ impl Deck {
     /// Restarts the style's wow, flutter and hiss from their beginning.
     pub fn reset_style(&mut self) {
         self.clock = 0;
+        self.drift = 0.0;
         self.rng = 0x1234_5678;
         self.z = [[0.0; 2]; 2];
     }

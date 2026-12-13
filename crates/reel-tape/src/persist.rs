@@ -1,8 +1,10 @@
 use crate::error::TapeError;
 use crate::history::History;
 use crate::manifest::Manifest;
+use crate::pass::{PassFile, pass_files};
 use crate::store::{ChunkId, ChunkStore, DiskStore, atomic_write};
 use crate::tape::Tape;
+use crate::track::Take;
 use std::collections::HashSet;
 use std::fs;
 use std::io;
@@ -24,6 +26,8 @@ pub struct LoadReport {
     pub orphans: Vec<ChunkId>,
     /// Chunk files whose writing never finished.
     pub leftovers: Vec<PathBuf>,
+    /// Recordings that were still being made when the app stopped; `Tape::recover` keeps them.
+    pub passes: Vec<PathBuf>,
 }
 
 impl Tape {
@@ -89,6 +93,7 @@ impl Tape {
         report.missing = sorted(referenced.difference(&present));
         report.orphans = sorted(present.difference(&referenced));
         report.leftovers = store.leftovers().map_err(|e| TapeError::io("listing chunks", e))?;
+        report.passes = pass_files(folder).map_err(|e| TapeError::io("listing recordings", e))?;
         Ok((tape, report))
     }
 
@@ -106,6 +111,33 @@ impl Tape {
             }
         }
         Ok(())
+    }
+
+    /// Puts a recording that a crash interrupted onto its track (summed with what is there, as
+    /// recording does), saves, and deletes the pass file. Returns the track and range, or None
+    /// if nothing had been written.
+    pub fn recover(&mut self, path: &Path) -> Result<Option<(usize, i64, i64)>, TapeError> {
+        let what = || format!("recovering {}", path.display());
+        let mut pass = PassFile::open(path).map_err(|e| TapeError::io(what(), e))?;
+        if pass.is_empty() {
+            pass.remove().map_err(|e| TapeError::io(what(), e))?;
+            return Ok(None);
+        }
+        let (track, (start, end)) = (pass.track(), pass.range());
+        let end = end.min(self.capacity);
+        let old = self.tracks[track].clone();
+        let (chunk, unread) = pass.commit(&*self.store, &old).map_err(|e| TapeError::io(what(), e))?;
+        for (id, e) in unread {
+            self.fault(Some(id), e.to_string());
+        }
+        let before = self.tracks.clone();
+        let tr = &mut self.tracks[track];
+        tr.cut_range(start, end);
+        tr.insert(Take { start, len: end - start, chunk, offset: 0 });
+        self.changed(format!("recover track {}", track + 1), before, Vec::new());
+        self.save()?;
+        pass.remove().map_err(|e| TapeError::io(what(), e))?;
+        Ok(Some((track, start, end)))
     }
 
     pub fn folder(&self) -> Option<&Path> {

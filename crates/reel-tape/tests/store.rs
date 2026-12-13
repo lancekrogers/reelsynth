@@ -85,9 +85,9 @@ fn record_through(m: &Maker, block: usize) -> Vec<Frame> {
     rec.start(1000.25);
     let mut pass = Pass::default();
     for (i, b) in input.chunks(block).enumerate() {
-        rec.write_block(b, |k| speed(i * block + k), |p, f| pass.put(p, f));
+        rec.write_block(b, |k| speed(i * block + k), |p: i64, f: Frame| pass.put(p, f));
     }
-    rec.finish(|p, f| pass.put(p, f));
+    rec.finish(|p: i64, f: Frame| pass.put(p, f));
     t.commit_pass(0, &pass).unwrap();
     (0..40_000).map(|p| t.frame_at(0, p)).collect()
 }

@@ -1,0 +1,563 @@
+use crate::deck::Deck;
+use crate::interp::Interp;
+use crate::live::{COUNT_IN, EDGE_END, EDGE_START, FromAudio, LiveAudio, NONE, PLAYING, Rec, STOPPED, ToAudio};
+use crate::recorder::{Recorder, Sink, WriteModel};
+use crate::style::Style;
+use crate::tape::RATE;
+use reel_dsp::Frame;
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+
+/// Slowest and fastest tape speed the speed control reaches (two octaves each way).
+pub const MIN_SPEED: f64 = 0.25;
+pub const MAX_SPEED: f64 = 4.0;
+/// Speed of rewind and fast-forward.
+pub const WIND: f64 = 4.0;
+/// Fastest the head moves when scrubbed.
+pub const MAX_SCRUB: f64 = 4.0;
+/// Seconds a speed change takes to settle (time constant of the glide).
+pub const GLIDE: f64 = 0.02;
+/// Seconds a scrub turn takes to play out.
+pub const SCRUB_TIME: f64 = 0.03;
+/// Most frames processed at once; longer blocks are split.
+pub const MAX_FRAMES: usize = 1024;
+const FLUSH_PER_BLOCK: usize = 1024;
+const BREAK_FADE: f64 = 0.005;
+
+/// A command to the tape transport. Positions are in tape frames.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TapeCmd {
+    /// Start the tape, backwards if `reverse`; with a track armed, count in and record.
+    Play {
+        reverse: bool,
+    },
+    /// Stop the tape; ends a recording and disarms.
+    Stop,
+    /// Stopped: arm `track` (again: disarm). Playing: start recording now. Recording: stop
+    /// recording and keep playing. With `still`, record at once with the reels still.
+    Arm {
+        track: usize,
+        still: bool,
+    },
+    Track(usize),
+    /// Level of what is played into the tape (and heard), 0 to 1.
+    Level(f32),
+    /// Speed setting, `MIN_SPEED` to `MAX_SPEED`.
+    Speed(f64),
+    /// Rewind (-1), fast-forward (1) or neither (0).
+    Wind(i8),
+    Locate(f64),
+    /// Moves the head by this many tape frames over `SCRUB_TIME`, so pitch follows the turn.
+    Scrub(f64),
+    LoopIn,
+    LoopOut,
+    LoopOn(bool),
+    LoopSet {
+        start: i64,
+        end: i64,
+    },
+    /// Moves both loop points (and the head, while looping) by this many frames.
+    LoopMove(i64),
+    Break(bool),
+    /// Plays the other way while on.
+    Reverse(bool),
+    /// Beats counted in before recording (0 for none) at `bpm`.
+    CountIn {
+        beats: u8,
+        bpm: f32,
+    },
+    Style(Style),
+    Interp(Interp),
+}
+
+/// One step of a speed glide toward `target`; lands exactly on it once close.
+pub fn glide(now: f64, target: f64, a: f64) -> f64 {
+    let d = target - now;
+    if d.abs() < 1e-9 { target } else { now + d * a }
+}
+
+/// The glide coefficient per frame at `rate` frames a second.
+pub fn glide_coef(rate: f64) -> f64 {
+    1.0 - (-1.0 / (GLIDE * rate)).exp()
+}
+
+struct RingSink<'a> {
+    tx: &'a mut rtrb::Producer<Rec>,
+    lost: &'a mut u64,
+}
+
+impl Sink for RingSink<'_> {
+    fn put(&mut self, p: i64, f: Frame) {
+        if self.tx.push(Rec::Frame(p, f)).is_err() {
+            *self.lost += 1;
+        }
+    }
+
+    fn mark(&mut self) {
+        if self.tx.push(Rec::Boundary).is_err() {
+            *self.lost += 1;
+        }
+    }
+}
+
+enum Event {
+    Wrap { by: f64, at: f64 },
+    Edge(u8),
+}
+
+/// The tape as the audio callback runs it: head, motion, loop, recording and playback,
+/// working only on memory made up front.
+pub struct Transport {
+    deck: Deck,
+    rec: Recorder,
+    link: LiveAudio,
+    ratio: f64,
+    rate: f64,
+    head: f64,
+    state: u8,
+    reverse: bool,
+    trick_reverse: bool,
+    speed: f64,
+    motion: f64,
+    wind: f64,
+    scrub: f64,
+    glide: f64,
+    scrub_coef: f64,
+    armed: Option<(usize, bool)>,
+    recording: Option<usize>,
+    flushing: bool,
+    track: usize,
+    level: f32,
+    loop_in: Option<i64>,
+    loop_out: Option<i64>,
+    looping: bool,
+    brk: bool,
+    gain: f64,
+    fade: f64,
+    beats: u8,
+    bpm: f32,
+    count_left: u64,
+    beat_len: u64,
+    click: f64,
+    click_phase: f64,
+    click_step: f64,
+    click_decay: f64,
+    speeds: Vec<f64>,
+    rec_in: Vec<Frame>,
+    tape: Vec<Frame>,
+    lost: u64,
+    peak: f32,
+}
+
+impl Transport {
+    /// A stopped transport at `rate` frames a second over the callback's ends of a link.
+    pub fn new(rate: f32, mut link: LiveAudio) -> Transport {
+        let rate = rate.max(1.0) as f64;
+        let cache = link.cache.take().unwrap_or_else(|| crate::cache::BlockCache::new(Default::default()));
+        Transport {
+            deck: Deck::with_cache(cache, Arc::new(Vec::new()), 0),
+            rec: Recorder::new(WriteModel::Resampled),
+            link,
+            ratio: RATE as f64 / rate,
+            rate,
+            head: 0.0,
+            state: STOPPED,
+            reverse: false,
+            trick_reverse: false,
+            speed: 1.0,
+            motion: 0.0,
+            wind: 0.0,
+            scrub: 0.0,
+            glide: glide_coef(rate),
+            scrub_coef: 1.0 - (-1.0 / (SCRUB_TIME * rate)).exp(),
+            armed: None,
+            recording: None,
+            flushing: false,
+            track: 0,
+            level: 1.0,
+            loop_in: None,
+            loop_out: None,
+            looping: false,
+            brk: false,
+            gain: 1.0,
+            fade: 1.0 / (BREAK_FADE * rate),
+            beats: 4,
+            bpm: 120.0,
+            count_left: 0,
+            beat_len: 1,
+            click: 0.0,
+            click_phase: 0.0,
+            click_step: 0.0,
+            click_decay: (-1.0 / (0.03 * rate)).exp(),
+            speeds: vec![0.0; MAX_FRAMES],
+            rec_in: vec![[0.0; 2]; MAX_FRAMES],
+            tape: vec![[0.0; 2]; MAX_FRAMES],
+            lost: 0,
+            peak: 0.0,
+        }
+    }
+
+    pub fn head(&self) -> f64 {
+        self.head
+    }
+
+    pub fn capacity(&self) -> i64 {
+        self.deck.capacity
+    }
+
+    fn give_back(&mut self, m: FromAudio) {
+        if let Err(rtrb::PushError::Full(m)) = self.link.to_loader.push(m) {
+            std::mem::forget(m);
+        }
+    }
+
+    fn messages(&mut self) {
+        while let Ok(m) = self.link.from_loader.pop() {
+            match m {
+                ToAudio::Install { slot, key, buf } => {
+                    let old = self.deck.cache_mut().install(slot, key, buf);
+                    self.give_back(FromAudio::Buf(old));
+                }
+                ToAudio::Clear => self.deck.cache_mut().clear(),
+                ToAudio::Tracks { tracks, capacity } => {
+                    let old = self.deck.swap_tracks(tracks);
+                    self.deck.capacity = capacity;
+                    self.give_back(FromAudio::Tracks(old));
+                }
+                ToAudio::Seek(p) => self.locate(p),
+            }
+        }
+    }
+
+    fn locate(&mut self, p: f64) {
+        if p.is_finite() {
+            self.head = p.clamp(0.0, self.deck.capacity.max(0) as f64);
+            self.scrub = 0.0;
+        }
+    }
+
+    pub fn apply(&mut self, cmd: TapeCmd) {
+        match cmd {
+            TapeCmd::Play { reverse } => self.play(reverse),
+            TapeCmd::Stop => self.stop(),
+            TapeCmd::Arm { track, still } => self.arm(track.min(crate::TRACKS - 1), still),
+            TapeCmd::Track(t) => {
+                self.track = t.min(crate::TRACKS - 1);
+                if let Some((_, still)) = self.armed {
+                    self.armed = Some((self.track, still));
+                }
+            }
+            TapeCmd::Level(l) => self.level = if l.is_finite() { l.clamp(0.0, 1.0) } else { 1.0 },
+            TapeCmd::Speed(s) => self.speed = if s.is_finite() { s.clamp(MIN_SPEED, MAX_SPEED) } else { 1.0 },
+            TapeCmd::Wind(d) => self.wind = if self.recording.is_some() { 0.0 } else { d.signum() as f64 * WIND },
+            TapeCmd::Locate(p) => self.locate(p),
+            TapeCmd::Scrub(d) if d.is_finite() => self.scrub += d,
+            TapeCmd::Scrub(_) => {}
+            TapeCmd::LoopIn => self.set_loop(Some(self.head.round() as i64), self.loop_out),
+            TapeCmd::LoopOut => self.set_loop(self.loop_in, Some(self.head.round() as i64)),
+            TapeCmd::LoopOn(on) => {
+                self.looping = on && self.loop_len() > 0;
+                self.enter_loop();
+            }
+            TapeCmd::LoopSet { start, end } => {
+                self.set_loop(Some(start), Some(end));
+                self.looping = self.loop_len() > 0;
+                self.enter_loop();
+            }
+            TapeCmd::LoopMove(d) => self.move_loop(d),
+            TapeCmd::Break(b) => self.brk = b,
+            TapeCmd::Reverse(r) => self.trick_reverse = r,
+            TapeCmd::CountIn { beats, bpm } => {
+                self.beats = beats;
+                self.bpm = if bpm.is_finite() { bpm.clamp(20.0, 400.0) } else { 120.0 };
+            }
+            TapeCmd::Style(s) => self.deck.style = s,
+            TapeCmd::Interp(i) => self.deck.interp = i,
+        }
+    }
+
+    fn set_loop(&mut self, a: Option<i64>, b: Option<i64>) {
+        let cap = self.deck.capacity.max(0);
+        let (a, b) = (a.map(|v| v.clamp(0, cap)), b.map(|v| v.clamp(0, cap)));
+        (self.loop_in, self.loop_out) = match (a, b) {
+            (Some(x), Some(y)) if y < x => (Some(y), Some(x)),
+            other => other,
+        };
+        if self.loop_len() == 0 {
+            self.looping = false;
+        }
+    }
+
+    fn loop_len(&self) -> i64 {
+        match (self.loop_in, self.loop_out) {
+            (Some(a), Some(b)) => (b - a).max(0),
+            _ => 0,
+        }
+    }
+
+    fn enter_loop(&mut self) {
+        if let (true, Some(a), Some(b)) = (self.looping, self.loop_in, self.loop_out)
+            && (self.head < a as f64 || self.head >= b as f64)
+        {
+            self.head = a as f64;
+        }
+    }
+
+    fn move_loop(&mut self, d: i64) {
+        let (Some(a), Some(b)) = (self.loop_in, self.loop_out) else { return };
+        let cap = self.deck.capacity.max(0);
+        let d = d.clamp(-a, cap - b);
+        self.loop_in = Some(a + d);
+        self.loop_out = Some(b + d);
+        if self.looping {
+            self.head = (self.head + d as f64).clamp(0.0, cap as f64);
+        }
+    }
+
+    fn play(&mut self, reverse: bool) {
+        self.reverse = reverse;
+        if self.state != STOPPED {
+            return;
+        }
+        match self.armed {
+            Some((t, false)) if self.beats > 0 => {
+                self.track = t;
+                self.beat_len = ((60.0 / self.bpm as f64) * self.rate).round().max(1.0) as u64;
+                self.count_left = self.beat_len * self.beats as u64;
+                self.state = COUNT_IN;
+            }
+            Some((t, false)) => {
+                self.state = PLAYING;
+                self.start_recording(t);
+            }
+            _ => self.state = PLAYING,
+        }
+    }
+
+    fn stop(&mut self) {
+        self.state = STOPPED;
+        self.wind = 0.0;
+        self.armed = None;
+        self.count_left = 0;
+        self.end_recording();
+    }
+
+    fn arm(&mut self, track: usize, still: bool) {
+        if self.recording.is_some() {
+            self.end_recording();
+            return;
+        }
+        if self.state == PLAYING {
+            self.start_recording(track);
+        } else if still {
+            self.armed = None;
+            self.start_recording(track);
+        } else if self.state == STOPPED {
+            self.armed = if self.armed.is_some() { None } else { Some((track, false)) };
+        }
+    }
+
+    fn start_recording(&mut self, track: usize) {
+        if self.flushing {
+            self.finish_flush(usize::MAX);
+        }
+        self.track = track;
+        self.wind = 0.0;
+        self.rec.limit(0, self.deck.capacity.max(0));
+        self.rec.start(self.head);
+        self.peak = 0.0;
+        if self.link.rec.push(Rec::Begin(track)).is_err() {
+            self.lost += 1;
+        }
+        self.recording = Some(track);
+        self.armed = None;
+    }
+
+    fn end_recording(&mut self) {
+        if self.recording.is_some() && !self.flushing {
+            self.flushing = true;
+        }
+    }
+
+    fn finish_flush(&mut self, max: usize) {
+        let Transport { rec, link, lost, .. } = self;
+        if rec.flush(max, RingSink { tx: &mut link.rec, lost }) {
+            if self.link.rec.push(Rec::End).is_err() {
+                self.lost += 1;
+            }
+            self.flushing = false;
+            self.recording = None;
+        }
+    }
+
+    /// Tape frames per output frame for the next frame.
+    fn next_motion(&mut self) -> f64 {
+        let dir = if self.reverse != self.trick_reverse { -1.0 } else { 1.0 };
+        let target = if self.wind != 0.0 {
+            self.wind
+        } else if self.state == PLAYING {
+            dir * self.speed
+        } else {
+            0.0
+        };
+        self.motion = if self.motion == 0.0 || target == 0.0 { target } else { glide(self.motion, target, self.glide) };
+        let s = (self.scrub * self.scrub_coef).clamp(-MAX_SCRUB, MAX_SCRUB);
+        self.scrub -= s;
+        if self.scrub.abs() < 1e-6 {
+            self.scrub = 0.0;
+        }
+        self.motion * self.ratio + s
+    }
+
+    /// Where the next loop wrap or tape end falls in frames `from..n`: the frame after it
+    /// and the event, or `n` and none.
+    fn next_event(&self, from: usize, n: usize) -> (usize, Option<Event>) {
+        let cap = self.deck.capacity as f64;
+        let lp = match (self.looping, self.loop_in, self.loop_out) {
+            (true, Some(a), Some(b)) if b > a => Some((a as f64, b as f64)),
+            _ => None,
+        };
+        let mut h = self.head;
+        for k in from..n {
+            let s = self.speeds[k];
+            let next = h + s;
+            if let Some((a, b)) = lp {
+                if s > 0.0 && h < b && next >= b {
+                    return (k + 1, Some(Event::Wrap { by: a - b, at: b }));
+                }
+                if s < 0.0 && h >= a && next < a {
+                    return (k + 1, Some(Event::Wrap { by: b - a, at: a }));
+                }
+            }
+            if s > 0.0 && next >= cap && h < cap {
+                return (k + 1, Some(Event::Edge(EDGE_END)));
+            }
+            if s < 0.0 && next < 0.0 && h >= 0.0 {
+                return (k + 1, Some(Event::Edge(EDGE_START)));
+            }
+            h = next;
+        }
+        (n, None)
+    }
+
+    /// Mixes the tape with `input` (what is played live) into `out`, recording `input` when a
+    /// recording runs. `out` and `input` are at most `MAX_FRAMES` long.
+    pub fn process(&mut self, input: &[Frame], out: &mut [Frame]) {
+        self.messages();
+        let n = out.len().min(input.len()).min(MAX_FRAMES);
+        let counting = self.state == COUNT_IN;
+        for k in 0..n {
+            self.speeds[k] = if counting { 0.0 } else { self.next_motion() };
+        }
+        let level = self.level;
+        for (r, x) in self.rec_in[..n].iter_mut().zip(input) {
+            *r = [x[0] * level, x[1] * level];
+            self.peak = self.peak.max(r[0].abs()).max(r[1].abs());
+        }
+        let moving = self.speeds[..n].iter().any(|s| *s != 0.0);
+        let mut i = 0;
+        while i < n {
+            let (end, event) = self.next_event(i, n);
+            if moving {
+                self.deck.read_live(self.head, &self.speeds[i..end], &mut self.tape[i..end]);
+            } else {
+                self.tape[i..end].fill([0.0; 2]);
+            }
+            if self.recording.is_some() && !self.flushing {
+                let Transport { rec, link, lost, speeds, rec_in, .. } = self;
+                rec.write_block(&rec_in[i..end], |k| speeds[i + k], RingSink { tx: &mut link.rec, lost });
+            }
+            self.head += self.speeds[i..end].iter().sum::<f64>();
+            match event {
+                Some(Event::Wrap { by, at }) => {
+                    self.head += by;
+                    if self.recording.is_some() && !self.flushing {
+                        self.rec.wrap(by, at);
+                    }
+                }
+                Some(Event::Edge(e)) => {
+                    self.head = self.head.clamp(0.0, self.deck.capacity.max(0) as f64);
+                    self.link.status.edge.store(e, Relaxed);
+                    self.stop();
+                    for s in &mut self.speeds[end..n] {
+                        *s = 0.0;
+                    }
+                }
+                None => {}
+            }
+            i = end;
+        }
+        if self.flushing {
+            self.finish_flush(FLUSH_PER_BLOCK);
+        }
+        for (k, o) in out[..n].iter_mut().enumerate() {
+            let target = if self.brk { 0.0 } else { 1.0 };
+            self.gain = if self.gain < target {
+                (self.gain + self.fade).min(target)
+            } else {
+                (self.gain - self.fade).max(target)
+            };
+            let g = self.gain as f32;
+            let c = self.count_click() as f32;
+            let t = self.tape[k];
+            let x = self.rec_in[k];
+            *o = [t[0] * g + x[0] + c, t[1] * g + x[1] + c];
+        }
+        self.report(n);
+    }
+
+    fn count_click(&mut self) -> f64 {
+        if self.state == COUNT_IN {
+            let total = self.beat_len * self.beats as u64;
+            let into = total - self.count_left;
+            if into.is_multiple_of(self.beat_len) {
+                self.click = 0.3;
+                self.click_phase = 0.0;
+                let hz = if into == 0 { 1760.0 } else { 880.0 };
+                self.click_step = std::f64::consts::TAU * hz / self.rate;
+            }
+            self.count_left -= 1;
+            if self.count_left == 0 {
+                self.state = PLAYING;
+                self.start_recording(self.track);
+            }
+        }
+        if self.click < 1e-4 {
+            return 0.0;
+        }
+        let v = self.click * self.click_phase.sin();
+        self.click_phase += self.click_step;
+        self.click *= self.click_decay;
+        v
+    }
+
+    fn report(&mut self, n: usize) {
+        let st = &self.link.status;
+        st.set_head(self.head);
+        st.set_motion(if n > 0 { self.speeds[n - 1] / self.ratio } else { 0.0 });
+        st.set_speed(self.speed);
+        st.state.store(self.state, Relaxed);
+        st.reverse.store(self.reverse, Relaxed);
+        let (armed, still) = match self.armed {
+            Some((t, s)) => (t as u8, s),
+            None => (NONE, false),
+        };
+        st.armed.store(armed, Relaxed);
+        st.still.store(still, Relaxed);
+        st.recording.store(self.recording.map_or(NONE, |t| t as u8), Relaxed);
+        st.flushing.store(self.flushing, Relaxed);
+        let left = if self.state == COUNT_IN { self.count_left.div_ceil(self.beat_len) as u32 } else { 0 };
+        st.count.store(left, Relaxed);
+        st.loop_in.store(self.loop_in.unwrap_or(-1), Relaxed);
+        st.loop_out.store(self.loop_out.unwrap_or(-1), Relaxed);
+        st.looping.store(self.looping, Relaxed);
+        st.brk.store(self.brk, Relaxed);
+        st.trick_reverse.store(self.trick_reverse, Relaxed);
+        st.misses.store(self.deck.cache().misses(), Relaxed);
+        st.lost.fetch_add(std::mem::take(&mut self.lost), Relaxed);
+        st.rec_peak.store(self.peak.to_bits(), Relaxed);
+        st.blocks.fetch_add(1, Relaxed);
+        let waiting = self.link.rec.buffer().capacity() - self.link.rec.slots();
+        st.ring_high.fetch_max(waiting as u64, Relaxed);
+    }
+}

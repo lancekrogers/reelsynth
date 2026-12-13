@@ -43,6 +43,18 @@ impl Source for Ring<'_> {
     }
 }
 
+/// Where written tape frames go. `mark` comes between the frames before and after a loop wrap.
+pub trait Sink {
+    fn put(&mut self, p: i64, f: Frame);
+    fn mark(&mut self) {}
+}
+
+impl<F: FnMut(i64, Frame)> Sink for F {
+    fn put(&mut self, p: i64, f: Frame) {
+        self(p, f)
+    }
+}
+
 /// The recording side of the tape. Input arrives in blocks with the head speed for each
 /// frame; every tape frame the head crosses is handed to a sink as `(position, frame)`, a fixed
 /// `WRITE_LATENCY` input frames later. Buffers are allocated once, in `new`.
@@ -51,6 +63,7 @@ pub struct Recorder {
     reader: Reader,
     input: Vec<Frame>,
     heads: Vec<f64>,
+    wraps: Vec<(f64, f64)>,
     pushed: u64,
     done: u64,
     head: f64,
@@ -67,6 +80,7 @@ impl Recorder {
             reader: Reader::with_max_stretch(MAX_WRITE_STRETCH),
             input: vec![[0.0; 2]; RING],
             heads: vec![0.0; RING],
+            wraps: vec![(0.0, 0.0); RING],
             pushed: 0,
             done: 0,
             head: 0.0,
@@ -97,15 +111,11 @@ impl Recorder {
         self.pushed - self.done
     }
 
-    pub fn write_block(
-        &mut self,
-        input: &[Frame],
-        mut speed: impl FnMut(usize) -> f64,
-        mut sink: impl FnMut(i64, Frame),
-    ) {
+    pub fn write_block(&mut self, input: &[Frame], mut speed: impl FnMut(usize) -> f64, mut sink: impl Sink) {
         for (k, f) in input.iter().enumerate() {
             let n = self.pushed;
             self.input[(n & MASK) as usize] = *f;
+            self.wraps[(n & MASK) as usize] = (0.0, 0.0);
             self.head += speed(k);
             self.heads[((n + 1) & MASK) as usize] = self.head;
             self.pushed += 1;
@@ -116,27 +126,60 @@ impl Recorder {
     }
 
     /// Writes what is still waiting, treating input after the last frame as silence.
-    pub fn finish(&mut self, mut sink: impl FnMut(i64, Frame)) {
+    pub fn finish(&mut self, mut sink: impl Sink) {
         while self.done < self.pushed {
             self.step(&mut sink);
         }
     }
 
-    fn step(&mut self, sink: &mut impl FnMut(i64, Frame)) {
+    /// As `finish`, but writes at most `max` input frames' worth; true once nothing waits.
+    pub fn flush(&mut self, max: usize, mut sink: impl Sink) -> bool {
+        for _ in 0..max {
+            if self.done >= self.pushed {
+                break;
+            }
+            self.step(&mut sink);
+        }
+        self.done >= self.pushed
+    }
+
+    /// The head jumped by `by` (a loop wrap) during the last input frame, as it crossed
+    /// `at`. Tape frames that frame passes before `at` are written where they were; those
+    /// after it, `by` frames away; the sink gets `mark` between the two.
+    pub fn wrap(&mut self, by: f64, at: f64) {
+        if self.pushed == 0 {
+            self.head += by;
+            self.heads[0] = self.head;
+            return;
+        }
+        let n = self.pushed - 1;
+        self.wraps[(n & MASK) as usize] = (by, at);
+        self.head += by;
+        self.heads[(self.pushed & MASK) as usize] = self.head;
+    }
+
+    fn step(&mut self, sink: &mut impl Sink) {
         let n = self.done;
         self.done += 1;
         let h0 = self.heads[(n & MASK) as usize];
-        let h1 = self.heads[((n + 1) & MASK) as usize];
+        let (by, at) = self.wraps[(n & MASK) as usize];
+        let h1 = self.heads[((n + 1) & MASK) as usize] - by;
         let (min, max) = self.range;
         if self.model == WriteModel::Nearest {
             let p = h0.round() as i64;
             if p >= min && p < max {
-                sink(p, self.input[(n & MASK) as usize]);
+                sink.put(p, self.input[(n & MASK) as usize]);
+            }
+            if by != 0.0 {
+                sink.mark();
             }
             return;
         }
         let s = h1 - h0;
         if s == 0.0 {
+            if by != 0.0 {
+                sink.mark();
+            }
             return;
         }
         let stretch = (1.0 / s.abs()).max(1.0);
@@ -145,12 +188,30 @@ impl Recorder {
         } else {
             ((h1.floor() as i64).saturating_add(1), h0.floor() as i64)
         };
-        let (lo, hi) = (lo.max(min), hi.min(max - 1));
+        let reach = by.abs().ceil() as i64;
+        let (lo, hi) = (lo.max(min.saturating_sub(reach)), hi.min(max.saturating_add(reach) - 1));
         let src = Ring { buf: &self.input, pushed: self.pushed };
+        let mut marked = by == 0.0;
         for k in 0..=(hi - lo).max(-1) {
             let p = if s > 0.0 { lo + k } else { hi - k };
+            let past = if s > 0.0 { p as f64 >= at } else { (p as f64) < at };
+            let q = if by != 0.0 && past {
+                if !marked {
+                    marked = true;
+                    sink.mark();
+                }
+                p + by as i64
+            } else {
+                p
+            };
+            if q < min || q >= max {
+                continue;
+            }
             let t = n as f64 + (p as f64 - h0) / s;
-            sink(p, self.reader.read(&src, t, stretch));
+            sink.put(q, self.reader.read(&src, t, stretch));
+        }
+        if !marked {
+            sink.mark();
         }
     }
 }
