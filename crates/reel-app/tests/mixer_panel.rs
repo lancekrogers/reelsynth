@@ -134,6 +134,11 @@ fn the_sound_path_names_every_level_at_zero() {
     assert!(m.status.contains("only shows"), "{}", m.status);
     press(&mut m, Control::Back);
     assert!(!m.mixer.path, "Esc closes it");
+    let volume = m.mixer.mix.volume;
+    m.mixer.mix.volume = 0.0;
+    let problems = reel_app::panel::mixer::problems(&m);
+    assert!(problems.iter().any(|p| p.contains("the volume is 0")), "{problems:?}");
+    m.mixer.mix.volume = volume;
     press(&mut m, Control::Shift);
     press(&mut m, Control::T(2));
     assert!(m.mixer.mix.tracks[2].mute, "SHIFT + T3 on the mixer page mutes track 3: {}", m.status);

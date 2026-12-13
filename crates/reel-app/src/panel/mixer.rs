@@ -563,6 +563,7 @@ pub fn stages(m: &Model) -> Vec<Stage> {
     let o = &mix.out;
     let out = format!("left {:.0}, right {:.0}", o.left, o.right);
     v.push(st("master out".into(), out, o.left <= 0.0 && o.right <= 0.0));
+    v.push(st("volume".into(), format!("{:.0}", mix.volume), mix.volume <= 0.0));
     let device = match &m.audio {
         Ok(info) => info.device.clone(),
         Err(_) => "none chosen".into(),
@@ -594,6 +595,9 @@ pub fn problems(m: &Model) -> Vec<String> {
         (true, false) => out.push("the master out's left side is at 0".into()),
         (false, true) => out.push("the master out's right side is at 0".into()),
         _ => {}
+    }
+    if mix.volume <= 0.0 {
+        out.push("the volume is 0: nothing is heard, though mixdowns still are made ([ and ] turn it)".into());
     }
     if m.audio.is_err() {
         out.push("no sound output is chosen".into());
