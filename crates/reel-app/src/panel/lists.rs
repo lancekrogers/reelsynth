@@ -196,6 +196,20 @@ pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
 pub fn encoder_press(m: &mut Model, i: usize) {
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
+    } else if i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
+        let mut synced = false;
+        m.bank_mut().edit(|s| {
+            s.effect.shifted[0] = if s.effect.shifted[0] >= 0.5 { 0.0 } else { 1.0 };
+            synced = s.effect.shifted[0] >= 0.5;
+        });
+        let t = super::params::Param::Effect(0).text(m.sound());
+        m.status = if synced {
+            format!("Delay time follows the tempo: {t}; tap the encoder again for free time")
+        } else {
+            format!("Delay time is free: {t}; tap the encoder again to follow the tempo")
+        };
+        m.send_sound();
+        m.changed();
     } else {
         m.status = format!(
             "Pressing the {} encoder confirms a choice in a list; there is nothing to confirm here",
@@ -292,18 +306,25 @@ fn confirm(m: &mut Model) {
         Chooser::Effect => {
             let kind = EffectKind::ALL[sel.min(2)];
             m.bank_mut().edit(|s| {
-                s.effect = if s.effect.kind == kind { s.effect } else { Module { on: true, ..Module::off(kind) } }
+                s.effect = if s.effect.kind == kind {
+                    Module { on: true, ..s.effect }
+                } else {
+                    Module { on: true, ..Module::off(kind) }
+                }
             });
-            m.status = format!("Effect: {} (effects sound in a later version)", effect_label(kind));
+            m.status = format!("Effect: {} on; play a key to hear it", effect_label(kind));
             m.pages[m.mode.index()] = 2;
         }
         Chooser::Modulator => {
             let kind = ModKind::ALL[sel.min(2)];
             m.bank_mut().edit(|s| {
-                s.modulator =
-                    if s.modulator.kind == kind { s.modulator } else { Module { on: true, ..Module::off(kind) } }
+                s.modulator = if s.modulator.kind == kind {
+                    Module { on: true, ..s.modulator }
+                } else {
+                    Module { on: true, ..Module::off(kind) }
+                }
             });
-            m.status = format!("Modulator: {} (modulators sound in a later version)", modulator_label(kind));
+            m.status = format!("Modulator: {} on; play a key to hear it", modulator_label(kind));
             m.pages[m.mode.index()] = 3;
         }
         Chooser::Sound { slot } => {

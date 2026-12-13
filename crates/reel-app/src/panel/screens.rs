@@ -22,6 +22,21 @@ pub struct Row {
     pub shifted: Option<[Slot; 4]>,
 }
 
+/// The encoders of `mode`'s page for sound `s`: the modulator's SHIFT row depends on its kind.
+pub fn row_for(mode: Mode, page: usize, s: &Sound) -> Row {
+    let mut r = row(mode, page);
+    if mode.has_sounds() && page == 3 && super::modules::modulator_shift_names(s.modulator.kind).is_some() {
+        let unused = Slot::Dead { name: "-", why: "nothing on this encoder with SHIFT" };
+        r.shifted = Some([
+            Slot::Param(Param::ModShift(0)),
+            Slot::Param(Param::ModShift(1)),
+            Slot::Param(Param::ModShift(2)),
+            unused,
+        ]);
+    }
+    r
+}
+
 pub fn row(mode: Mode, page: usize) -> Row {
     let params = |f: fn(usize) -> Param| [0, 1, 2, 3].map(|i| Slot::Param(f(i)));
     match (mode, page) {
@@ -72,7 +87,7 @@ fn slot_text(slot: &Slot, s: &Sound) -> (String, String, f32, bool) {
 
 /// The encoders of `mode`'s page as drawn, with SHIFT active or not.
 pub fn encoders(mode: Mode, page: usize, s: &Sound, shift: bool) -> [Encoder; 4] {
-    let r = row(mode, page);
+    let r = row_for(mode, page, s);
     std::array::from_fn(|i| {
         let active = match (&r.shifted, shift) {
             (Some(sh), true) => &sh[i],
@@ -129,8 +144,16 @@ fn describe(p: Param, s: &Sound) -> &'static str {
         Param::Portamento => "glide time between notes (mono, legato, unison)",
         Param::BendRange => "how far pitch bend reaches",
         Param::Volume => "the sound's level",
-        Param::Effect(_) => "an effect value, kept with the sound",
-        Param::Modulator(_) => "a modulator value, kept with the sound",
+        Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_) => super::modules::describe(p, s),
+    }
+}
+
+/// What to add after a module value when the module is off, so a turn that is not heard says why.
+pub fn off_note(s: &Sound, p: Param) -> &'static str {
+    match p {
+        Param::Effect(_) if !s.effect.on => " (the effect is off: tap T3 to hear it)",
+        Param::Modulator(_) | Param::ModShift(_) if !s.modulator.on => " (the modulator is off: tap T4 to hear it)",
+        _ => "",
     }
 }
 

@@ -29,7 +29,8 @@ pub const DIVISIONS: [(f64, &str); 11] = [
 pub fn delay_seconds(time: f32, tempo: Option<f64>) -> (f32, Option<usize>) {
     match tempo {
         Some(bpm) => {
-            let i = (time.clamp(0.0, 1.0) * (DIVISIONS.len() - 1) as f32).round() as usize;
+            let n = DIVISIONS.len();
+            let i = ((time.clamp(0.0, 1.0) * (n as f32 - 0.001)) as usize).min(n - 1);
             let s = DIVISIONS[i].0 * 60.0 / bpm.max(1.0);
             ((s as f32).min(MAX_DELAY), Some(i))
         }

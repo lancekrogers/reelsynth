@@ -77,7 +77,8 @@ pub fn free_hz(speed: f32) -> f64 {
 
 /// The division a tempo-following speed value picks.
 pub fn sync_index(speed: f32) -> usize {
-    (speed.clamp(0.0, 1.0) * (SYNC_BEATS.len() - 1) as f32).round() as usize
+    let n = SYNC_BEATS.len();
+    ((speed.clamp(0.0, 1.0) * (n as f32 - 0.001)) as usize).min(n - 1)
 }
 
 /// Rate in Hz of a speed value, free or following `tempo` BPM.

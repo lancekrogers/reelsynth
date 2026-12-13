@@ -1,10 +1,19 @@
 mod common;
 use common::*;
 use reel_app::host::FakeHost;
-use reel_app::panel::{Action, Control, Mode, Model};
+use reel_app::panel::{Action, Control, Mode, Model, RowAction};
 use reel_app::ui::MIN_TARGET;
 
 type Setup = fn(&mut Model);
+
+/// Picks row `row` of the chooser SHIFT then T`t + 1` opens, so that module is on.
+fn choose(m: &mut Model, t: usize, row: usize) {
+    press(m, Control::Shift);
+    press(m, Control::T(t));
+    m.act(Action::Row(RowAction::Tap(row)));
+    m.act(Action::Row(RowAction::Tap(row)));
+    assert!(m.overlay.is_none());
+}
 
 fn screens() -> Vec<(&'static str, Setup)> {
     vec![
@@ -21,6 +30,19 @@ fn screens() -> Vec<(&'static str, Setup)> {
             press(m, Control::T(3));
             press(m, Control::T(3));
         }),
+        ("effect-reverb", |m| choose(m, 2, 1)),
+        ("effect-low-pass-drive", |m| choose(m, 2, 2)),
+        ("effect-delay-synced", |m| {
+            choose(m, 2, 0);
+            press(m, Control::Encoder(0));
+        }),
+        ("modulator-value", |m| choose(m, 3, 0)),
+        ("modulator-value-shift", |m| {
+            choose(m, 3, 0);
+            press(m, Control::Shift);
+        }),
+        ("modulator-tremolo", |m| choose(m, 3, 1)),
+        ("modulator-velocity", |m| choose(m, 3, 2)),
         ("drum", |m| press(m, Control::Mode(Mode::Drum))),
         ("tape", |m| press(m, Control::Mode(Mode::Tape))),
         ("mixer", |m| {

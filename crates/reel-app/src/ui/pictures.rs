@@ -31,8 +31,8 @@ pub fn draw(p: &Painter, r: Rect, v: &View) {
         },
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
         (_, 1) => envelope(p, r, v),
-        (_, 2) => bars(p, r, &s.effect.params, s.effect.on, t),
-        _ => bars(p, r, &s.modulator.params, s.modulator.on, t),
+        (_, 2) => super::module_pictures::effect(p, r, s, t),
+        _ => super::module_pictures::modulator(p, r, s, t),
     }
 }
 
@@ -245,18 +245,6 @@ fn play(p: &Painter, r: Rect, mode: PlayMode, glide: f32, bend: f32, volume: f32
         pos2(r.right(), r.bottom()),
     );
     p.rect_filled(vol, 2.0, hue(Hue::Orange));
-}
-
-fn bars(p: &Painter, r: Rect, values: &[f32; 4], on: bool, t: f32) {
-    let r = r.shrink(10.0);
-    let w = r.width() / 4.0;
-    for (i, h) in Hue::ALL.iter().enumerate() {
-        let wobble = if on { 0.03 * (t * 2.0 + i as f32).sin() } else { 0.0 };
-        let v = (values[i] + wobble).clamp(0.0, 1.0);
-        let x = r.left() + i as f32 * w + w * 0.2;
-        let bar = Rect::from_min_max(pos2(x, r.bottom() - v * r.height()), pos2(x + w * 0.6, r.bottom()));
-        p.rect_filled(bar, 3.0, if on { hue(*h) } else { hue(*h).gamma_multiply(0.3) });
-    }
 }
 
 fn tape(p: &Painter, r: Rect) {

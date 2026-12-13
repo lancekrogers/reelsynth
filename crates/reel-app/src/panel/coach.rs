@@ -39,6 +39,15 @@ pub fn line(m: &Model) -> String {
         return format!("Press a key on the keyboard strip (or A to K) to play {name}");
     }
     let page = m.page();
+    let s = m.sound();
+    if page == 2 && !s.effect.on {
+        let name = super::params::effect_label(s.effect.kind);
+        return format!("Tap T3 again to switch the {name} effect on; SHIFT then T3 picks another");
+    }
+    if page == 3 && !s.modulator.on {
+        let name = super::params::modulator_label(s.modulator.kind);
+        return format!("Tap T4 again to switch the {name} modulator on; SHIFT then T4 picks another");
+    }
     let tour = page == 0 || !(0..4).any(|i| m.turned.contains(&(m.mode, page, i)));
     for (i, hue) in Hue::ALL.iter().enumerate().filter(|_| tour) {
         if m.turned.contains(&(m.mode, page, i)) {
@@ -47,13 +56,22 @@ pub fn line(m: &Model) -> String {
         if let Slot::Param(p) = m.encoder_slot(i) {
             let s = m.sound();
             let what = if page == 0 { format!("{} {}", engine_label(s.engine), p.name(s)) } else { p.name(s).into() };
-            return format!("Turn the {} encoder to change {what}", hue.name());
+            let tap = if page == 2 && i == 0 && s.effect.kind == reel_core::EffectKind::Delay {
+                "; tap it to follow the tempo"
+            } else {
+                ""
+            };
+            return format!("Turn the {} encoder to change {what}{tap}", hue.name());
         }
     }
     match page {
-        0 => "Press T2 for the envelope; keys 1-8 pick other sounds".into(),
+        0 => "T2 is the envelope, T3 the effect, T4 the modulator; keys 1-8 pick sounds".into(),
         1 => "SHIFT then T1 changes the engine; keys 1-8 pick sounds".into(),
-        _ => "Keys 1-8 pick a sound; SHIFT then a key loads another".into(),
+        2 if s.effect.kind == reel_core::EffectKind::Delay => {
+            "Tap the blue encoder to follow the tempo; T4 is the modulator, SHIFT then T3 another effect".into()
+        }
+        2 => "Play a key to hear the effect; T4 is the modulator, SHIFT then T3 another effect".into(),
+        _ => "Play a key to hear it; SHIFT shows shape and clock, SHIFT then T4 another".into(),
     }
 }
 

@@ -394,10 +394,14 @@ impl Model {
                 on = s.modulator.on;
             }
         });
-        let what = if effect { "Effect" } else { "Modulator" };
-        let state = if on { "on" } else { "off" };
-        let plural = if effect { "effects" } else { "modulators" };
-        self.status = format!("{what} {state}; kept with the sound ({plural} sound in a later version)");
+        let s = self.sound();
+        let what = if effect {
+            format!("{} effect", super::params::effect_label(s.effect.kind))
+        } else {
+            format!("{} modulator", super::params::modulator_label(s.modulator.kind))
+        };
+        self.status = if on { format!("{what} on: play a key to hear it") } else { format!("{what} off") };
+        self.send_sound();
         self.changed();
     }
 
@@ -434,7 +438,7 @@ impl Model {
 
     /// The parameter encoder `i` changes now, or why it changes nothing.
     pub fn encoder_slot(&self, i: usize) -> Slot {
-        let r = screens::row(self.mode, self.page());
+        let r = screens::row_for(self.mode, self.page(), self.sound());
         match (r.shifted, self.shift()) {
             (Some(sh), true) => sh[i].clone(),
             _ => r.main[i].clone(),
@@ -457,7 +461,7 @@ impl Model {
             tape_keys::turn(self, i, steps, shift);
             return;
         }
-        let fine = self.shift() && screens::row(self.mode, self.page()).shifted.is_none();
+        let fine = self.shift() && screens::row_for(self.mode, self.page(), self.sound()).shifted.is_none();
         if self.shift_held {
             self.shift_used = true;
         }
@@ -477,21 +481,13 @@ impl Model {
             self.status = format!("{name} is already at its {end} ({text})");
             return;
         }
-        self.status = format!("{name} {text}{}", self.module_note(p));
+        self.status = format!("{name} {text}{}", super::screens::off_note(s, p));
         let key = (self.mode, self.page(), i);
         if !self.turned.contains(&key) {
             self.turned.push(key);
         }
         self.send_sound();
         self.changed();
-    }
-
-    fn module_note(&self, p: Param) -> &'static str {
-        match p {
-            Param::Effect(_) => " (kept with the sound; effects sound in a later version)",
-            Param::Modulator(_) => " (kept with the sound; modulators sound in a later version)",
-            _ => "",
-        }
     }
 
     fn velocity(&self, source: Source, position: Option<f32>) -> f32 {

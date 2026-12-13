@@ -15,6 +15,8 @@ pub enum Param {
     Volume,
     Effect(usize),
     Modulator(usize),
+    /// The modulator's SHIFT row: shape, clock, restart.
+    ModShift(usize),
 }
 
 /// How a value is stepped and shown.
@@ -30,6 +32,8 @@ enum Scale {
     Glide { max: f32 },
     /// Whole semitones 0 to `max`.
     Semis { max: f32 },
+    /// One of this many states, named by the module.
+    Count(usize),
 }
 
 const TIME_LO: f32 = 0.002;
@@ -49,21 +53,7 @@ pub fn engine_names(kind: Kind) -> [&'static str; 4] {
     kind.param_names()
 }
 
-pub fn effect_names(kind: EffectKind) -> [&'static str; 4] {
-    match kind {
-        EffectKind::Delay => ["time", "feedback", "tone", "mix"],
-        EffectKind::Reverb => ["size", "damping", "tone", "mix"],
-        EffectKind::LowPassDrive => ["cutoff", "resonance", "drive", "mix"],
-    }
-}
-
-pub fn modulator_names(kind: ModKind) -> [&'static str; 4] {
-    match kind {
-        ModKind::Value => ["speed", "amount", "target", "value"],
-        ModKind::Tremolo => ["speed", "pitch", "volume", "shape"],
-        ModKind::Velocity => ["amount", "volume", "target", "value"],
-    }
-}
+pub use super::modules::{effect_names, modulator_names};
 
 pub fn effect_label(kind: EffectKind) -> &'static str {
     match kind {
@@ -103,6 +93,7 @@ impl Param {
             Param::Volume => "volume",
             Param::Effect(i) => effect_names(s.effect.kind)[i],
             Param::Modulator(i) => modulator_names(s.modulator.kind)[i],
+            Param::ModShift(i) => super::modules::modulator_shift_names(s.modulator.kind).map_or("-", |n| n[i.min(2)]),
         }
     }
 
@@ -117,6 +108,9 @@ impl Param {
             Param::PlayMode => Scale::Steps(&MODES),
             Param::Portamento => Scale::Glide { max: Play::MAX_PORTAMENTO },
             Param::BendRange => Scale::Semis { max: Play::MAX_BEND_RANGE },
+            Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_) => {
+                super::modules::count(self, s).map_or(Scale::Unit, Scale::Count)
+            }
             _ => Scale::Unit,
         }
     }
@@ -135,6 +129,7 @@ impl Param {
             Param::Volume => s.play.volume,
             Param::Effect(i) => s.effect.params[i],
             Param::Modulator(i) => s.modulator.params[i],
+            Param::ModShift(i) => s.modulator.shifted[i],
         }
     }
 
@@ -151,6 +146,7 @@ impl Param {
             Param::Volume => s.play.volume = v,
             Param::Effect(i) => s.effect.params[i] = v,
             Param::Modulator(i) => s.modulator.params[i] = v,
+            Param::ModShift(i) => s.modulator.shifted[i] = v,
         }
     }
 
@@ -161,6 +157,7 @@ impl Param {
             Scale::Unit => v.clamp(0.0, 1.0),
             Scale::Steps(names) if self == Param::PlayMode => v / (names.len() - 1) as f32,
             Scale::Steps(names) => state(v, names.len()) as f32 / (names.len() - 1) as f32,
+            Scale::Count(n) => state(v, n) as f32 / (n - 1) as f32,
             Scale::Time { .. } => ((v.max(TIME_LO) / TIME_LO).ln() / (TIME_HI / TIME_LO).ln()).clamp(0.0, 1.0),
             Scale::Glide { max } | Scale::Semis { max } => (v / max).clamp(0.0, 1.0),
         }
@@ -175,6 +172,7 @@ impl Param {
                 let i = (p * (names.len() - 1) as f32).round() as usize;
                 if self == Param::PlayMode { i as f32 } else { centre(i, names.len()) }
             }
+            Scale::Count(n) => centre((p * (n - 1) as f32).round() as usize, n),
             Scale::Time { min } => (TIME_LO * (TIME_HI / TIME_LO).powf(p)).max(min),
             Scale::Glide { max } => p * max,
             Scale::Semis { max } => (p * max).round(),
@@ -184,6 +182,9 @@ impl Param {
 
     /// The value as shown.
     pub fn text(self, s: &Sound) -> String {
+        if matches!(self, Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_)) {
+            return super::modules::text(self, s);
+        }
         let v = self.get(s);
         match self.scale(s) {
             Scale::Unit => format!("{:.0}", v * 100.0),
@@ -193,12 +194,13 @@ impl Param {
             Scale::Glide { .. } if v <= 0.0 => "off".into(),
             Scale::Glide { .. } => seconds(v),
             Scale::Semis { .. } => format!("{v:.0} st"),
+            Scale::Count(_) => String::new(),
         }
     }
 
     /// Whether the value has named states, one per step.
     pub fn stepped(self, s: &Sound) -> bool {
-        matches!(self.scale(s), Scale::Steps(_) | Scale::Semis { .. })
+        matches!(self.scale(s), Scale::Steps(_) | Scale::Semis { .. } | Scale::Count(_))
     }
 
     /// Turns by `steps`; `fine` moves continuous values ten times finer. Returns false when the
@@ -216,6 +218,14 @@ impl Param {
                     return false;
                 }
                 if self == Param::PlayMode { i as f32 } else { centre(i, n) }
+            }
+            Scale::Count(n) => {
+                let now = state(before, n);
+                let i = (now as i64 + steps as i64).clamp(0, n as i64 - 1) as usize;
+                if i == now {
+                    return false;
+                }
+                centre(i, n)
             }
             Scale::Semis { max } => (before + steps as f32).round().clamp(0.0, max),
             Scale::Time { min } => {
