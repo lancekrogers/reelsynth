@@ -397,3 +397,38 @@ fn a_click_on_a_drawn_take_moves_the_head_and_picks_its_track() {
     let v = View::of(&r.m).tape.unwrap();
     assert!(v.lanes[2].iter().any(|t| t.2), "the clicked take is the one under the head");
 }
+
+#[test]
+fn ctrl_or_cmd_z_undoes_and_with_shift_redoes() {
+    let z = |pressed, m| ev(Key::Z, Some(Key::Z), pressed, m);
+    for m in [Modifiers::CTRL, Modifiers::COMMAND, Modifiers::MAC_CMD] {
+        let mut r = Rig::new();
+        let a = r.feed_with(vec![z(true, m)], m);
+        assert!(a.contains(&Action::Press(Control::Undo)), "{m:?}: {a:?}");
+        r.feed_with(vec![z(false, m)], m);
+        let shifted = Modifiers { shift: true, ..m };
+        let a = r.feed_with(vec![z(true, shifted)], shifted);
+        assert!(a.contains(&Action::Press(Control::Redo)), "{m:?} with Shift: {a:?}");
+    }
+    let mut r = Rig::new();
+    let a = r.feed(vec![z(true, Modifiers::NONE)]);
+    assert!(
+        !a.iter().any(|a| matches!(a, Action::Press(Control::Undo | Control::Redo))),
+        "Z alone is an octave key: {a:?}"
+    );
+}
+
+#[test]
+fn the_display_names_the_last_note_and_its_velocity_with_help_held_too() {
+    let mut r = Rig::new();
+    r.m.act(Action::KeyDown { key: 0, source: Source::Mouse, position: None });
+    r.m.act(Action::KeyUp { source: Source::Mouse });
+    let shown = View::of(&r.m).velocity.expect("the last note is shown");
+    assert!(shown.starts_with("C4 vel "), "{shown}");
+    r.m.act(Action::Press(Control::Help));
+    r.m.act(Action::KeyDown { key: 7, source: Source::Mouse, position: None });
+    let shown = View::of(&r.m).velocity.expect("still shown while help is held");
+    assert!(shown.starts_with("G4 vel "), "{shown}");
+    r.m.act(Action::KeyUp { source: Source::Mouse });
+    r.m.act(Action::Release(Control::Help));
+}

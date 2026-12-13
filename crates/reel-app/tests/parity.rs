@@ -13,18 +13,42 @@ fn test_names(root: &Path) -> HashSet<String> {
                 continue;
             }
             if p.extension().is_some_and(|e| e == "rs") {
-                let text = std::fs::read_to_string(&p).unwrap();
-                for line in text.lines() {
-                    let t = line.trim_start().trim_start_matches("pub ");
-                    if let Some(rest) = t.strip_prefix("fn ") {
-                        let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                        names.insert(name);
-                    }
-                }
+                tests_in(&std::fs::read_to_string(&p).unwrap(), &mut names);
             }
         }
     }
     names
+}
+
+/// Functions marked `#[test]` and not ignored, and the names listed in an `on_both_stores!`
+/// call, which makes a test of each.
+fn tests_in(text: &str, names: &mut HashSet<String>) {
+    let ident = |s: &str| s.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>();
+    let (mut test, mut ignored, mut listing) = (false, false, false);
+    for line in text.lines().map(str::trim) {
+        if listing {
+            if line.starts_with(')') {
+                listing = false;
+            } else if !ident(line).is_empty() {
+                names.insert(ident(line));
+            }
+            continue;
+        }
+        if line.starts_with("on_both_stores!(") {
+            listing = true;
+        } else if line == "#[test]" {
+            test = true;
+        } else if line.starts_with("#[ignore") {
+            ignored = true;
+        } else if let Some(rest) = line.strip_prefix("fn ") {
+            if test && !ignored {
+                names.insert(ident(rest));
+            }
+            (test, ignored) = (false, false);
+        } else if !line.starts_with("#[") && !line.starts_with("//") {
+            (test, ignored) = (false, false);
+        }
+    }
 }
 
 #[test]

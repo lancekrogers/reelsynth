@@ -345,3 +345,28 @@ fn a_recording_cut_short_by_a_crash_comes_back_on_the_next_start() {
     assert!(again.status.contains("Recovered"), "{}", again.status);
     assert_eq!(again.tape.tape.tracks[0].takes.len(), 1);
 }
+
+#[test]
+fn speed_runs_from_a_quarter_to_four_times_and_shift_steps_through_the_named_speeds() {
+    let mut b = tape_bench("tp-speed-range");
+    b.m.act(Action::Turn { encoder: 2, steps: -500 });
+    assert!((b.m.tape.speed - 0.25).abs() < 1e-9, "slowest is 25 %: {}", b.m.tape.speed);
+    b.m.act(Action::Turn { encoder: 2, steps: -1 });
+    assert!(b.m.status.contains("slowest"), "{}", b.m.status);
+    b.m.act(Action::Turn { encoder: 2, steps: 500 });
+    assert!((b.m.tape.speed - 4.0).abs() < 1e-9, "fastest is 400 %: {}", b.m.tape.speed);
+    b.m.act(Action::Turn { encoder: 2, steps: -96 });
+    assert!((b.m.tape.speed - 1.0).abs() < 1e-9, "48 steps an octave, a quarter semitone a step: {}", b.m.tape.speed);
+    b.m.act(Action::Turn { encoder: 2, steps: -500 });
+    let mut seen = vec![b.m.tape.speed];
+    b.m.act(Action::Press(Control::Shift));
+    for _ in 0..12 {
+        b.m.act(Action::Turn { encoder: 2, steps: 1 });
+        if (b.m.tape.speed - seen[seen.len() - 1]).abs() > 1e-9 {
+            seen.push(b.m.tape.speed);
+        }
+    }
+    b.m.act(Action::Release(Control::Shift));
+    let pct: Vec<String> = seen.iter().map(|s| format!("{:.1}", s * 100.0)).collect();
+    assert_eq!(pct, ["25.0", "50.0", "66.7", "74.9", "100.0", "133.5", "149.8", "200.0", "400.0"]);
+}

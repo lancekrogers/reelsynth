@@ -290,3 +290,13 @@ on_both_stores!(
     memory_counts_history_once_per_chunk,
     styles_are_deterministic_and_clean_is_transparent,
 );
+
+#[test]
+fn the_tape_runs_at_44_1_khz() {
+    assert_eq!(RATE, 44_100);
+    let mut t = Tape::default();
+    let second = vec![[0.1f32; 2]; RATE as usize];
+    let head = t.record(0, 0.0, &second, |_| 1.0, WriteModel::Resampled);
+    assert!((head - 44_100.0).abs() < 1.0, "a second recorded at speed 1 is 44 100 frames of tape: {head}");
+    assert!((t.last_end(0) - 44_100).abs() <= 1, "{}", t.last_end(0));
+}
