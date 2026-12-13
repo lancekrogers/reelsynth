@@ -24,6 +24,12 @@ fn first_run_finds_an_output_plays_and_chooses_a_midi_keyboard() {
 
     w.step("open-menu", "tap MENU, then Settings", Press::Control(Control::Menu));
     w.step("open-settings", "Settings", Press::Row("Settings"));
+    let v = reel_app::panel::View::of(&w.p.model);
+    let failing = v.list.unwrap().rows.into_iter().find(|r| r.label == "System default").unwrap();
+    assert!(
+        failing.dim && failing.detail.contains("not playing"),
+        "the failing choice is not shown as working: {failing:?}"
+    );
     w.step("highlight-usb", "Tap an output", Press::Row("USB audio interface"));
     w.step("choose-usb", "again to play through it", Press::Row("USB audio interface"));
     assert_eq!(w.p.model.audio.as_ref().unwrap().id, "fake:usb-out");

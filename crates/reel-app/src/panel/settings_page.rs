@@ -71,6 +71,12 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     let mut out = vec![(Row::Heading, ListRow::heading("Sound output"))];
     let output = s.get("output.device");
     device_rows(&mut out, &m.devices.outputs, output, s.get("output.label"), ("System default", ""), Row::Output);
+    if m.audio.is_err() {
+        for (_, r) in out.iter_mut().filter(|(row, r)| matches!(row, Row::Output(_)) && r.mark && !r.dim) {
+            r.dim = true;
+            r.detail = "chosen, not playing".into();
+        }
+    }
     out.push((Row::Buffer, value("Buffer size", buffer_text(buffer(m)))));
     let state = match &m.audio {
         Ok(i) => {
