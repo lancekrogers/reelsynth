@@ -2103,6 +2103,7 @@ dependencies = [
  "eframe",
  "egui",
  "hound",
+ "libc",
  "png",
  "reel-audio",
  "reel-core",

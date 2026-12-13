@@ -9,4 +9,5 @@ pub mod listen;
 pub mod panel;
 pub mod session;
 pub mod settings;
+pub mod touch;
 pub mod ui;
