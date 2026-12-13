@@ -62,6 +62,7 @@ pub struct View {
     /// A name is being typed: keys type letters instead of playing.
     pub typing: bool,
     pub naming: Option<super::naming::Naming>,
+    pub wave: Option<super::wave::WaveView>,
 }
 
 impl View {
@@ -69,8 +70,11 @@ impl View {
         let shift = m.shift();
         let page = m.page();
         let s = m.sound().clone();
-        let encoders =
-            if m.mode == Mode::Tape { tape::encoders(m, shift) } else { screens::encoders(m.mode, page, &s, shift) };
+        let encoders = match super::sampling::encoders(m) {
+            Some(e) => e,
+            None if m.mode == Mode::Tape => tape::encoders(m, shift),
+            None => screens::encoders(m.mode, page, &s, shift, m.slice),
+        };
         let list = lists::rows(m).map(|(title, rows)| ListView {
             title,
             rows,
@@ -131,6 +135,7 @@ impl View {
             },
             typing: m.naming.is_some(),
             naming: m.naming.clone(),
+            wave: super::wave::of(m),
         }
     }
 

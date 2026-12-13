@@ -1,0 +1,238 @@
+use reel_dsp::analysis::{cents, max_step, peak_freq};
+use reel_dsp::sample::Sample;
+use reel_dsp::sampler::{DrumSampler, DrumSlice, ROOT, Region, SAMPLER_GAIN, SliceMode, SynthSampler};
+use reel_dsp::{Env, Frame, Play, PlayMode, note_hz, wav};
+
+const SR: f32 = 44_100.0;
+
+fn sine(hz: f64, secs: f32) -> Sample {
+    let n = (secs * SR) as usize;
+    Sample::new(
+        (0..n)
+            .map(|i| {
+                let x = (0.5 * (std::f64::consts::TAU * hz * i as f64 / SR as f64).sin()) as f32;
+                [x, x]
+            })
+            .collect(),
+        SR,
+    )
+}
+
+/// A ramp from -1 to 1 on the left and its negation on the right, so direction and position
+/// are readable from any frame.
+fn ramp(n: usize) -> Sample {
+    Sample::new(
+        (0..n)
+            .map(|i| {
+                let x = -1.0 + 2.0 * i as f32 / n as f32;
+                [x, -x]
+            })
+            .collect(),
+        SR,
+    )
+}
+
+fn left(x: &[Frame]) -> Vec<f32> {
+    x.iter().map(|f| f[0]).collect()
+}
+
+fn synth(params: [f32; 4], shifted: [f32; 4]) -> SynthSampler {
+    let mut s = SynthSampler::new(SR);
+    s.params = params;
+    s.shifted = shifted;
+    s.env = Env { attack: 0.0005, decay: 1.0, sustain: 1.0, release: 0.005 };
+    s
+}
+
+#[test]
+fn each_key_plays_the_sample_at_its_pitch_within_a_cent() {
+    let sample = sine(440.0, 2.0);
+    for note in [36u8, 48, 55, 60, 61, 67, 72, 84] {
+        let mut s = synth([0.0, 0.0, 1.0, 1.0], [0.0, 0.5, 0.0, 0.5]);
+        s.note_on(note, 1.0, sample.len());
+        let mut out = vec![[0.0; 2]; 22_050];
+        s.render(&sample, &mut out);
+        let want = 440.0 * 2f64.powf((note as f64 - ROOT as f64) / 12.0);
+        let got = peak_freq(&left(&out[2000..20_000]), want * 0.9, want * 1.1, SR as f64);
+        assert!(cents(got, want).abs() < 1.0, "key {note}: {got:.3} Hz, want {want:.3}");
+    }
+    let _ = note_hz(60.0);
+}
+
+#[test]
+fn the_root_key_copies_the_sample_exactly() {
+    let sample = ramp(4000);
+    let mut s = synth([0.0, 0.0, 1.0, 1.0], [0.0, 0.5, 0.0, 0.5]);
+    s.env = Env { attack: 0.0, decay: 1.0, sustain: 1.0, release: 0.005 };
+    s.note_on(ROOT, 1.0, sample.len());
+    let mut out = vec![[0.0; 2]; 4000];
+    s.render(&sample, &mut out);
+    let k = out[1000][0] / sample.frames[1000][0];
+    assert!((k - SAMPLER_GAIN).abs() < 1e-6, "one known level: {k}");
+    for (i, (o, x)) in out.iter().zip(&sample.frames).enumerate().skip(500) {
+        assert!((o[0] - x[0] * k).abs() < 1e-6 && (o[1] - x[1] * k).abs() < 1e-6, "frame {i}");
+    }
+}
+
+#[test]
+fn a_held_key_loops_the_region_without_a_click_and_plays_to_the_end_after() {
+    let sample = sine(441.0, 1.0);
+    let r = Region::of([0.0, 0.25, 0.5, 1.0], [0.0, 0.5, 0.3, 0.5], sample.len());
+    assert!(r.loops() && r.fade > 0);
+    let mut s = synth([0.0, 0.25, 0.5, 1.0], [0.0, 0.5, 0.3, 0.5]);
+    s.note_on(ROOT, 1.0, sample.len());
+    let mut out = vec![[0.0; 2]; 88_200];
+    s.render(&sample, &mut out);
+    assert!(s.active_voices() == 1, "still looping after two seconds of a one-second sample");
+    let held = left(&out[1000..]);
+    let smooth = 0.5 * SAMPLER_GAIN * std::f32::consts::TAU * 441.0 / SR;
+    assert!(max_step(&held) < 1.5 * smooth, "a loop wrap is not a click: {}", max_step(&held));
+    s.note_off(ROOT);
+    let mut tail = vec![[0.0; 2]; 44_100];
+    s.render(&sample, &mut tail);
+    assert_eq!(s.active_voices(), 0, "released, it stops");
+}
+
+#[test]
+fn reverse_plays_the_region_backwards() {
+    let sample = ramp(10_000);
+    let mut s = synth([0.2, 0.2, 0.2, 0.8], [1.0, 0.5, 0.0, 0.5]);
+    s.note_on(ROOT, 1.0, sample.len());
+    let mut out = vec![[0.0; 2]; 10_000];
+    s.render(&sample, &mut out);
+    let l = left(&out[100..5000]);
+    assert!(l.windows(2).all(|w| w[1] < w[0]), "the ramp falls when read backwards");
+    let played = out.iter().filter(|f| f[0] != 0.0).count();
+    assert!((5990..=6010).contains(&played), "from 80 % back to 20 %: {played} frames");
+}
+
+#[test]
+fn mono_mode_keeps_one_voice() {
+    let sample = sine(440.0, 1.0);
+    let mut s = synth([0.0, 0.0, 1.0, 1.0], [0.0, 0.5, 0.0, 0.5]);
+    s.set_play(Play { mode: PlayMode::Mono, ..Play::default() });
+    s.note_on(60, 1.0, sample.len());
+    s.note_on(64, 1.0, sample.len());
+    let mut out = vec![[0.0; 2]; 256];
+    s.render(&sample, &mut out);
+    assert_eq!(s.active_voices(), 1);
+}
+
+fn drums(slices: &[(usize, DrumSlice)]) -> DrumSampler {
+    let mut d = DrumSampler::new(SR);
+    for (i, s) in slices {
+        d.slices[*i] = *s;
+    }
+    d
+}
+
+fn run(d: &mut DrumSampler, sample: &Sample, frames: usize) -> Vec<Frame> {
+    let mut out = vec![[0.0; 2]; frames];
+    let mut scratch = vec![[0.0; 2]; frames];
+    d.render(sample, &mut out, &mut scratch);
+    out
+}
+
+#[test]
+fn a_slice_plays_exactly_its_frames_once() {
+    let sample = ramp(20_000);
+    let slice = DrumSlice { start: 0.15, end: 0.35, ..DrumSlice::default() };
+    let mut d = drums(&[(1, slice)]);
+    d.note_on(49, 1.0, sample.len());
+    d.note_off(49);
+    let out = run(&mut d, &sample, 6_000);
+    assert_eq!(&out[..4_000], &sample.frames[3_000..7_000], "sample-exact at unity");
+    assert!(out[4_000..].iter().all(|f| *f == [0.0; 2]), "and nothing after its out point");
+    assert_eq!(d.active_voices(), 0);
+}
+
+#[test]
+fn play_modes_loop_while_held_or_run_to_the_end() {
+    let sample = ramp(20_000);
+    let base = DrumSlice { start: 0.05, end: 0.1, ..DrumSlice::default() };
+    let mut d = drums(&[(0, DrumSlice { mode: SliceMode::Loop, ..base })]);
+    d.note_on(48, 1.0, sample.len());
+    let out = run(&mut d, &sample, 3_500);
+    assert_eq!(out[2_500], sample.frames[1_500], "looped back to the in point");
+    d.note_off(48);
+    run(&mut d, &sample, 200);
+    assert_eq!(d.active_voices(), 0, "a loop stops shortly after its key is let go");
+
+    let mut d = drums(&[(0, DrumSlice { mode: SliceMode::ToEnd, ..base })]);
+    d.note_on(48, 1.0, sample.len());
+    let out = run(&mut d, &sample, 20_000);
+    assert_eq!(out[18_000], sample.frames[19_000], "to the end of the recording");
+
+    let mut d = drums(&[(0, DrumSlice { reverse: true, ..base })]);
+    d.note_on(48, 1.0, sample.len());
+    let out = run(&mut d, &sample, 1_500);
+    assert_eq!(out[0], sample.frames[1_999]);
+    assert_eq!(out[999], sample.frames[1_000]);
+    assert_eq!(out[1_000], [0.0; 2]);
+}
+
+#[test]
+fn keys_past_the_last_slice_wrap_and_a_slice_can_be_tuned() {
+    assert_eq!(reel_dsp::sampler::slice_of(72), 0);
+    assert_eq!(reel_dsp::sampler::slice_of(47), 23);
+    let sample = sine(441.0, 1.0);
+    let slice = DrumSlice { start: 0.0, end: 1.0, semis: 12.0, ..DrumSlice::default() };
+    let mut d = drums(&[(0, slice)]);
+    d.note_on(72, 1.0, sample.len());
+    let out = run(&mut d, &sample, 20_000);
+    let f = peak_freq(&left(&out[1000..19_000]), 800.0, 1000.0, SR as f64);
+    assert!(cents(f, 882.0).abs() < 1.0, "{f}");
+}
+
+#[test]
+fn the_shaper_is_exact_when_neutral_and_raises_the_onset_when_turned_up() {
+    let mut hits = vec![[0.0f32; 2]; 44_100];
+    for k in 0..4 {
+        for i in 0..2_000 {
+            let x = 0.8 * (-(i as f32) / 300.0).exp() * ((i as f32) * 0.3).sin();
+            hits[k * 10_000 + i] = [x, x];
+        }
+    }
+    let sample = Sample::new(hits, SR);
+    let slice = DrumSlice { start: 0.0, end: 1.0, ..DrumSlice::default() };
+    let mut d = drums(&[(0, slice)]);
+    d.set_shaper([0.5, 0.5, 0.5, 0.5]);
+    d.note_on(48, 1.0, sample.len());
+    let neutral = run(&mut d, &sample, 44_100);
+    assert_eq!(neutral, sample.frames);
+    let mut d = drums(&[(0, slice)]);
+    d.set_shaper([1.0, 0.5, 0.0, 0.3]);
+    d.note_on(48, 1.0, sample.len());
+    let shaped = run(&mut d, &sample, 44_100);
+    let level = |x: &[Frame], a: usize, b: usize| x[a..b].iter().map(|f| f[0].abs()).fold(0.0f32, f32::max);
+    assert!(level(&shaped, 0, 100) > 1.5 * level(&neutral, 0, 100), "the onset is louder");
+    assert!(level(&shaped, 1500, 2000) < 0.5 * level(&neutral, 1500, 2000), "the body is quieter");
+}
+
+#[test]
+fn float_wav_files_round_trip_exactly_and_others_read() {
+    let dir = std::env::temp_dir().join(format!("reelsynth-wav-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sample = ramp(1234);
+    let path = dir.join("a.wav");
+    wav::write_float(&path, &sample.frames, 44_100).unwrap();
+    let back = wav::read(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(back.frames, sample.frames);
+    assert_eq!(back.rate, 44_100);
+    wav::write(&path, &sample.frames, 48_000).unwrap();
+    let back = wav::read(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(back.rate, 48_000);
+    assert!(back.frames.iter().zip(&sample.frames).all(|(a, b)| (a[0] - b[0]).abs() < 1e-4));
+    assert!(wav::read(b"RIFF....WAVEjunk").is_err());
+    assert_eq!(wav::read(b"hello").err().unwrap(), "not a WAV file");
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_dir(&dir).unwrap();
+}
+
+#[test]
+fn a_sample_at_another_rate_keeps_its_pitch_and_length() {
+    let s = sine(1000.0, 1.0).at_rate(48_000.0);
+    assert!((s.len() as i64 - 48_000).abs() <= 1);
+    let f = peak_freq(&left(&s.frames[1000..40_000]), 900.0, 1100.0, 48_000.0);
+    assert!(cents(f, 1000.0).abs() < 1.0, "{f}");
+}

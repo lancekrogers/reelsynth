@@ -4,6 +4,7 @@ mod instrument;
 mod machine;
 pub mod modulation;
 pub mod preset;
+pub mod samples;
 mod slots;
 mod sound;
 mod stamp;

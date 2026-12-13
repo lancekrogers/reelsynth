@@ -23,7 +23,12 @@ pub struct Row {
 }
 
 /// The encoders of `mode`'s page for sound `s`: the modulator's SHIFT row depends on its kind.
-pub fn row_for(mode: Mode, page: usize, s: &Sound) -> Row {
+pub fn row_for(mode: Mode, page: usize, s: &Sound, slice: usize) -> Row {
+    if mode.has_sounds()
+        && let Some(r) = super::sampler::row(s, page, slice)
+    {
+        return r;
+    }
     let mut r = row(mode, page);
     if mode.has_sounds() && page == 3 && super::modules::modulator_shift_names(s.modulator.kind).is_some() {
         let unused = Slot::Dead { name: "-", why: "nothing on this encoder with SHIFT" };
@@ -86,8 +91,8 @@ fn slot_text(slot: &Slot, s: &Sound) -> (String, String, f32, bool) {
 }
 
 /// The encoders of `mode`'s page as drawn, with SHIFT active or not.
-pub fn encoders(mode: Mode, page: usize, s: &Sound, shift: bool) -> [Encoder; 4] {
-    let r = row_for(mode, page, s);
+pub fn encoders(mode: Mode, page: usize, s: &Sound, shift: bool, slice: usize) -> [Encoder; 4] {
+    let r = row_for(mode, page, s, slice);
     std::array::from_fn(|i| {
         let active = match (&r.shifted, shift) {
             (Some(sh), true) => &sh[i],
@@ -135,6 +140,7 @@ fn describe(p: Param, s: &Sound) -> &'static str {
             (Kind::Phase, 1) => "how far the wave is bent: brighter",
             (Kind::Phase, 2) => "closes the brightness over the start of each note",
             (Kind::Phase, _) => "blends in a resonant, vocal tone",
+            (Kind::Sampler | Kind::Drums, _) => super::sampler::describe(p, s),
         },
         Param::Attack => "how fast a note rises",
         Param::Decay => "how fast it falls to the sustain level",
@@ -145,6 +151,7 @@ fn describe(p: Param, s: &Sound) -> &'static str {
         Param::BendRange => "how far pitch bend reaches",
         Param::Volume => "the sound's level",
         Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_) => super::modules::describe(p, s),
+        Param::EngineShift(_) | Param::Slice(..) => super::sampler::describe(p, s),
     }
 }
 

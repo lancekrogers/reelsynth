@@ -1,4 +1,4 @@
-use reel_dsp::Frame;
+use crate::Frame;
 use std::sync::OnceLock;
 
 pub trait Source {
@@ -150,6 +150,7 @@ fn lookup(table: &[f32], u: f64) -> f64 {
 
 /// Band-limited reader using precomputed kernel tables. Taps are read from one contiguous
 /// window per output frame, held in a buffer owned by the reader.
+#[derive(Clone)]
 pub struct Reader {
     window: Vec<Frame>,
     max_stretch: f64,

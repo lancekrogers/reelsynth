@@ -104,7 +104,7 @@ fn corners() -> Vec<Params> {
 #[test]
 fn no_nan_and_no_clipping_at_parameter_corners() {
     let env = Env { attack: 0.0, decay: 0.3, sustain: 0.8, release: 0.1 };
-    for kind in Kind::ALL {
+    for kind in Kind::MODELLED {
         for p in corners() {
             let mut ev = Vec::new();
             for &n in &[36u8, 48, 60, 64, 67, 72, 84, 96] {
@@ -124,7 +124,7 @@ fn no_nan_and_no_clipping_at_parameter_corners() {
 #[test]
 fn no_click_at_note_off() {
     let env = Env { attack: 0.002, decay: 0.1, sustain: 0.9, release: 0.0 };
-    for kind in Kind::ALL {
+    for kind in Kind::MODELLED {
         let p = match kind {
             Kind::String => [0.9, 0.9, 0.0, 0.75],
             _ => [0.0, 0.0, 0.0, 0.0],

@@ -1,4 +1,4 @@
-use crate::panel::{Control, Mode, TRANSPORT};
+use crate::panel::{Control, EXTRA, Mode, TRANSPORT};
 use egui::{Pos2, Rect, pos2, vec2};
 
 /// The smallest side of anything a finger presses, in points.
@@ -23,6 +23,8 @@ pub struct Layout {
     pub keyboard: Rect,
     /// REC, PLAY, STOP, LIFT, DROP, SPLIT.
     pub transport: [Rect; 6],
+    /// SAMPLE, TEMPO, SEQ.
+    pub extra: [Rect; 3],
     /// The tape's position, speed and loop, always shown.
     pub readout: Rect,
     /// Where MENU, choosers and settings are drawn.
@@ -88,9 +90,11 @@ impl Layout {
         let (keyboard, rest) = cut_bottom(rest, (h * 0.24).clamp(96.0, 220.0), g);
         let (tape_row, rest) = cut_bottom(rest, 48.0, g);
         let (buttons, middle) = cut_bottom(rest, 48.0, g);
-        let tw = 6.0 * (w * 0.09).clamp(64.0, 120.0) + 5.0 * g;
+        let tw = 9.0 * (w * 0.075).clamp(56.0, 110.0) + 8.0 * g;
         let readout = Rect::from_min_max(tape_row.min, pos2(tape_row.right() - tw - g, tape_row.bottom()));
-        let transport = across(Rect::from_min_max(pos2(tape_row.right() - tw, tape_row.top()), tape_row.max), g);
+        let nine: [Rect; 9] = across(Rect::from_min_max(pos2(tape_row.right() - tw, tape_row.top()), tape_row.max), g);
+        let extra = [nine[0], nine[1], nine[2]];
+        let transport = std::array::from_fn(|i| nine[3 + i]);
         let row: [Rect; 13] = across(buttons, g);
         let mode_w = (w * 0.1).clamp(64.0, 140.0);
         let modes_r = Rect::from_min_size(middle.min, vec2(mode_w, middle.height()));
@@ -117,6 +121,7 @@ impl Layout {
             menu: row[12],
             keyboard,
             transport,
+            extra,
             readout,
             sheet: Rect::from_min_max(pos2(inner.left(), middle.top()), pos2(inner.right(), keyboard.top() - g)),
             sheet_close: Rect::NOTHING,
@@ -139,7 +144,7 @@ impl Layout {
         let (row_b, rest) = cut_top(rest, 48.0, g);
         let (tape_row, rest) = cut_top(rest, 48.0, g);
         let (readout, keyboard) = cut_top(rest, unit * 1.6, g);
-        let a: [Rect; 5] = across(row_a, g);
+        let a: [Rect; 8] = across(row_a, g);
         Layout {
             screen,
             coach,
@@ -152,6 +157,7 @@ impl Layout {
             oct_up: a[2],
             help: a[3],
             menu: a[4],
+            extra: [a[5], a[6], a[7]],
             sounds: across(row_b, g),
             keyboard,
             transport: across(tape_row, g),
@@ -177,6 +183,7 @@ impl Layout {
             (Control::OctaveUp, self.oct_up),
         ]);
         v.extend(TRANSPORT.iter().zip(self.transport).map(|(c, r)| (*c, r)));
+        v.extend(EXTRA.iter().zip(self.extra).map(|(c, r)| (*c, r)));
         v
     }
 

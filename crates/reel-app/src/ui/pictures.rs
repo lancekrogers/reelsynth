@@ -15,7 +15,7 @@ fn line(p: &Painter, pts: Vec<Pos2>, w: f32, c: Color32) {
     p.add(Shape::line(pts, Stroke::new(w, c)));
 }
 
-pub fn draw(p: &Painter, r: Rect, v: &View) {
+pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
     let s = &v.sound;
     let t = v.time as f32;
     match (v.mode, v.picture_page) {
@@ -24,10 +24,16 @@ pub fn draw(p: &Painter, r: Rect, v: &View) {
             None => tape(p, r),
         },
         (Mode::Mixer, _) => mixer(p, r),
+        (_, 0) if v.wave.is_some() => {
+            if let Some(w) = &v.wave {
+                super::sample_pictures::draw(p, r, w, unit)
+            }
+        }
         (_, 0) => match s.engine {
             Kind::Fm => fm(p, r, &s.params, t),
             Kind::String => string(p, r, &s.params, t),
             Kind::Phase => phase(p, r, &s.params, t),
+            Kind::Sampler | Kind::Drums => {}
         },
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
         (_, 1) => envelope(p, r, v),

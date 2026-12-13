@@ -137,7 +137,7 @@ fn main() {
 
     println!("== engines: demos, centroid, decay, aliasing ==");
     let (ev, len) = demo_events(SR);
-    for kind in Kind::ALL {
+    for kind in Kind::MODELLED {
         for (i, s) in settings(kind).iter().enumerate() {
             let mono = dsp::render(kind, s.params, s.env, &ev, len, SR);
             write(&dir, &format!("{}_{}_{}.wav", kind.name(), i + 1, s.label), &pan(&mono, 0.0), &mut files);
@@ -171,7 +171,7 @@ fn main() {
     }
 
     println!("\n== CPU, single-threaded, this machine, default oversampling (FM and Phase 4x) ==");
-    for kind in Kind::ALL {
+    for kind in Kind::MODELLED {
         let p = settings(kind)[1].params;
         let one = time_voices(kind, p, 1);
         let eight = time_voices(kind, p, 8);

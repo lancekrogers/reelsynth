@@ -5,7 +5,7 @@ mod cache;
 mod deck;
 mod error;
 mod history;
-pub mod interp;
+pub use reel_dsp::interp;
 mod lift;
 pub mod live;
 mod loader;

@@ -86,7 +86,7 @@ fn display(pen: &mut Pen, l: &Layout, v: &View) {
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_h), inner.max);
     let pic = l.picture();
     if pic.height() > 20.0 {
-        pictures::draw(pen.painter, pic, v);
+        pictures::draw(pen.painter, pic, v, l.unit);
     }
     let vel_w = (inner.width() * 0.28).min(140.0);
     let status = Rect::from_min_max(foot.min, pos2(foot.right() - vel_w - 6.0, foot.bottom()));

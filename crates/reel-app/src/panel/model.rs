@@ -69,6 +69,18 @@ pub struct Model {
     pub save_error: Option<String>,
     pub tape: TapeState,
     pub naming: Option<super::naming::Naming>,
+    /// Recordings loaded for the samplers, by file name, at the output's rate.
+    pub(super) samples: std::collections::HashMap<String, std::sync::Arc<reel_dsp::sample::Sample>>,
+    pub(super) sent_sample: Option<String>,
+    pub(super) sent_sample_to: Option<u32>,
+    pub(super) sent_slices: [Option<reel_dsp::sampler::DrumSlice>; reel_dsp::sampler::SLICES],
+    /// The drum slice the slice screen edits.
+    pub slice: usize,
+    /// A lifted drum slice, for DROP.
+    pub clip: Option<reel_dsp::sampler::DrumSlice>,
+    /// The sampler point the picture is zoomed on.
+    pub zoom: Option<usize>,
+    pub sampling: Option<super::sampling::Sampling>,
 }
 
 impl Model {
@@ -109,6 +121,14 @@ impl Model {
             save_error: None,
             tape: TapeState::default(),
             naming: None,
+            samples: Default::default(),
+            sent_sample: None,
+            sent_sample_to: None,
+            sent_slices: [None; reel_dsp::sampler::SLICES],
+            slice: 0,
+            clip: None,
+            zoom: None,
+            sampling: None,
         }
     }
 
@@ -165,6 +185,7 @@ impl Model {
     pub(super) fn send_sound(&mut self) {
         let cmd = self.sound().command();
         self.send(cmd);
+        super::sampler::sync(self);
     }
 
     pub fn act(&mut self, action: Action) {
@@ -235,6 +256,15 @@ impl Model {
             Control::Encoder(i) => lists::encoder_press(self, i),
             Control::Menu => lists::toggle_menu(self),
             Control::Back => self.back(),
+            Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}
+            Control::Sample if self.sampling.is_some() => super::sampling::close(self),
+            Control::Sample => {
+                super::sampling::open(self);
+                if shift {
+                    super::sampling::choose_source(self, 2);
+                }
+            }
+            Control::Tempo | Control::Seq => self.status = format!("{} comes with the sequencers", c.label()),
             Control::Rec
             | Control::Play
             | Control::Stop
@@ -276,6 +306,11 @@ impl Model {
     fn back(&mut self) {
         if self.help {
             self.help = false;
+        } else if matches!(self.overlay, Some(Overlay::Files { .. }))
+            || self.overlay.is_none() && self.sampling.is_some()
+        {
+            self.overlay = None;
+            super::sampling::close(self);
         } else if self.overlay.take().is_some() {
             self.status = "Closed".into();
         } else if self.shift_latched {
@@ -438,7 +473,7 @@ impl Model {
 
     /// The parameter encoder `i` changes now, or why it changes nothing.
     pub fn encoder_slot(&self, i: usize) -> Slot {
-        let r = screens::row_for(self.mode, self.page(), self.sound());
+        let r = screens::row_for(self.mode, self.page(), self.sound(), self.slice);
         match (r.shifted, self.shift()) {
             (Some(sh), true) => sh[i].clone(),
             _ => r.main[i].clone(),
@@ -452,6 +487,10 @@ impl Model {
         if lists::turn(self, i, steps) {
             return;
         }
+        if self.sampling.is_some() {
+            super::sampling::turn(self, i, steps);
+            return;
+        }
         if self.mode == Mode::Tape {
             let shift = self.shift();
             if self.shift_held {
@@ -461,7 +500,7 @@ impl Model {
             tape_keys::turn(self, i, steps, shift);
             return;
         }
-        let fine = self.shift() && screens::row_for(self.mode, self.page(), self.sound()).shifted.is_none();
+        let fine = self.shift() && screens::row_for(self.mode, self.page(), self.sound(), self.slice).shifted.is_none();
         if self.shift_held {
             self.shift_used = true;
         }
@@ -506,6 +545,16 @@ impl Model {
             return;
         }
         let note = (self.base_note() + key).clamp(0, 127) as u8;
+        super::sampler::key(self, note);
+        if self.sampling.as_ref().is_some_and(|s| s.holder.is_none()) {
+            let mute = super::sampling::key_down(self);
+            if let Some(s) = self.sampling.as_mut().filter(|s| s.recording) {
+                s.holder = Some(source);
+            }
+            if mute {
+                return;
+            }
+        }
         let velocity = self.velocity(source, position);
         let sounded = self.send(Command::NoteOn { note, velocity });
         self.held.push((source, note));
@@ -519,6 +568,12 @@ impl Model {
     }
 
     fn key_up(&mut self, source: Source) {
+        if let Some(s) = self.sampling.as_mut()
+            && s.holder == Some(source)
+        {
+            s.holder = None;
+            super::sampling::key_up(self);
+        }
         if let Some(i) = self.held.iter().position(|(s, _)| *s == source) {
             let (_, note) = self.held.remove(i);
             if !self.held.iter().any(|(_, n)| *n == note) {
@@ -553,6 +608,7 @@ impl Model {
             self.midi_event(e);
         }
         tape::tick(self);
+        super::sampling::pump(self);
         self.level = self.host.peak().max(self.level * 0.8);
         if self.changed_at.is_some_and(|t| now - t >= SAVE_DELAY) {
             self.save_now();

@@ -7,3 +7,4 @@ publish.workspace = true
 [dependencies]
 reel-dsp.workspace = true
 reel-tape.workspace = true
+rtrb.workspace = true

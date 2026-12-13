@@ -16,6 +16,9 @@ pub fn line(m: &Model) -> String {
     if let Some(o) = m.overlay {
         return overlay(m, o);
     }
+    if let Some(line) = super::sampling::coach(m) {
+        return line;
+    }
     if m.audio.is_err() {
         return "No sound output: tap MENU, then Settings, to choose one".into();
     }
@@ -33,6 +36,9 @@ pub fn line(m: &Model) -> String {
     }
     if !m.mode.has_sounds() {
         return "The mixer comes in a later version; SYNTH or DRUM for sounds".into();
+    }
+    if let Some(line) = super::sampler::coach(m) {
+        return line;
     }
     let name = &m.sound().name;
     if !m.played {
@@ -82,6 +88,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
     match o {
         Overlay::Menu { .. } => "Tap a task to do it; Close or Esc shuts this list".into(),
         Overlay::Tapes { .. } => "Tap a tape to load it, or a style to hear it; Close shuts this list".into(),
+        Overlay::Files { .. } => "Tap a file to hear it, tap it again to load it; folders open with one tap".into(),
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);
             match what {

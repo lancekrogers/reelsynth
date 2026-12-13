@@ -8,6 +8,7 @@ mod module_pictures;
 mod paint;
 mod pictures;
 pub mod render;
+mod sample_pictures;
 
 pub use draw::{row_at, row_on_screen};
 pub use input::{DRAG_STEP, PanelInput, SLOP, WHEEL_STEP, control_key, note_key};

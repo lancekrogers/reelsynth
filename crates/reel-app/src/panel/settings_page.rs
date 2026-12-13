@@ -137,6 +137,9 @@ fn channels(m: &Model) -> String {
 pub fn apply_output(m: &mut Model) {
     let opts = OutputOptions { device: m.settings.get("output.device").map(str::to_string), buffer_frames: buffer(m) };
     m.audio = m.host.open_output(&opts);
+    m.sent_slices = [None; reel_dsp::sampler::SLICES];
+    m.samples.clear();
+    m.sent_sample = None;
     if m.audio.is_ok() {
         m.send_sound();
         super::tape::attach(m);

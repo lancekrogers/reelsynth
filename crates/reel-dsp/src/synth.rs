@@ -24,17 +24,27 @@ pub enum Kind {
     Fm,
     String,
     Phase,
+    Sampler,
+    Drums,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Fm, Kind::String, Kind::Phase];
+    pub const ALL: [Kind; 5] = [Kind::Fm, Kind::String, Kind::Phase, Kind::Sampler, Kind::Drums];
+    /// The engines that make their sound from a model, not from a recording.
+    pub const MODELLED: [Kind; 3] = [Kind::Fm, Kind::String, Kind::Phase];
 
     pub fn name(self) -> &'static str {
         match self {
             Kind::Fm => "fm",
             Kind::String => "string",
             Kind::Phase => "phase",
+            Kind::Sampler => "sampler",
+            Kind::Drums => "drum-sampler",
         }
+    }
+
+    pub fn samples(self) -> bool {
+        matches!(self, Kind::Sampler | Kind::Drums)
     }
 
     pub fn param_names(self) -> [&'static str; 4] {
@@ -42,6 +52,8 @@ impl Kind {
             Kind::Fm => ["amount", "frequency", "topology", "detune"],
             Kind::String => ["tension", "impulse decay", "detune", "impulse type"],
             Kind::Phase => ["phase shift", "distortion", "phase filter", "phase tilt"],
+            Kind::Sampler => ["start", "loop in", "loop out", "end"],
+            Kind::Drums => ["attack", "gain", "release", "timing"],
         }
     }
 
@@ -50,7 +62,7 @@ impl Kind {
     pub fn default_oversample(self) -> usize {
         match self {
             Kind::Fm | Kind::Phase => 4,
-            Kind::String => 1,
+            Kind::String | Kind::Sampler | Kind::Drums => 1,
         }
     }
 }
@@ -107,7 +119,7 @@ impl Slot {
     fn idle(kind: Kind, env: Env, sr: f32) -> Self {
         let p = [0.0; 4];
         let osc = match kind {
-            Kind::Fm => Osc::Fm(FmVoice::new(60, &p, sr)),
+            Kind::Fm | Kind::Sampler | Kind::Drums => Osc::Fm(FmVoice::new(60, &p, sr)),
             Kind::String => Osc::String(StringVoice::with_capacity(sr)),
             Kind::Phase => Osc::Phase(PhaseVoice::new(60, &p, sr)),
         };

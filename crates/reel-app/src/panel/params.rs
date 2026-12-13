@@ -17,6 +17,11 @@ pub enum Param {
     Modulator(usize),
     /// The modulator's SHIFT row: shape, clock, restart.
     ModShift(usize),
+    /// The synth sampler's SHIFT row: direction, fine tune, loop fade, gain.
+    EngineShift(usize),
+    /// A value of drum slice `.1`: pitch, in, out, play mode, then the SHIFT row direction, in
+    /// fine, out fine, level.
+    Slice(usize, usize),
 }
 
 /// How a value is stepped and shown.
@@ -34,6 +39,8 @@ enum Scale {
     Semis { max: f32 },
     /// One of this many states, named by the module.
     Count(usize),
+    /// 0 to 1 in steps of this size (a tenth of it with SHIFT).
+    Fine(f32),
 }
 
 const TIME_LO: f32 = 0.002;
@@ -76,6 +83,8 @@ pub fn engine_label(kind: Kind) -> &'static str {
         Kind::Fm => "FM",
         Kind::String => "String",
         Kind::Phase => "Phase",
+        Kind::Sampler => "Sampler",
+        Kind::Drums => "Drum sampler",
     }
 }
 
@@ -94,6 +103,8 @@ impl Param {
             Param::Effect(i) => effect_names(s.effect.kind)[i],
             Param::Modulator(i) => modulator_names(s.modulator.kind)[i],
             Param::ModShift(i) => super::modules::modulator_shift_names(s.modulator.kind).map_or("-", |n| n[i.min(2)]),
+            Param::EngineShift(i) => super::sampler::SHIFT_NAMES[i.min(3)],
+            Param::Slice(f, _) => super::sampler::SLICE_NAMES[f.min(7)],
         }
     }
 
@@ -110,6 +121,13 @@ impl Param {
             Param::BendRange => Scale::Semis { max: Play::MAX_BEND_RANGE },
             Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_) => {
                 super::modules::count(self, s).map_or(Scale::Unit, Scale::Count)
+            }
+            Param::Engine(_) | Param::EngineShift(_) | Param::Slice(..) if s.engine.samples() => {
+                match super::sampler::scale(self) {
+                    (Some(n), _) => Scale::Count(n),
+                    (None, Some(step)) => Scale::Fine(step),
+                    (None, None) => Scale::Unit,
+                }
             }
             _ => Scale::Unit,
         }
@@ -130,6 +148,8 @@ impl Param {
             Param::Effect(i) => s.effect.params[i],
             Param::Modulator(i) => s.modulator.params[i],
             Param::ModShift(i) => s.modulator.shifted[i],
+            Param::EngineShift(i) => s.engine_shifted[i],
+            Param::Slice(f, k) => super::sampler::slice_get(s, f, k),
         }
     }
 
@@ -147,6 +167,8 @@ impl Param {
             Param::Effect(i) => s.effect.params[i] = v,
             Param::Modulator(i) => s.modulator.params[i] = v,
             Param::ModShift(i) => s.modulator.shifted[i] = v,
+            Param::EngineShift(i) => s.engine_shifted[i] = v,
+            Param::Slice(f, k) => super::sampler::slice_put(s, f, k, v),
         }
     }
 
@@ -154,7 +176,7 @@ impl Param {
     pub fn position(self, s: &Sound) -> f32 {
         let v = self.get(s);
         match self.scale(s) {
-            Scale::Unit => v.clamp(0.0, 1.0),
+            Scale::Unit | Scale::Fine(_) => v.clamp(0.0, 1.0),
             Scale::Steps(names) if self == Param::PlayMode => v / (names.len() - 1) as f32,
             Scale::Steps(names) => state(v, names.len()) as f32 / (names.len() - 1) as f32,
             Scale::Count(n) => state(v, n) as f32 / (n - 1) as f32,
@@ -167,7 +189,7 @@ impl Param {
     pub fn set_position(self, s: &mut Sound, p: f32) {
         let p = p.clamp(0.0, 1.0);
         let v = match self.scale(s) {
-            Scale::Unit => p,
+            Scale::Unit | Scale::Fine(_) => p,
             Scale::Steps(names) => {
                 let i = (p * (names.len() - 1) as f32).round() as usize;
                 if self == Param::PlayMode { i as f32 } else { centre(i, names.len()) }
@@ -185,6 +207,9 @@ impl Param {
         if matches!(self, Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_)) {
             return super::modules::text(self, s);
         }
+        if matches!(self, Param::Engine(_) | Param::EngineShift(_) | Param::Slice(..)) && s.engine.samples() {
+            return super::sampler::text(self, s);
+        }
         let v = self.get(s);
         match self.scale(s) {
             Scale::Unit => format!("{:.0}", v * 100.0),
@@ -194,7 +219,7 @@ impl Param {
             Scale::Glide { .. } if v <= 0.0 => "off".into(),
             Scale::Glide { .. } => seconds(v),
             Scale::Semis { .. } => format!("{v:.0} st"),
-            Scale::Count(_) => String::new(),
+            Scale::Count(_) | Scale::Fine(_) => String::new(),
         }
     }
 
@@ -210,6 +235,10 @@ impl Param {
         let unit = if fine { 1.0 / (STEPS * FINE) } else { 1.0 / STEPS };
         let v = match self.scale(s) {
             Scale::Unit => (before + steps as f32 * unit).clamp(0.0, 1.0),
+            Scale::Fine(step) => {
+                let step = if fine { step / FINE } else { step };
+                (before + steps as f32 * step).clamp(0.0, 1.0)
+            }
             Scale::Steps(names) => {
                 let n = names.len();
                 let now = if self == Param::PlayMode { before as usize } else { state(before, n) };
@@ -242,11 +271,11 @@ impl Param {
     }
 }
 
-fn state(v: f32, n: usize) -> usize {
+pub(super) fn state(v: f32, n: usize) -> usize {
     ((v.clamp(0.0, 1.0) * (n as f32 - 0.001)) as usize).min(n - 1)
 }
 
-fn centre(i: usize, n: usize) -> f32 {
+pub(super) fn centre(i: usize, n: usize) -> f32 {
     (i as f32 + 0.5) / n as f32
 }
 

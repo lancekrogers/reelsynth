@@ -102,11 +102,18 @@ pub enum Control {
     ToEnd,
     Undo,
     Redo,
+    /// Opens sampling: record or load a sound for the sampler.
+    Sample,
+    Tempo,
+    /// Starts and stops the sequencer.
+    Seq,
 }
 
 /// The transport and edit buttons, in their row's order.
 pub const TRANSPORT: [Control; 6] =
     [Control::Rec, Control::Play, Control::Stop, Control::Lift, Control::Drop, Control::Split];
+/// The sampling, tempo and sequencer buttons, beside the transport.
+pub const EXTRA: [Control; 3] = [Control::Sample, Control::Tempo, Control::Seq];
 
 impl Control {
     /// Every control, for tests that walk them all.
@@ -117,6 +124,7 @@ impl Control {
         v.extend((0..8).map(Control::Sound));
         v.extend((0..4).map(Control::Encoder));
         v.extend(TRANSPORT);
+        v.extend(EXTRA);
         v.extend([Control::ToStart, Control::ToEnd, Control::Undo, Control::Redo]);
         v
     }
@@ -144,6 +152,9 @@ impl Control {
             Control::ToEnd => "to end".into(),
             Control::Undo => "undo".into(),
             Control::Redo => "redo".into(),
+            Control::Sample => "SAMPLE".into(),
+            Control::Tempo => "TEMPO".into(),
+            Control::Seq => "SEQ".into(),
         }
     }
 }
@@ -227,8 +238,21 @@ pub enum Chooser {
 /// What covers the screen, if anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overlay {
-    Menu { sel: usize },
-    Choose { what: Chooser, sel: usize },
-    Settings { sel: usize },
-    Tapes { sel: usize },
+    Menu {
+        sel: usize,
+    },
+    Choose {
+        what: Chooser,
+        sel: usize,
+    },
+    Settings {
+        sel: usize,
+    },
+    Tapes {
+        sel: usize,
+    },
+    /// WAV files to load into the sampler.
+    Files {
+        sel: usize,
+    },
 }

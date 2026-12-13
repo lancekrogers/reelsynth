@@ -48,6 +48,7 @@ pub fn rows(m: &Model) -> Option<(String, Vec<ListRow>)> {
         }
         Overlay::Choose { what, .. } => Some(chooser_rows(m, what)),
         Overlay::Tapes { .. } => Some(("Tapes".into(), browser::entries(m).into_iter().map(|(_, r)| r).collect())),
+        Overlay::Files { .. } => Some(("Load a WAV file".into(), super::sampling::file_rows(m))),
     }
 }
 
@@ -83,15 +84,21 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
 
 pub fn selected(m: &Model) -> Option<usize> {
     match m.overlay? {
-        Overlay::Menu { sel } | Overlay::Settings { sel } | Overlay::Choose { sel, .. } | Overlay::Tapes { sel } => {
-            Some(sel)
-        }
+        Overlay::Menu { sel }
+        | Overlay::Settings { sel }
+        | Overlay::Choose { sel, .. }
+        | Overlay::Tapes { sel }
+        | Overlay::Files { sel } => Some(sel),
     }
 }
 
 fn set_selected(m: &mut Model, i: usize) {
     if let Some(
-        Overlay::Menu { sel } | Overlay::Settings { sel } | Overlay::Choose { sel, .. } | Overlay::Tapes { sel },
+        Overlay::Menu { sel }
+        | Overlay::Settings { sel }
+        | Overlay::Choose { sel, .. }
+        | Overlay::Tapes { sel }
+        | Overlay::Files { sel },
     ) = m.overlay.as_mut()
     {
         *sel = i;
@@ -117,6 +124,10 @@ pub fn toggle_menu(m: &mut Model) {
             Overlay::Settings { .. } => "Settings closed".into(),
             Overlay::Choose { .. } => "Closed; nothing changed".into(),
             Overlay::Tapes { .. } => "Tapes closed".into(),
+            Overlay::Files { .. } => {
+                super::sampling::close(m);
+                "Files closed".into()
+            }
         };
         m.naming = None;
         m.tape.erase_tape = None;
@@ -196,6 +207,7 @@ pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
 pub fn encoder_press(m: &mut Model, i: usize) {
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
+    } else if super::sampler::zoom(m, i) {
     } else if i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
         let mut synced = false;
         m.bank_mut().edit(|s| {
@@ -251,7 +263,7 @@ pub fn row(m: &mut Model, action: RowAction) {
             set_selected(m, at as usize);
         }
         RowAction::Tap(i) if i < list.len() && !list[i].heading => {
-            let menu = matches!(m.overlay, Some(Overlay::Menu { .. } | Overlay::Tapes { .. }));
+            let menu = matches!(m.overlay, Some(Overlay::Menu { .. } | Overlay::Tapes { .. } | Overlay::Files { .. }));
             if menu || i == sel {
                 set_selected(m, i);
                 use_row(m, i, list[i].value);
@@ -286,6 +298,7 @@ fn use_row(m: &mut Model, i: usize, value: bool) {
                 browser::run(m, item);
             }
         }
+        Some(Overlay::Files { .. }) => super::sampling::file_row(m, i),
         None => {}
     }
 }
@@ -296,7 +309,7 @@ fn confirm(m: &mut Model) {
     let slot = m.bank().selected();
     match what {
         Chooser::Engine => {
-            let kind = Kind::ALL[sel.min(2)];
+            let kind = Kind::ALL[sel.min(Kind::ALL.len() - 1)];
             let _ = m.bank_mut().swap_engine(slot, kind);
             m.status = format!("Engine: {}; envelope, effect and modulator kept", engine_label(kind));
             m.pages[m.mode.index()] = 0;

@@ -53,7 +53,7 @@ fn counted<R>(f: impl FnOnce() -> R) -> (R, usize) {
 
 #[test]
 fn playing_every_engine_allocates_nothing() {
-    for kind in Kind::ALL {
+    for kind in Kind::MODELLED {
         for setting in demo_settings(kind) {
             let mut synth = Synth::new(kind, setting.params, setting.env, SR);
             let mut out = vec![0.0f32; 256];
@@ -82,7 +82,7 @@ fn playing_every_engine_allocates_nothing() {
 
 #[test]
 fn every_play_mode_with_glide_and_bend_allocates_nothing() {
-    for kind in Kind::ALL {
+    for kind in Kind::MODELLED {
         let s = &demo_settings(kind)[0];
         let mut synth = Synth::new(kind, s.params, s.env, SR);
         let mut out = vec![0.0f32; 200];

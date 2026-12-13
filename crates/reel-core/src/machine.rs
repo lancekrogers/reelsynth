@@ -1,4 +1,5 @@
 use crate::instrument::{Command, Instrument, MAX_BLOCK, Render};
+use crate::samples::SampleFeed;
 use reel_dsp::Frame;
 use reel_tape::Transport;
 use reel_tape::live::LiveAudio;
@@ -11,6 +12,7 @@ pub struct Machine {
     live: Vec<f32>,
     keys: Vec<Frame>,
     mixed: Vec<Frame>,
+    samples: Option<SampleFeed>,
 }
 
 impl Machine {
@@ -21,7 +23,14 @@ impl Machine {
             live: vec![0.0; MAX_BLOCK * 2],
             keys: vec![[0.0; 2]; MAX_BLOCK],
             mixed: vec![[0.0; 2]; MAX_BLOCK],
+            samples: None,
         }
+    }
+
+    /// The same machine taking recordings for its samplers from `feed`.
+    pub fn with_samples(mut self, feed: SampleFeed) -> Machine {
+        self.samples = Some(feed);
+        self
     }
 
     pub fn instrument(&self) -> &Instrument {
@@ -45,6 +54,9 @@ impl Render for Machine {
 
     fn render(&mut self, out: &mut [f32], channels: usize) {
         let channels = channels.max(1);
+        if let Some(feed) = &mut self.samples {
+            feed.poll(&mut self.instrument);
+        }
         for chunk in out.chunks_mut(MAX_BLOCK * channels) {
             let frames = chunk.len() / channels;
             let live = &mut self.live[..frames * 2];
@@ -53,6 +65,9 @@ impl Render for Machine {
                 *k = [f[0], f[1]];
             }
             self.tape.process(&self.keys[..frames], &mut self.mixed[..frames]);
+            if let Some(feed) = &mut self.samples {
+                feed.tap(&self.mixed[..frames]);
+            }
             for (frame, m) in chunk.chunks_mut(channels).zip(&self.mixed[..frames]) {
                 if channels == 1 {
                     frame[0] = 0.5 * (m[0] + m[1]);

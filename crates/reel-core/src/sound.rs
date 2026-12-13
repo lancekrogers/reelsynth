@@ -1,3 +1,4 @@
+use reel_dsp::sampler::{DrumSlice, SLICES};
 use reel_dsp::{Env, Kind, Params, Play, Synth};
 
 pub const NAME_LIMIT: usize = 40;
@@ -110,10 +111,16 @@ pub struct Sound {
     pub name: String,
     pub engine: Kind,
     pub params: Params,
+    /// The synth sampler's SHIFT row: direction, fine tune, loop fade, gain.
+    pub engine_shifted: Params,
     pub env: Env,
     pub effect: Module<EffectKind>,
     pub modulator: Module<ModKind>,
     pub play: Play,
+    /// The file name of the sampler's recording, in the samples folder.
+    pub sample: Option<String>,
+    /// The drum sampler's slices, one per key.
+    pub slices: [DrumSlice; SLICES],
     /// Lines of a sound file this version does not understand, written back unchanged.
     pub extra: Vec<String>,
 }
@@ -124,10 +131,13 @@ impl Sound {
             name: name.to_string(),
             engine,
             params,
+            engine_shifted: SAMPLER_SHIFTED,
             env,
             effect: Module::off(EffectKind::Delay),
             modulator: Module::off(ModKind::Value),
             play: Play::default(),
+            sample: None,
+            slices: [DrumSlice::default(); SLICES],
             extra: Vec::new(),
         }
     }
@@ -137,6 +147,7 @@ impl Sound {
         crate::Command::Sound(crate::Voice {
             engine: self.engine,
             params: self.params,
+            engine_shifted: self.engine_shifted,
             env: self.env,
             play: self.play,
             effect: self.effect,
@@ -164,7 +175,8 @@ impl Sound {
         let mut s = self.clone();
         s.name = clean_name(&s.name).unwrap_or_else(|| "untitled".into());
         let all = s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params);
-        for v in all.chain(&mut s.effect.shifted).chain(&mut s.modulator.shifted) {
+        let shifted = s.effect.shifted.iter_mut().chain(&mut s.modulator.shifted).chain(&mut s.engine_shifted);
+        for v in all.chain(shifted) {
             *v = unit(*v);
         }
         s.env = Env {
@@ -195,8 +207,13 @@ pub fn default_params(engine: Kind) -> Params {
         Kind::Fm => [0.25, 0.15, 0.0, 0.0],
         Kind::String => [0.8, 0.0, 0.0, 0.0],
         Kind::Phase => [0.0, 0.2, 0.0, 0.0],
+        Kind::Sampler => [0.0, 0.0, 1.0, 1.0],
+        Kind::Drums => [0.5, 0.5, 0.5, 0.5],
     }
 }
+
+/// The synth sampler's SHIFT row at the start: forward, in tune, no loop fade, unity gain.
+pub const SAMPLER_SHIFTED: Params = [0.0, 0.5, 0.0, 0.5];
 
 /// A sound name: control characters become spaces, ends trimmed, at most `NAME_LIMIT` characters.
 pub fn clean_name(name: &str) -> Option<String> {

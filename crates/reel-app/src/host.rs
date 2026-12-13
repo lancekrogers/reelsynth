@@ -2,7 +2,10 @@
 //! them only through [`Host`]; the app uses [`DeviceHost`], tests use [`FakeHost`].
 
 use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Sender, Senders};
+use reel_core::samples::{SampleLink, sample_link};
 use reel_core::{Command, Machine};
+use reel_dsp::Frame;
+use reel_dsp::sample::Sample;
 use reel_tape::WriterNote;
 use reel_tape::live::{LiveConfig, LivePanel, Threads, Workers, link};
 use std::cell::RefCell;
@@ -38,6 +41,19 @@ pub trait Host {
     fn tape(&self) -> Option<Rc<LivePanel>>;
     /// What the tape writer finished while the last output closed.
     fn leftover_notes(&mut self) -> Vec<WriterNote>;
+    /// The open output's rate, if one is open.
+    fn output_rate(&self) -> Option<u32>;
+    /// Opens sound input `id` (never another), reading channels from `first`; returns its rate.
+    fn open_input(&mut self, id: &str, first: u16) -> Result<u32, String>;
+    fn close_input(&mut self);
+    /// Frames from the open input since the last call.
+    fn read_input(&mut self, out: &mut Vec<Frame>);
+    /// Gives the samplers a new recording; false when no output is open or its queue is full.
+    fn send_sample(&mut self, sample: Option<Arc<Sample>>) -> bool;
+    /// Starts or stops hearing the output back for resampling.
+    fn set_tapping(&mut self, on: bool);
+    /// Output frames heard back since the last call.
+    fn read_tap(&mut self, out: &mut Vec<Frame>);
 }
 
 /// Whether a message is on the chosen channel (every channel when none is chosen).
@@ -77,6 +93,10 @@ pub struct DeviceHost {
     leftover: Vec<WriterNote>,
     /// The sound playing, sent again to a newly opened output.
     pub last_sound: Option<Command>,
+    samples: Option<SampleLink>,
+    last_sample: Option<Arc<Sample>>,
+    input: Option<reel_audio::Input>,
+    rate: Option<u32>,
 }
 
 impl Host for DeviceHost {
@@ -103,13 +123,19 @@ impl Host for DeviceHost {
         let (senders, output) = reel_audio::start_output(
             &mut |rate| {
                 let (panel, audio, workers) = link(LiveConfig::default());
-                made = Some((panel, workers));
-                Machine::new(rate as f32, audio)
+                let (samples, feed) = sample_link(rate);
+                made = Some((panel, workers, samples));
+                Machine::new(rate as f32, audio).with_samples(feed)
             },
             opts,
         )
         .map_err(|e| e.to_string())?;
-        let Some((panel, workers)) = made else { return Err("the output started without a tape".into()) };
+        let Some((panel, workers, mut samples)) = made else {
+            return Err("the output started without a tape".into());
+        };
+        samples.send(self.last_sample.clone());
+        self.samples = Some(samples);
+        self.rate = Some(output.info.sample_rate);
         self.threads = Some(workers.spawn().map_err(|e| format!("starting the tape threads: {e}"))?);
         self.live = Some(Rc::new(panel));
         let Senders { mut ui, aux } = senders;
@@ -132,6 +158,8 @@ impl Host for DeviceHost {
         }
         self.output = None;
         self.threads = None;
+        self.samples = None;
+        self.rate = None;
         if let Some(l) = self.live.take() {
             self.leftover.extend(l.notes());
         }
@@ -192,6 +220,47 @@ impl Host for DeviceHost {
     fn leftover_notes(&mut self) -> Vec<WriterNote> {
         std::mem::take(&mut self.leftover)
     }
+
+    fn output_rate(&self) -> Option<u32> {
+        self.rate
+    }
+
+    fn open_input(&mut self, id: &str, first: u16) -> Result<u32, String> {
+        self.close_input();
+        let input = reel_audio::start_input(id, first)?;
+        let rate = input.rate;
+        self.input = Some(input);
+        Ok(rate)
+    }
+
+    fn close_input(&mut self) {
+        self.input = None;
+    }
+
+    fn read_input(&mut self, out: &mut Vec<Frame>) {
+        if let Some(i) = self.input.as_mut() {
+            while let Ok(f) = i.frames.pop() {
+                out.push(f);
+            }
+        }
+    }
+
+    fn send_sample(&mut self, sample: Option<Arc<Sample>>) -> bool {
+        self.last_sample = sample.clone();
+        self.samples.as_mut().is_some_and(|s| s.send(sample))
+    }
+
+    fn set_tapping(&mut self, on: bool) {
+        if let Some(s) = self.samples.as_mut() {
+            s.set_tapping(on);
+        }
+    }
+
+    fn read_tap(&mut self, out: &mut Vec<Frame>) {
+        if let Some(s) = self.samples.as_mut() {
+            s.read_tap(out);
+        }
+    }
 }
 
 /// Devices for tests: fixed lists, and an output that renders through the null backend (at
@@ -218,6 +287,16 @@ pub struct Fake {
     pub broken: Vec<String>,
     last_sound: Option<Command>,
     leftover: Vec<WriterNote>,
+    samples: Option<SampleLink>,
+    last_sample: Option<Arc<Sample>>,
+    /// What the fake sound input delivers, at `input_rate`, from when it opens.
+    pub input_script: Vec<Frame>,
+    pub input_rate: u32,
+    /// The input open now, and how far into the script it has delivered.
+    pub input_open: Option<String>,
+    input_pos: f64,
+    input_buf: Vec<Frame>,
+    pub inputs_opened: Vec<String>,
 }
 
 impl FakeHost {
@@ -240,7 +319,22 @@ impl FakeHost {
                 b.pull_into(chunk);
             }
         }
+        if f.input_open.is_some() {
+            let rate = if f.rate == 0 { 48_000 } else { f.rate };
+            let from = f.input_pos as usize;
+            f.input_pos += frames as f64 * f.input_rate as f64 / rate as f64;
+            let to = (f.input_pos as usize).min(f.input_script.len());
+            let more: Vec<Frame> = f.input_script.get(from..to).map(<[Frame]>::to_vec).unwrap_or_default();
+            let silent = (f.input_pos as usize).saturating_sub(from.max(to)).min(1 << 20);
+            f.input_buf.extend(more);
+            f.input_buf.extend(std::iter::repeat_n([0.0; 2], silent));
+        }
         out
+    }
+
+    /// The recording the samplers play now, as sent.
+    pub fn sample(&self) -> Option<Arc<Sample>> {
+        self.0.borrow().last_sample.clone()
     }
 
     /// Runs the tape's loader and writer until they have nothing left to do.
@@ -293,7 +387,11 @@ impl Host for FakeHost {
         }
         let rate = if f.rate == 0 { 48_000 } else { f.rate };
         let (panel, audio, workers) = link(LiveConfig::default());
-        let (mut senders, backend) = NullBackend::new(Machine::new(rate as f32, audio), 2, rate);
+        let (mut samples, feed) = sample_link(rate);
+        samples.send(f.last_sample.clone());
+        f.samples = Some(samples);
+        let machine = Machine::new(rate as f32, audio).with_samples(feed);
+        let (mut senders, backend) = NullBackend::new(machine, 2, rate);
         f.workers = Some(workers);
         f.live = Some(Rc::new(panel));
         if let Some(s) = f.last_sound {
@@ -318,6 +416,7 @@ impl Host for FakeHost {
         let mut f = self.0.borrow_mut();
         f.backend = None;
         f.senders = None;
+        f.samples = None;
         let live = f.live.take();
         if let Some(mut w) = f.workers.take() {
             while w.pump() {}
@@ -371,5 +470,49 @@ impl Host for FakeHost {
 
     fn leftover_notes(&mut self) -> Vec<WriterNote> {
         std::mem::take(&mut self.0.borrow_mut().leftover)
+    }
+
+    fn output_rate(&self) -> Option<u32> {
+        let f = self.0.borrow();
+        f.backend.is_some().then_some(if f.rate == 0 { 48_000 } else { f.rate })
+    }
+
+    fn open_input(&mut self, id: &str, _first: u16) -> Result<u32, String> {
+        let mut f = self.0.borrow_mut();
+        f.input_open = None;
+        if !f.lists.inputs.iter().any(|d| d.id == id) {
+            return Err("the chosen input is not connected".into());
+        }
+        f.inputs_opened.push(id.to_string());
+        f.input_open = Some(id.to_string());
+        f.input_pos = 0.0;
+        f.input_buf.clear();
+        Ok(if f.input_rate == 0 { 48_000 } else { f.input_rate })
+    }
+
+    fn close_input(&mut self) {
+        self.0.borrow_mut().input_open = None;
+    }
+
+    fn read_input(&mut self, out: &mut Vec<Frame>) {
+        out.append(&mut self.0.borrow_mut().input_buf);
+    }
+
+    fn send_sample(&mut self, sample: Option<Arc<Sample>>) -> bool {
+        let mut f = self.0.borrow_mut();
+        f.last_sample = sample.clone();
+        f.samples.as_mut().is_some_and(|s| s.send(sample))
+    }
+
+    fn set_tapping(&mut self, on: bool) {
+        if let Some(s) = self.0.borrow_mut().samples.as_mut() {
+            s.set_tapping(on);
+        }
+    }
+
+    fn read_tap(&mut self, out: &mut Vec<Frame>) {
+        if let Some(s) = self.0.borrow_mut().samples.as_mut() {
+            s.read_tap(out);
+        }
     }
 }

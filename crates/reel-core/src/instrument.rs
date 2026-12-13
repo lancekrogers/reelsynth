@@ -1,7 +1,10 @@
 use crate::modulation::{Base, Modulation, Target, destination};
 use crate::sound::{EffectKind, ModKind, Module};
 use reel_dsp::fx::Effects;
+use reel_dsp::sample::Sample;
+use reel_dsp::sampler::{DrumSampler, DrumSlice, SLICES, SynthSampler};
 use reel_dsp::{Env, Frame, Kind, Params, Play, Synth};
+use std::sync::Arc;
 
 /// What a real-time audio callback drives: commands arrive between blocks, then a block of
 /// interleaved frames is rendered. Neither may allocate, lock or block.
@@ -20,6 +23,8 @@ pub trait Render: Send + 'static {
 pub struct Voice {
     pub engine: Kind,
     pub params: Params,
+    /// The engine's SHIFT row, where it has one (the synth sampler's).
+    pub engine_shifted: Params,
     pub env: Env,
     pub play: Play,
     pub effect: Module<EffectKind>,
@@ -43,6 +48,10 @@ pub enum Command {
     AllNotesOff,
     /// Beats per minute for tempo-following effects and modulators.
     Tempo(f64),
+    /// One slice of the drum sampler.
+    Slice(u8, DrumSlice),
+    /// Plays the whole recording once from its start (true), or stops it (false).
+    Preview(bool),
     /// A command to the tape; the instrument alone ignores it.
     Tape(reel_tape::TapeCmd),
 }
@@ -52,12 +61,20 @@ pub const MAX_BLOCK: usize = 1024;
 /// Frames between updates of the modulator.
 pub const MOD_BLOCK: usize = 64;
 const DEFAULT_TEMPO: f64 = 120.0;
+/// Level of a recording played whole for a preview.
+const PREVIEW_GAIN: f32 = 0.5;
 
 /// The playing instrument: one voice pool per engine, made up front so changing the sound or
 /// the engine allocates nothing. A pool whose engine is no longer selected keeps rendering until
 /// its last voice has died away, so a swap never cuts a ringing note.
 pub struct Instrument {
     synths: [Synth; 3],
+    sampler: SynthSampler,
+    drums: DrumSampler,
+    sample: Option<Arc<Sample>>,
+    sampled: Vec<Frame>,
+    scratch: Vec<Frame>,
+    preview: Option<usize>,
     current: usize,
     voice: Voice,
     modulation: Modulation,
@@ -81,16 +98,17 @@ fn curve(m: &Module<ModKind>) -> f32 {
 }
 
 fn index(kind: Kind) -> usize {
-    Kind::ALL.iter().position(|k| *k == kind).unwrap_or(0)
+    Kind::MODELLED.iter().position(|k| *k == kind).unwrap_or(0)
 }
 
 impl Instrument {
     pub fn new(rate: f32) -> Self {
         let env = Env { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.3 };
-        let synths = Kind::ALL.map(|k| Synth::new(k, crate::sound::default_params(k), env, rate));
+        let synths = Kind::MODELLED.map(|k| Synth::new(k, crate::sound::default_params(k), env, rate));
         let voice = Voice {
             engine: Kind::Fm,
             params: crate::sound::default_params(Kind::Fm),
+            engine_shifted: [0.0; 4],
             env,
             play: Play::default(),
             effect: Module::off(EffectKind::Delay),
@@ -98,6 +116,12 @@ impl Instrument {
         };
         Instrument {
             synths,
+            sampler: SynthSampler::new(rate),
+            drums: DrumSampler::new(rate),
+            sample: None,
+            sampled: vec![[0.0; 2]; MAX_BLOCK],
+            scratch: vec![[0.0; 2]; MAX_BLOCK],
+            preview: None,
             current: 0,
             voice,
             modulation: Modulation::default(),
@@ -140,12 +164,44 @@ impl Instrument {
     }
 
     pub fn active_voices(&self) -> usize {
-        self.synths.iter().map(Synth::active_voices).sum()
+        self.synths.iter().map(Synth::active_voices).sum::<usize>()
+            + self.sampler.active_voices()
+            + self.drums.active_voices()
+    }
+
+    /// Puts `sample` in the samplers and hands back the one it replaces, so the caller (not the
+    /// audio thread) frees it. Notes playing the old sample stop.
+    pub fn install(&mut self, sample: Option<Arc<Sample>>) -> Option<Arc<Sample>> {
+        self.sampler.all_notes_off();
+        self.drums.all_notes_off();
+        self.sampler.stop();
+        self.drums.stop();
+        self.preview = None;
+        std::mem::replace(&mut self.sample, sample)
+    }
+
+    pub fn sample(&self) -> Option<&Arc<Sample>> {
+        self.sample.as_ref()
+    }
+
+    pub fn slices(&self) -> &[DrumSlice; SLICES] {
+        &self.drums.slices
     }
 
     fn set_voice(&mut self, v: Voice) {
+        if v.engine != self.voice.engine && self.voice.engine.samples() {
+            self.sampler.all_notes_off();
+            self.drums.all_notes_off();
+        }
+        self.sampler.params = v.params;
+        self.sampler.shifted = v.engine_shifted;
+        self.sampler.set_env_live(v.env);
+        self.sampler.set_play(v.play);
+        self.sampler.set_pitch_offset(0.0);
+        self.drums.set_shaper(v.params);
+        self.drums.volume = v.play.volume;
         let next = index(v.engine);
-        if next != self.current {
+        if next != self.current || v.engine.samples() {
             self.synths[self.current].all_notes_off();
             self.current = next;
         }
@@ -172,12 +228,38 @@ impl Instrument {
         while at < frames {
             let n = (frames - at).min(MOD_BLOCK);
             let a = self.modulation.block(&v.modulator, &base, n, self.rate, self.tempo);
-            let s = &mut self.synths[self.current];
-            s.params = a.params;
-            if moves_env {
-                s.set_env_live(a.env);
+            let sampled = &mut self.sampled[..n];
+            sampled.fill([0.0; 2]);
+            if let Some(sample) = &self.sample {
+                if v.engine == Kind::Sampler || self.sampler.active_voices() > 0 {
+                    self.sampler.params = a.params;
+                    if moves_env {
+                        self.sampler.set_env_live(a.env);
+                    }
+                    self.sampler.set_pitch_offset(a.pitch);
+                    self.sampler.render(sample, sampled);
+                }
+                if v.engine == Kind::Drums || self.drums.active_voices() > 0 {
+                    self.drums.set_shaper(a.params);
+                    self.drums.render(sample, sampled, &mut self.scratch[..n]);
+                }
+                if let Some(at) = self.preview {
+                    let end = (at + n).min(sample.len());
+                    for (o, x) in sampled.iter_mut().zip(&sample.frames[at.min(end)..end]) {
+                        o[0] += PREVIEW_GAIN * x[0];
+                        o[1] += PREVIEW_GAIN * x[1];
+                    }
+                    self.preview = (end < sample.len()).then_some(end);
+                }
             }
-            s.set_pitch_offset(a.pitch);
+            let s = &mut self.synths[self.current];
+            if !v.engine.samples() {
+                s.params = a.params;
+                if moves_env {
+                    s.set_env_live(a.env);
+                }
+                s.set_pitch_offset(a.pitch);
+            }
             s.set_velocity_curve(a.velocity_curve);
             let sum = &mut self.sum[..n];
             sum.fill(0.0);
@@ -193,9 +275,9 @@ impl Instrument {
             }
             let out = &mut self.stereo[at..at + n];
             let (from, to) = (self.gain, a.gain);
-            for (k, (f, x)) in out.iter_mut().zip(sum.iter()).enumerate() {
+            for (k, ((f, x), y)) in out.iter_mut().zip(sum.iter()).zip(self.sampled.iter()).enumerate() {
                 let g = if from == to { to } else { from + (to - from) * (k + 1) as f32 / n as f32 };
-                *f = [*x * g, *x * g];
+                *f = [(*x + y[0]) * g, (*x + y[1]) * g];
             }
             self.gain = to;
             let kind = v.effect.on.then(|| v.effect.kind.fx());
@@ -213,23 +295,39 @@ impl Render for Instrument {
         match cmd {
             Command::NoteOn { note, velocity } => {
                 let v = if velocity.is_finite() { velocity.clamp(0.0, 1.0) } else { 1.0 };
+                let note = note.min(127);
                 self.modulation.note_on(&self.voice.modulator, v);
-                self.synths[self.current].note_on(note.min(127), v);
+                match self.voice.engine {
+                    Kind::Sampler => self.sampler.note_on(note, v, self.sample.as_ref().map_or(0, |s| s.len())),
+                    Kind::Drums => self.drums.note_on(note, v, self.sample.as_ref().map_or(0, |s| s.len())),
+                    _ => self.synths[self.current].note_on(note, v),
+                }
             }
             Command::NoteOff { note } => {
                 for s in &mut self.synths {
                     s.note_off(note);
                 }
+                self.sampler.note_off(note);
+                self.drums.note_off(note);
             }
             Command::Bend(b) => {
                 for s in &mut self.synths {
                     s.set_bend(b);
                 }
+                self.sampler.set_bend(b);
             }
             Command::Sound(v) => self.set_voice(v),
             Command::AllNotesOff => {
                 for s in &mut self.synths {
                     s.all_notes_off();
+                }
+                self.sampler.all_notes_off();
+                self.drums.all_notes_off();
+            }
+            Command::Preview(on) => self.preview = on.then_some(0),
+            Command::Slice(i, s) => {
+                if let Some(slot) = self.drums.slices.get_mut(i as usize) {
+                    *slot = s;
                 }
             }
             Command::Tempo(bpm) => {

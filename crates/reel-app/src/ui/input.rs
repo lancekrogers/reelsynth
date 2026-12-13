@@ -103,6 +103,9 @@ pub fn control_key(key: Key) -> Option<Control> {
         Key::Minus => Control::Split,
         Key::Home => Control::ToStart,
         Key::End => Control::ToEnd,
+        Key::F9 => Control::Sample,
+        Key::F10 => Control::Tempo,
+        Key::F11 => Control::Seq,
         _ => return None,
     })
 }
