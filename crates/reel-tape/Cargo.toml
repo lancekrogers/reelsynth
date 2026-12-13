@@ -6,3 +6,7 @@ publish.workspace = true
 
 [dependencies]
 reel-dsp.workspace = true
+
+[[bin]]
+name = "reel-demos"
+path = "src/bin/reel-demos.rs"
