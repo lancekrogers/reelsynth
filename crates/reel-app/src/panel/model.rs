@@ -513,7 +513,10 @@ impl Model {
             MidiEvent::NoteOn { note, velocity, .. } => {
                 self.played = true;
                 self.last_note = Some((note, velocity as f32 / 127.0));
-                self.status = format!("MIDI {} at velocity {:.0}", note_name(note as i32), velocity as f32 / 1.27);
+                self.status = match &self.audio {
+                    Ok(_) => format!("MIDI {} at velocity {:.0}", note_name(note as i32), velocity as f32 / 1.27),
+                    Err(why) => format!("No sound: {why}. MENU, then Settings, chooses an output"),
+                };
             }
             MidiEvent::ControlChange { controller: 1, value, .. } => self.mod_wheel = value as f32 / 127.0,
             MidiEvent::ControlChange { controller, value, .. } => {

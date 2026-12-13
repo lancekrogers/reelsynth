@@ -246,3 +246,17 @@ fn midi_is_off_until_chosen_then_plays_bends_and_moves_encoders() {
         "MIDI bend goes straight to the audio, not through the panel"
     );
 }
+
+#[test]
+fn a_midi_note_with_no_output_says_why() {
+    let tmp = TempDir::new("midinoout");
+    let mut l = lists();
+    l.outputs.clear();
+    let host = FakeHost::with(l);
+    let mut m = open(&tmp, &host).model;
+    m.settings.set("midi.input", Some("fake-midi-1"));
+    reel_app::panel::settings_page::apply_midi(&mut m);
+    host.midi_in(MidiEvent::NoteOn { channel: 0, note: 60, velocity: 90 });
+    m.act(Action::Tick(1.0));
+    assert!(m.status.starts_with("No sound:"), "{}", m.status);
+}
