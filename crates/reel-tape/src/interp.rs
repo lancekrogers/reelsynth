@@ -55,7 +55,10 @@ pub fn read_hermite<S: Source + ?Sized>(s: &S, pos: f64) -> Frame {
 }
 
 pub const ZERO_CROSSINGS: usize = 16;
+/// Largest band-limit stretch a playback reader applies (speed 8).
 pub const MAX_STRETCH: f64 = 8.0;
+/// Largest stretch the tape writer applies: recording down to 1/256 speed is band-limited.
+pub const MAX_WRITE_STRETCH: f64 = 256.0;
 /// Cutoff of the stretched kernel relative to Nyquist / stretch, leaving room for the transition.
 const WIDE_CUTOFF: f64 = 0.94;
 const RESOLUTION: usize = 1024;
@@ -78,8 +81,8 @@ fn blackman(u: f64) -> f64 {
 }
 
 /// The stretch actually used: exactly 1 (the kernel passes stored frames through) or above.
-fn effective_stretch(stretch: f64) -> f64 {
-    let s = stretch.clamp(1.0, MAX_STRETCH);
+fn effective_stretch(stretch: f64, max: f64) -> f64 {
+    let s = stretch.clamp(1.0, max);
     if s > 1.0001 { s } else { 1.0 }
 }
 
@@ -91,7 +94,7 @@ fn kernel(u: f64, wide: bool) -> f64 {
 
 /// Band-limited read computing the kernel directly. Reference for [`Reader`].
 pub fn read_direct<S: Source + ?Sized>(s: &S, pos: f64, stretch: f64) -> Frame {
-    let st = effective_stretch(stretch);
+    let st = effective_stretch(stretch, MAX_WRITE_STRETCH);
     let base = pos.floor() as i64;
     if st == 1.0 && pos == base as f64 {
         return s.frame(base);
@@ -149,6 +152,7 @@ fn lookup(table: &[f32], u: f64) -> f64 {
 /// window per output frame, held in a buffer owned by the reader.
 pub struct Reader {
     window: Vec<Frame>,
+    max_stretch: f64,
 }
 
 impl Default for Reader {
@@ -159,13 +163,24 @@ impl Default for Reader {
 
 impl Reader {
     pub fn new() -> Self {
-        let taps = 2 * (ZERO_CROSSINGS as f64 * MAX_STRETCH).ceil() as usize;
+        Self::with_max_stretch(MAX_STRETCH)
+    }
+
+    /// A reader whose window is sized for stretches up to `max` (clamped to 1..=256).
+    pub fn with_max_stretch(max: f64) -> Self {
+        let max = max.clamp(1.0, MAX_WRITE_STRETCH);
+        let taps = 2 * (ZERO_CROSSINGS as f64 * max).ceil() as usize;
         tables();
-        Reader { window: vec![[0.0; 2]; taps] }
+        Reader { window: vec![[0.0; 2]; taps], max_stretch: max }
+    }
+
+    /// Frames on each side of the read position that the kernel uses at most.
+    pub fn reach(&self) -> i64 {
+        (ZERO_CROSSINGS as f64 * self.max_stretch).ceil() as i64
     }
 
     pub fn read<S: Source + ?Sized>(&mut self, s: &S, pos: f64, stretch: f64) -> Frame {
-        let st = effective_stretch(stretch);
+        let st = effective_stretch(stretch, self.max_stretch);
         let base = pos.floor() as i64;
         if st == 1.0 && pos == base as f64 {
             return s.frame(base);

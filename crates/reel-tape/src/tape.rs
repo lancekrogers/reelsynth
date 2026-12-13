@@ -1,124 +1,35 @@
-use crate::interp::{Interp, Reader, Slice, Source};
+use crate::cache::{CacheConfig, Fault, note_fault};
+use crate::deck::Deck;
+use crate::error::TapeError;
+use crate::history::{History, Step, chunks_of};
+use crate::interp::Interp;
+use crate::recorder::{Pass, Recorder, WriteModel};
+use crate::store::{ChunkId, ChunkStore, FRAME_BYTES, MemStore};
 use crate::style::Style;
+use crate::track::{Take, Track};
 use reel_dsp::Frame;
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 pub const TRACKS: usize = 4;
 pub const RATE: u32 = 44_100;
 pub const MINUTES: i64 = 6;
-
-pub type Chunk = Arc<Vec<Frame>>;
-
-#[derive(Clone, Debug)]
-pub struct Take {
-    pub start: i64,
-    pub len: i64,
-    pub chunk: Chunk,
-    pub offset: i64,
-}
-
-impl PartialEq for Take {
-    fn eq(&self, o: &Self) -> bool {
-        self.start == o.start && self.len == o.len && self.offset == o.offset && Arc::ptr_eq(&self.chunk, &o.chunk)
-    }
-}
-
-impl Take {
-    pub fn end(&self) -> i64 {
-        self.start + self.len
-    }
-
-    fn contains(&self, p: i64) -> bool {
-        p >= self.start && p < self.end()
-    }
-
-    fn slice(&self, from: i64, to: i64) -> Take {
-        Take { start: from, len: to - from, chunk: self.chunk.clone(), offset: self.offset + (from - self.start) }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WriteModel {
-    /// Fixed tape rate; each tape frame the head crosses is interpolated from the input
-    /// with a band-limit of |speed| x Nyquist when the tape moves slower than 1.
-    Resampled,
-    /// Each input frame is written to the nearest tape frame under the head. Folds high
-    /// frequencies and leaves holes above speed 1; kept only for comparison.
-    Nearest,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct Track {
-    pub takes: Vec<Take>,
-}
-
-impl Track {
-    pub fn frame_at(&self, p: i64) -> Frame {
-        let i = self.takes.partition_point(|t| t.start <= p);
-        if i == 0 {
-            return [0.0; 2];
-        }
-        let t = &self.takes[i - 1];
-        if p < t.end() { t.chunk[(t.offset + p - t.start) as usize] } else { [0.0; 2] }
-    }
-
-    fn fill_frames(&self, start: i64, out: &mut [Frame]) {
-        out.fill([0.0; 2]);
-        let end = start + out.len() as i64;
-        let mut i = self.takes.partition_point(|t| t.end() <= start);
-        while let Some(t) = self.takes.get(i).filter(|t| t.start < end) {
-            let (a, b) = (t.start.max(start), t.end().min(end));
-            let from = (t.offset + a - t.start) as usize;
-            out[(a - start) as usize..(b - start) as usize].copy_from_slice(&t.chunk[from..from + (b - a) as usize]);
-            i += 1;
-        }
-    }
-
-    fn index_at(&self, p: i64) -> Option<usize> {
-        self.takes.iter().position(|t| t.contains(p))
-    }
-
-    fn cut_range(&mut self, a: i64, b: i64) {
-        let mut out = Vec::with_capacity(self.takes.len() + 1);
-        for t in self.takes.drain(..) {
-            if t.end() <= a || t.start >= b {
-                out.push(t);
-                continue;
-            }
-            if t.start < a {
-                out.push(t.slice(t.start, a));
-            }
-            if t.end() > b {
-                out.push(t.slice(b, t.end()));
-            }
-        }
-        self.takes = out;
-    }
-
-    fn insert(&mut self, take: Take) {
-        let i = self.takes.partition_point(|t| t.start < take.start);
-        self.takes.insert(i, take);
-    }
-}
-
-impl Source for Track {
-    fn frame(&self, i: i64) -> Frame {
-        self.frame_at(i)
-    }
-
-    fn fill(&self, start: i64, out: &mut [Frame]) {
-        self.fill_frames(start, out);
-    }
-}
+const WRITE_BLOCK: usize = 1024;
 
 pub struct Tape {
     pub tracks: Vec<Track>,
     pub capacity: i64,
     pub interp: Interp,
     pub style: Style,
-    history: Vec<Vec<Track>>,
-    clipboard: Option<Take>,
+    pub name: String,
+    pub head: f64,
+    pub(crate) history: History,
+    pub(crate) clipboard: Option<Take>,
+    pub(crate) store: Arc<dyn ChunkStore>,
+    pub(crate) folder: Option<PathBuf>,
+    pub(crate) doomed: Vec<ChunkId>,
+    faults: Mutex<Vec<Fault>>,
 }
 
 impl Default for Tape {
@@ -128,37 +39,64 @@ impl Default for Tape {
 }
 
 impl Tape {
+    /// A tape whose audio is kept in memory.
     pub fn new(capacity: i64) -> Self {
+        Self::with_store(capacity, Arc::new(MemStore::new()))
+    }
+
+    pub fn with_store(capacity: i64, store: Arc<dyn ChunkStore>) -> Self {
         Tape {
             tracks: vec![Track::default(); TRACKS],
             capacity,
             interp: Interp::BandLimited,
             style: Style::CLEAN,
-            history: Vec::new(),
+            name: String::new(),
+            head: 0.0,
+            history: History::default(),
             clipboard: None,
+            store,
+            folder: None,
+            doomed: Vec::new(),
+            faults: Mutex::new(Vec::new()),
         }
     }
 
-    fn checkpoint(&mut self) {
-        self.history.push(self.tracks.clone());
+    pub fn store(&self) -> &dyn ChunkStore {
+        &*self.store
     }
 
-    pub fn undo(&mut self) -> bool {
-        match self.history.pop() {
-            Some(t) => {
-                self.tracks = t;
-                true
-            }
-            None => false,
+    /// A copy of the take lists for a playing deck.
+    pub fn snapshot(&self) -> Arc<Vec<Track>> {
+        Arc::new(self.tracks.clone())
+    }
+
+    pub fn deck(&self, config: CacheConfig) -> Deck {
+        let mut d = Deck::new(config, self.snapshot(), self.capacity);
+        d.interp = self.interp;
+        d.style = self.style;
+        d
+    }
+
+    /// Problems met while reading or writing audio since the tape was made or loaded.
+    pub fn faults(&self) -> Vec<Fault> {
+        self.faults.lock().map(|f| f.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn fault(&self, chunk: Option<ChunkId>, message: String) {
+        if let Ok(mut f) = self.faults.lock() {
+            note_fault(&mut f, chunk, message);
         }
     }
 
-    pub fn history_len(&self) -> usize {
-        self.history.len()
+    pub fn absorb(&self, faults: Vec<Fault>) {
+        for f in faults {
+            self.fault(f.chunk, f.message);
+        }
     }
 
     /// Records `input` onto `track` starting at `head`, with the head moving `speed(n)` tape frames
-    /// per input frame. Always overdubs. Returns the head position after the last input frame.
+    /// per input frame. Always overdubs. Returns the head position after the last input frame;
+    /// if the audio could not be stored the tape is unchanged and the problem is in `faults`.
     pub fn record(
         &mut self,
         track: usize,
@@ -167,184 +105,295 @@ impl Tape {
         speed: impl Fn(usize) -> f64,
         model: WriteModel,
     ) -> f64 {
-        let mut heads = Vec::with_capacity(input.len() + 1);
-        let mut h = head;
-        heads.push(h);
-        for n in 0..input.len() {
-            h += speed(n);
-            heads.push(h);
+        let (h, r) = self.record_pass(track, head, input, speed, model);
+        if let Err(e) = r {
+            self.fault(None, e.to_string());
         }
-        let mut written: Vec<(i64, Frame)> = Vec::new();
-        let src = Slice(input);
-        let mut reader = Reader::new();
-        match model {
-            WriteModel::Resampled => {
-                for n in 0..input.len() {
-                    let (h0, h1) = (heads[n], heads[n + 1]);
-                    let s = h1 - h0;
-                    if s == 0.0 {
-                        continue;
-                    }
-                    let stretch = (1.0 / s.abs()).max(1.0);
-                    let (lo, hi) = if s > 0.0 {
-                        (h0.ceil() as i64, h1.ceil() as i64 - 1)
-                    } else {
-                        (h1.floor() as i64 + 1, h0.floor() as i64)
-                    };
-                    for k in 0..=(hi - lo).max(-1) {
-                        let p = if s > 0.0 { lo + k } else { hi - k };
-                        let t = n as f64 + (p as f64 - h0) / s;
-                        written.push((p, reader.read(&src, t, stretch)));
-                    }
-                }
+        h
+    }
+
+    /// As `record`, returning the error instead of noting it.
+    pub fn try_record(
+        &mut self,
+        track: usize,
+        head: f64,
+        input: &[Frame],
+        speed: impl Fn(usize) -> f64,
+        model: WriteModel,
+    ) -> Result<f64, TapeError> {
+        let (h, r) = self.record_pass(track, head, input, speed, model);
+        r.map(|_| h)
+    }
+
+    fn record_pass(
+        &mut self,
+        track: usize,
+        head: f64,
+        input: &[Frame],
+        speed: impl Fn(usize) -> f64,
+        model: WriteModel,
+    ) -> (f64, Result<(), TapeError>) {
+        let mut rec = Recorder::new(model);
+        rec.start(head);
+        let mut pass = Pass::default();
+        let cap = self.capacity;
+        let mut put = |p: i64, f: Frame| {
+            if p >= 0 && p < cap {
+                pass.put(p, f);
             }
-            WriteModel::Nearest => {
-                for (n, f) in input.iter().enumerate() {
-                    written.push((heads[n].round() as i64, *f));
-                }
-            }
+        };
+        for (i, block) in input.chunks(WRITE_BLOCK).enumerate() {
+            rec.write_block(block, |k| speed(i * WRITE_BLOCK + k), &mut put);
         }
-        written.retain(|(p, _)| *p >= 0 && *p < self.capacity);
-        if written.is_empty() {
-            return h;
+        rec.finish(&mut put);
+        (rec.head(), self.commit_pass(track, &pass))
+    }
+
+    /// Adds a finished pass to what is on `track` and stores the sum as one new take.
+    pub fn commit_pass(&mut self, track: usize, pass: &Pass) -> Result<(), TapeError> {
+        if track >= self.tracks.len() {
+            return Err(TapeError::io("recording", std::io::Error::other(format!("there is no track {}", track + 1))));
         }
-        let a = written.iter().map(|w| w.0).min().unwrap();
-        let b = written.iter().map(|w| w.0).max().unwrap() + 1;
-        let tr = &self.tracks[track];
-        let mut buf: Vec<Frame> = (a..b).map(|p| tr.frame_at(p)).collect();
-        let mut fresh: Vec<Option<Frame>> = vec![None; (b - a) as usize];
-        for (p, f) in written {
-            fresh[(p - a) as usize] = Some(f);
+        if pass.is_empty() {
+            return Ok(());
         }
-        for (o, f) in buf.iter_mut().zip(fresh) {
+        let (a, b) = pass.range();
+        let mut buf = vec![[0.0f32; 2]; (b - a) as usize];
+        if let Err(e) = self.tracks[track].read_range(&*self.store, a, &mut buf) {
+            self.fault(None, e.to_string());
+        }
+        for (o, f) in buf.iter_mut().zip(pass.frames()) {
             if let Some(f) = f {
                 o[0] += f[0];
                 o[1] += f[1];
             }
         }
-        self.checkpoint();
+        let what = format!("record track {}", track + 1);
+        let id = self.store.create(&buf).map_err(|e| TapeError::io(what.clone(), e))?;
+        let before = self.tracks.clone();
         let tr = &mut self.tracks[track];
         tr.cut_range(a, b);
-        tr.insert(Take { start: a, len: b - a, chunk: Arc::new(buf), offset: 0 });
-        h
+        tr.insert(Take { start: a, len: b - a, chunk: id, offset: 0 });
+        self.changed(what, before, Vec::new());
+        Ok(())
     }
 
     /// Plays all tracks from `head` for `frames` output frames, the head moving `speed(n)` per frame.
     pub fn play(&self, head: f64, frames: usize, speed: impl Fn(usize) -> f64) -> Vec<Frame> {
-        let st = self.style;
-        let mut out = Vec::with_capacity(frames);
-        let mut reader = Reader::new();
-        let mut h = head;
-        let mut rng: u32 = 0x1234_5678;
-        let lp = 1.0 - (-std::f32::consts::TAU * st.bandwidth_hz / RATE as f32).exp();
-        let mut z = [[0.0f32; 2]; 2];
-        for n in 0..frames {
-            let t = n as f64 / RATE as f64;
-            let wobble = st.wow_depth * (std::f64::consts::TAU * st.wow_hz * t).sin()
-                + st.flutter_depth * (std::f64::consts::TAU * st.flutter_hz * t).sin();
-            let s = speed(n) * (1.0 + wobble);
-            let mut f = [0.0f32; 2];
-            if h >= -1.0 && h < self.capacity as f64 {
-                for tr in &self.tracks {
-                    let v = reader.read_with(tr, h, s, self.interp);
-                    f[0] += v[0];
-                    f[1] += v[1];
-                }
-            }
-            for c in 0..2 {
-                let mut v = f[c];
-                if st.bandwidth_hz > 0.0 {
-                    z[0][c] += lp * (v - z[0][c]);
-                    z[1][c] += lp * (z[0][c] - z[1][c]);
-                    v = z[1][c];
-                }
-                if st.drive > 0.0 {
-                    v = (v * (1.0 + st.drive)).tanh() / (1.0 + st.drive);
-                }
-                if st.hiss > 0.0 {
-                    rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                    v += st.hiss * ((rng >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0);
-                }
-                f[c] = v;
-            }
-            out.push(f);
-            h += s;
-        }
+        let mut deck = self.deck(CacheConfig::default());
+        let mut out = vec![[0.0; 2]; frames];
+        deck.read_block_loading(&*self.store, head, speed, &mut out);
+        self.absorb(deck.take_faults());
         out
     }
 
-    /// Lifts the take under `pos` into the clipboard and removes it from the tape.
+    pub fn frame_at(&self, track: usize, p: i64) -> Frame {
+        let mut f = [[0.0; 2]];
+        if let Some(tr) = self.tracks.get(track)
+            && let Err(e) = tr.read_range(&*self.store, p, &mut f)
+        {
+            self.fault(None, e.to_string());
+        }
+        f[0]
+    }
+
+    /// Lifts the take under `pos` into the lift buffer and removes it from the tape.
     pub fn lift(&mut self, track: usize, pos: i64) -> bool {
-        let Some(i) = self.tracks[track].index_at(pos) else { return false };
-        self.checkpoint();
-        self.clipboard = Some(self.tracks[track].takes.remove(i));
+        let Some(i) = self.tracks.get(track).and_then(|t| t.index_at(pos)) else { return false };
+        let before = self.tracks.clone();
+        let take = self.tracks[track].takes.remove(i);
+        let old = self.clipboard.replace(take);
+        self.changed("lift".into(), before, old.map(|t| t.chunk).into_iter().collect());
         true
     }
 
-    /// Drops the clipboard take at `pos`, replacing what lies under it. Returns the new head (end of the drop).
+    /// The take in the lift buffer.
+    pub fn lifted(&self) -> Option<&Take> {
+        self.clipboard.as_ref()
+    }
+
+    /// Drops the lifted take at `pos`, replacing what lies under it. Returns the new head (end of the drop).
     pub fn drop_at(&mut self, track: usize, pos: i64) -> Option<i64> {
-        let take = self.clipboard.clone()?;
+        let take = self.clipboard?;
         let end = (pos + take.len).min(self.capacity);
-        if pos < 0 || end <= pos {
+        if track >= self.tracks.len() || pos < 0 || end <= pos {
             return None;
         }
-        self.checkpoint();
+        let before = self.tracks.clone();
         let tr = &mut self.tracks[track];
         tr.cut_range(pos, end);
         tr.insert(Take { start: pos, len: end - pos, ..take });
+        self.changed("drop".into(), before, Vec::new());
         Some(end)
     }
 
     pub fn split(&mut self, track: usize, pos: i64) -> bool {
-        let Some(i) = self.tracks[track].index_at(pos) else { return false };
-        let t = self.tracks[track].takes[i].clone();
+        let Some(i) = self.tracks.get(track).and_then(|t| t.index_at(pos)) else { return false };
+        let t = self.tracks[track].takes[i];
         if pos == t.start {
             return false;
         }
-        self.checkpoint();
+        let before = self.tracks.clone();
         let tr = &mut self.tracks[track];
         tr.takes[i] = t.slice(t.start, pos);
         tr.takes.insert(i + 1, t.slice(pos, t.end()));
+        self.changed("split".into(), before, Vec::new());
         true
     }
 
     /// Joins the take under `pos` with the next take to its right, filling any gap with silence.
     pub fn join(&mut self, track: usize, pos: i64) -> bool {
-        let Some(i) = self.tracks[track].index_at(pos) else { return false };
+        let Some(i) = self.tracks.get(track).and_then(|t| t.index_at(pos)) else { return false };
         if i + 1 >= self.tracks[track].takes.len() {
             return false;
         }
-        self.checkpoint();
-        let tr = &mut self.tracks[track];
-        let (a, b) = (tr.takes[i].clone(), tr.takes[i + 1].clone());
-        let joined = if Arc::ptr_eq(&a.chunk, &b.chunk) && b.start == a.end() && b.offset == a.offset + a.len {
+        let (a, b) = (self.tracks[track].takes[i], self.tracks[track].takes[i + 1]);
+        let joined = if a.chunk == b.chunk && b.start == a.end() && b.offset == a.offset + a.len {
             Take { len: a.len + b.len, ..a }
         } else {
-            let buf: Vec<Frame> = (a.start..b.end()).map(|p| tr.frame_at(p)).collect();
-            Take { start: a.start, len: b.end() - a.start, chunk: Arc::new(buf), offset: 0 }
+            let mut buf = vec![[0.0f32; 2]; (b.end() - a.start) as usize];
+            if let Err(e) = self.tracks[track].read_range(&*self.store, a.start, &mut buf) {
+                self.fault(None, e.to_string());
+            }
+            match self.store.create(&buf) {
+                Ok(id) => Take { start: a.start, len: b.end() - a.start, chunk: id, offset: 0 },
+                Err(e) => {
+                    self.fault(None, format!("join: {e}"));
+                    return false;
+                }
+            }
         };
-        tr.takes.splice(i..=i + 1, [joined]);
+        let before = self.tracks.clone();
+        self.tracks[track].takes.splice(i..=i + 1, [joined]);
+        self.changed("join".into(), before, Vec::new());
         true
     }
 
-    pub fn last_end(&self, track: usize) -> i64 {
-        self.tracks[track].takes.last().map(|t| t.end()).unwrap_or(0)
+    /// Removes every take of `track`. Undoable.
+    pub fn erase(&mut self, track: usize) -> bool {
+        if self.tracks.get(track).is_none_or(|t| t.takes.is_empty()) {
+            return false;
+        }
+        let before = self.tracks.clone();
+        self.tracks[track].takes.clear();
+        self.changed(format!("erase track {}", track + 1), before, Vec::new());
+        true
     }
 
-    /// Bytes of audio referenced by (live takes, live + history + clipboard).
-    pub fn memory(&self) -> (usize, usize) {
-        fn add(seen: &mut HashSet<usize>, t: &Take) -> usize {
-            if seen.insert(Arc::as_ptr(&t.chunk) as usize) { t.chunk.len() * std::mem::size_of::<Frame>() } else { 0 }
+    pub fn undo(&mut self) -> bool {
+        let Some(step) = self.history.undo.pop() else { return false };
+        let current = std::mem::replace(&mut self.tracks, step.tracks);
+        self.history.redo.push(Step { name: step.name, tracks: current });
+        self.settle(Vec::new());
+        true
+    }
+
+    pub fn redo(&mut self) -> bool {
+        let Some(step) = self.history.redo.pop() else { return false };
+        let current = std::mem::replace(&mut self.tracks, step.tracks);
+        self.history.undo.push(Step { name: step.name, tracks: current });
+        self.settle(Vec::new());
+        true
+    }
+
+    pub fn history_len(&self) -> usize {
+        self.history.undo.len()
+    }
+
+    /// Undo steps, oldest first; the last is undone next.
+    pub fn undo_steps(&self) -> &[Step] {
+        &self.history.undo
+    }
+
+    /// Redo steps; the last is redone next.
+    pub fn redo_steps(&self) -> &[Step] {
+        &self.history.redo
+    }
+
+    /// Caps history at `steps` undo and redo steps and `bytes` of audio that only history
+    /// keeps; drops the oldest steps now if needed.
+    pub fn set_history_caps(&mut self, steps: usize, bytes: u64) {
+        self.history.max_steps = steps;
+        self.history.max_bytes = bytes;
+        self.settle(Vec::new());
+    }
+
+    fn changed(&mut self, name: String, before: Vec<Track>, mut candidates: Vec<ChunkId>) {
+        self.history.undo.push(Step { name, tracks: before });
+        for s in self.history.redo.drain(..) {
+            candidates.extend(chunks_of(&s.tracks));
         }
+        self.settle(candidates);
+    }
+
+    fn live(&self) -> HashSet<ChunkId> {
+        chunks_of(&self.tracks).chain(self.clipboard.map(|t| t.chunk)).collect()
+    }
+
+    fn bytes_of(&self, id: ChunkId) -> u64 {
+        self.store.frames(id).unwrap_or(0) * FRAME_BYTES as u64
+    }
+
+    /// Bytes of audio that only undo and redo keep alive.
+    pub fn history_bytes(&self) -> u64 {
+        let live = self.live();
+        self.history.chunks().iter().filter(|id| !live.contains(id)).map(|&id| self.bytes_of(id)).sum()
+    }
+
+    fn settle(&mut self, mut candidates: Vec<ChunkId>) {
+        let live = self.live();
+        let sizes: HashMap<ChunkId, u64> =
+            self.history.chunks().into_iter().map(|id| (id, self.bytes_of(id))).collect();
+        let dropped =
+            self.history.enforce(|h| h.chunks().iter().filter(|id| !live.contains(id)).map(|id| sizes[id]).sum());
+        for s in &dropped {
+            candidates.extend(chunks_of(&s.tracks));
+        }
+        self.collect(candidates);
+    }
+
+    /// Deletes candidate chunks nothing refers to any more. A tape in a folder deletes them
+    /// only after its next save, so the manifest on disk never names a missing chunk.
+    fn collect(&mut self, candidates: Vec<ChunkId>) {
+        if candidates.is_empty() {
+            return;
+        }
+        let mut referenced = self.live();
+        referenced.extend(self.history.chunks());
         let mut seen = HashSet::new();
-        let live: usize = self.tracks.iter().flat_map(|tr| &tr.takes).map(|t| add(&mut seen, t)).sum();
-        let mut all = live;
-        for snap in &self.history {
-            all += snap.iter().flat_map(|tr| &tr.takes).map(|t| add(&mut seen, t)).sum::<usize>();
+        for id in candidates {
+            if referenced.contains(&id) || self.doomed.contains(&id) || !seen.insert(id) {
+                continue;
+            }
+            if self.folder.is_some() {
+                self.doomed.push(id);
+            } else if let Err(e) = self.store.remove(id) {
+                self.fault(Some(id), e.to_string());
+            }
         }
-        if let Some(t) = &self.clipboard {
-            all += add(&mut seen, t);
-        }
-        (live, all)
+    }
+
+    /// Chunks waiting to be deleted at the next save.
+    pub fn doomed(&self) -> &[ChunkId] {
+        &self.doomed
+    }
+
+    pub fn last_end(&self, track: usize) -> i64 {
+        self.tracks.get(track).and_then(|t| t.takes.last()).map(|t| t.end()).unwrap_or(0)
+    }
+
+    /// Bytes of audio referenced by (live takes, live + history + lift buffer).
+    pub fn memory(&self) -> (usize, usize) {
+        let live: HashSet<ChunkId> = chunks_of(&self.tracks).collect();
+        let mut all = live.clone();
+        all.extend(self.history.chunks());
+        all.extend(self.clipboard.map(|t| t.chunk));
+        let sum = |s: &HashSet<ChunkId>| s.iter().map(|&id| self.bytes_of(id) as usize).sum();
+        (sum(&live), sum(&all))
+    }
+
+    /// Bytes of audio the store keeps in memory.
+    pub fn resident_bytes(&self) -> usize {
+        self.store.resident_bytes()
     }
 }

@@ -1,5 +1,5 @@
 /// Playback colouring applied on the read path, so changing it never alters what is on tape.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
     pub name: &'static str,
     pub bandwidth_hz: f32,
