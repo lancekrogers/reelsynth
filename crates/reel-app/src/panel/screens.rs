@@ -14,7 +14,6 @@ pub enum Slot {
     },
 }
 
-pub const TAPE_LATER: &str = "the tape arrives in the next version";
 pub const MIXER_LATER: &str = "the mixer arrives in a later version";
 
 /// The encoders of a screen: the main row, and the row SHIFT brings where the screen has one.
@@ -34,7 +33,7 @@ pub fn row(mode: Mode, page: usize) -> Row {
         (Mode::Synth | Mode::Drum, 2) => Row { main: params(Param::Effect), shifted: None },
         (Mode::Synth | Mode::Drum, _) => Row { main: params(Param::Modulator), shifted: None },
         (Mode::Tape, _) => Row {
-            main: ["scrub", "level", "speed", "record level"].map(|name| Slot::Dead { name, why: TAPE_LATER }),
+            main: ["scrub", "zoom", "speed", "record level"].map(|name| Slot::Dead { name, why: "tape mode" }),
             shifted: None,
         },
         (Mode::Mixer, p) => {

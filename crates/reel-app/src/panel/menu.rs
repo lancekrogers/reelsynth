@@ -26,7 +26,35 @@ pub enum Cmd {
     Settings,
     TapeErase,
     SoundPath,
+    Tape(Control),
+    RecStill,
+    PlayBackwards,
+    CountIn,
+    Rewind,
+    Forward,
+    Join,
+    Slide,
+    LoopTake,
+    MoveLoop,
 }
+
+const TAPE_CONTROLS: [Control; 15] = [
+    Control::Rec,
+    Control::Play,
+    Control::Stop,
+    Control::ToStart,
+    Control::ToEnd,
+    Control::Undo,
+    Control::Redo,
+    Control::Lift,
+    Control::Drop,
+    Control::Split,
+    Control::Sound(0),
+    Control::Sound(1),
+    Control::Sound(2),
+    Control::Sound(3),
+    Control::Sound(4),
+];
 
 impl Cmd {
     pub fn all() -> Vec<Cmd> {
@@ -52,7 +80,17 @@ impl Cmd {
             Cmd::Settings,
             Cmd::TapeErase,
             Cmd::SoundPath,
+            Cmd::RecStill,
+            Cmd::PlayBackwards,
+            Cmd::CountIn,
+            Cmd::Rewind,
+            Cmd::Forward,
+            Cmd::Join,
+            Cmd::Slide,
+            Cmd::LoopTake,
+            Cmd::MoveLoop,
         ]);
+        v.extend(TAPE_CONTROLS.map(Cmd::Tape));
         v
     }
 }
@@ -80,10 +118,19 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         out.push((Cmd::SoundChooser, row(&format!("Load another sound into {n}"), &format!("SHIFT then {n}"))));
         out.push((Cmd::Randomise, row("Random engine, effect and modulator values", "MENU only")));
     }
+    if m.mode == Mode::Tape {
+        tape_entries(m, &mut out);
+    }
     head(&mut out, "Play");
     out.push((Cmd::PlayNote, row("Play a note", "tap the keyboard strip, or keys A to K")));
-    out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
-    out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
+    if m.mode != Mode::Tape {
+        out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
+        out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
+        head(&mut out, "Record onto the tape");
+        out.push((Cmd::Tape(Control::Rec), row("Arm the tape's track to record", "REC, or R")));
+        out.push((Cmd::Tape(Control::Play), row("Play the tape (again: stop)", "PLAY, or Space")));
+        out.push((Cmd::Tape(Control::Stop), row("Stop the tape", "STOP")));
+    }
     if sounds {
         head(&mut out, "Shape this sound");
         for (i, page) in m.mode.pages().iter().enumerate() {
@@ -100,13 +147,14 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
             let name = &m.bank().slot(i).sound.name;
             out.push((Cmd::Sound(i), row(&format!("Play sound {}: {name}", i + 1), &format!("key {}", i + 1))));
         }
-    } else {
-        head(&mut out, if m.mode == Mode::Tape { "Tape" } else { "Mixer" });
+    } else if m.mode == Mode::Mixer {
+        head(&mut out, "Mixer");
         for (i, page) in m.mode.pages().iter().enumerate() {
             out.push((Cmd::Page(i), row(&format!("Show {page}"), &format!("T{}, or F{}", i + 1, i + 1))));
         }
-        out.push((Cmd::TapeErase, row("Erase a track", "SHIFT then TAPE, or Shift+F7")));
         out.push((Cmd::SoundPath, row("Show the sound path", "SHIFT then MIXER, or Shift+F8")));
+        out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
+        out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
     }
     head(&mut out, "Modes");
     for (k, mode) in Mode::ALL.into_iter().enumerate() {
@@ -177,7 +225,62 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::Settings => super::settings_page::open(m),
         Cmd::TapeErase => shifted(m, Control::Mode(Mode::Tape)),
         Cmd::SoundPath => shifted(m, Control::Mode(Mode::Mixer)),
+        Cmd::Tape(c) => press(m, c),
+        Cmd::RecStill => shifted(m, Control::Rec),
+        Cmd::PlayBackwards => shifted(m, Control::Play),
+        Cmd::CountIn => {
+            m.tape.count_in = !m.tape.count_in;
+            let beats = super::tape::beats(m);
+            super::tape::send(m, reel_tape::TapeCmd::CountIn { beats, bpm: 120.0 });
+            m.status = format!("Count-in before recording {}", if m.tape.count_in { "on" } else { "off" });
+        }
+        Cmd::Rewind => press(m, Control::OctaveDown),
+        Cmd::Forward => press(m, Control::OctaveUp),
+        Cmd::Join => shifted(m, Control::Split),
+        Cmd::Slide => m.status = "Hold SHIFT and turn the blue encoder to slide the take under the head".into(),
+        Cmd::LoopTake => shifted(m, Control::Sound(2)),
+        Cmd::MoveLoop => shifted(m, Control::OctaveUp),
     }
+}
+
+fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
+    let t = super::tape::track(m) + 1;
+    let h = |out: &mut Vec<(Cmd, ListRow)>, text: &str| out.push((Cmd::Help, ListRow::heading(text)));
+    h(out, "Record and play");
+    out.push((Cmd::Tape(Control::Rec), row(&format!("Arm track {t} to record (again: disarm)"), "REC, or R")));
+    out.push((Cmd::Tape(Control::Play), row("Play the tape (again: stop)", "PLAY, or Space")));
+    out.push((Cmd::Tape(Control::Stop), row("Stop the tape", "STOP")));
+    let undo = m.tape.undo_name().unwrap_or_else(|| "Undo (nothing to undo yet)".into());
+    out.push((Cmd::Tape(Control::Undo), row(&undo, "MENU, or Ctrl+Z")));
+    let redo = m.tape.redo_name().unwrap_or_else(|| "Redo (nothing to redo)".into());
+    out.push((Cmd::Tape(Control::Redo), row(&redo, "MENU, or Ctrl+Shift+Z")));
+    out.push((Cmd::RecStill, row("Record with the reels still, moved by blue", "SHIFT then REC, or Shift+R")));
+    out.push((Cmd::PlayBackwards, row("Play the tape backwards", "SHIFT then PLAY")));
+    let count = if m.tape.count_in { "on" } else { "off" };
+    out.push((Cmd::CountIn, row(&format!("Count-in before recording ({count})"), "MENU only")));
+    h(out, "Move on the tape");
+    out.push((Cmd::Rewind, row("Rewind (tap to keep going)", "<< REW, or Left or Z")));
+    out.push((Cmd::Forward, row("Wind forward (tap to keep going)", "FWD >>, or Right or X")));
+    out.push((Cmd::Tape(Control::ToStart), row("Go to the start", "STOP then <<, or Home")));
+    out.push((Cmd::Tape(Control::ToEnd), row("Go to the end of the last take", "STOP then >>, or End")));
+    h(out, &format!("Edit track {t}"));
+    for (i, page) in m.mode.pages().iter().enumerate() {
+        out.push((Cmd::Page(i), row(&format!("Work on {page}"), &format!("T{}, or F{}", i + 1, i + 1))));
+    }
+    out.push((Cmd::Tape(Control::Lift), row("Lift the take under the head", "LIFT, or 9")));
+    out.push((Cmd::Tape(Control::Drop), row("Drop the lifted take at the head", "DROP, or 0")));
+    out.push((Cmd::Tape(Control::Split), row("Split the take at the head", "SPLIT, or -")));
+    out.push((Cmd::Join, row("Join the take with the next one", "SHIFT then SPLIT")));
+    out.push((Cmd::Slide, row("Slide the take under the head", "SHIFT and turn blue")));
+    out.push((Cmd::TapeErase, row("Erase a track", "SHIFT then TAPE, or Shift+F7")));
+    h(out, "Loop and tricks");
+    out.push((Cmd::Tape(Control::Sound(0)), row("Set loop in at the head", "key 1")));
+    out.push((Cmd::Tape(Control::Sound(1)), row("Set loop out at the head", "key 2")));
+    out.push((Cmd::Tape(Control::Sound(2)), row("Loop on or off", "key 3")));
+    out.push((Cmd::LoopTake, row("Loop the take under the head", "SHIFT then 3")));
+    out.push((Cmd::MoveLoop, row("Move the loop ahead by its length", "SHIFT then << or >>")));
+    out.push((Cmd::Tape(Control::Sound(3)), row("Break: silence the tape, keep time", "hold key 4, or tap it")));
+    out.push((Cmd::Tape(Control::Sound(4)), row("Reverse while held", "hold key 5, or tap it")));
 }
 
 fn toggle(m: &mut Model, page: usize) {

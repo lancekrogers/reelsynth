@@ -9,6 +9,8 @@ mod params;
 mod screens;
 pub mod settings_page;
 mod takeover;
+pub mod tape;
+mod tape_keys;
 mod types;
 mod view;
 
@@ -19,5 +21,5 @@ pub use model::{ENCODER_CCS, Model, OCTAVES, SAVE_DELAY, SAVE_HOLD, SOFTEST, Tou
 pub use params::{Param, fm_ratio};
 pub use screens::{Encoder, Slot};
 pub use takeover::{Knob, Takeover};
-pub use types::{Action, Chooser, Control, Hue, Mode, Overlay, RowAction, Source};
+pub use types::{Action, Chooser, Control, Hue, Mode, Overlay, RowAction, Source, TRANSPORT};
 pub use view::{Light, ListView, View};

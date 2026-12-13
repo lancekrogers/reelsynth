@@ -225,7 +225,7 @@ impl Tape {
         let before = self.tracks.clone();
         let take = self.tracks[track].takes.remove(i);
         let old = self.clipboard.replace(take);
-        self.changed("lift".into(), before, old.map(|t| t.chunk).into_iter().collect());
+        self.changed(format!("lift on track {}", track + 1), before, old.map(|t| t.chunk).into_iter().collect());
         true
     }
 
@@ -245,7 +245,7 @@ impl Tape {
         let tr = &mut self.tracks[track];
         tr.cut_range(pos, end);
         tr.insert(Take { start: pos, len: end - pos, ..take });
-        self.changed("drop".into(), before, Vec::new());
+        self.changed(format!("drop on track {}", track + 1), before, Vec::new());
         Some(end)
     }
 
@@ -259,7 +259,7 @@ impl Tape {
         let tr = &mut self.tracks[track];
         tr.takes[i] = t.slice(t.start, pos);
         tr.takes.insert(i + 1, t.slice(pos, t.end()));
-        self.changed("split".into(), before, Vec::new());
+        self.changed(format!("split on track {}", track + 1), before, Vec::new());
         true
     }
 
@@ -287,7 +287,7 @@ impl Tape {
         };
         let before = self.tracks.clone();
         self.tracks[track].takes.splice(i..=i + 1, [joined]);
-        self.changed("join".into(), before, Vec::new());
+        self.changed(format!("join on track {}", track + 1), before, Vec::new());
         true
     }
 

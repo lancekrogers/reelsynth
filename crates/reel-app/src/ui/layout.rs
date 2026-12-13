@@ -1,4 +1,4 @@
-use crate::panel::{Control, Mode};
+use crate::panel::{Control, Mode, TRANSPORT};
 use egui::{Pos2, Rect, pos2, vec2};
 
 /// The smallest side of anything a finger presses, in points.
@@ -21,6 +21,10 @@ pub struct Layout {
     pub oct_up: Rect,
     pub sounds: [Rect; 8],
     pub keyboard: Rect,
+    /// REC, PLAY, STOP, LIFT, DROP, SPLIT.
+    pub transport: [Rect; 6],
+    /// The tape's position, speed and loop, always shown.
+    pub readout: Rect,
     /// Where MENU, choosers and settings are drawn.
     pub sheet: Rect,
     /// The sheet's close button, in its title row.
@@ -82,7 +86,11 @@ impl Layout {
         let unit = (h / 42.0).clamp(12.0, 18.0);
         let (coach, rest) = cut_top(inner, (unit * 2.0).max(28.0), g);
         let (keyboard, rest) = cut_bottom(rest, (h * 0.24).clamp(96.0, 220.0), g);
+        let (tape_row, rest) = cut_bottom(rest, 48.0, g);
         let (buttons, middle) = cut_bottom(rest, 48.0, g);
+        let tw = 6.0 * (w * 0.09).clamp(64.0, 120.0) + 5.0 * g;
+        let readout = Rect::from_min_max(tape_row.min, pos2(tape_row.right() - tw - g, tape_row.bottom()));
+        let transport = across(Rect::from_min_max(pos2(tape_row.right() - tw, tape_row.top()), tape_row.max), g);
         let row: [Rect; 13] = across(buttons, g);
         let mode_w = (w * 0.1).clamp(64.0, 140.0);
         let modes_r = Rect::from_min_size(middle.min, vec2(mode_w, middle.height()));
@@ -108,6 +116,8 @@ impl Layout {
             help: row[11],
             menu: row[12],
             keyboard,
+            transport,
+            readout,
             sheet: Rect::from_min_max(pos2(inner.left(), middle.top()), pos2(inner.right(), keyboard.top() - g)),
             sheet_close: Rect::NOTHING,
             unit,
@@ -126,7 +136,9 @@ impl Layout {
         let (t_row, rest) = cut_top(rest, 48.0, g);
         let (enc_row, rest) = cut_top(rest, (h * 0.14).clamp(96.0, 160.0), g);
         let (row_a, rest) = cut_top(rest, 48.0, g);
-        let (row_b, keyboard) = cut_top(rest, 48.0, g);
+        let (row_b, rest) = cut_top(rest, 48.0, g);
+        let (tape_row, rest) = cut_top(rest, 48.0, g);
+        let (readout, keyboard) = cut_top(rest, unit * 1.6, g);
         let a: [Rect; 5] = across(row_a, g);
         Layout {
             screen,
@@ -142,6 +154,8 @@ impl Layout {
             menu: a[4],
             sounds: across(row_b, g),
             keyboard,
+            transport: across(tape_row, g),
+            readout,
             sheet: Rect::from_min_max(mode_row.min, pos2(enc_row.right(), keyboard.top() - g)),
             sheet_close: Rect::NOTHING,
             unit,
@@ -162,6 +176,7 @@ impl Layout {
             (Control::OctaveDown, self.oct_down),
             (Control::OctaveUp, self.oct_up),
         ]);
+        v.extend(TRANSPORT.iter().zip(self.transport).map(|(c, r)| (*c, r)));
         v
     }
 

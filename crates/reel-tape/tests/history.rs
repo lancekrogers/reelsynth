@@ -32,7 +32,16 @@ fn undo_then_redo_is_sample_identical(m: &Maker) {
     renders.push(render(&t));
     t.erase(2);
     renders.push(render(&t));
-    let all = ["record track 2", "record track 2", "lift", "drop", "split", "join", "record track 3", "erase track 3"];
+    let all = [
+        "record track 2",
+        "record track 2",
+        "lift on track 2",
+        "drop on track 1",
+        "split on track 1",
+        "join on track 1",
+        "record track 3",
+        "erase track 3",
+    ];
     assert_eq!(names(t.undo_steps()), all);
     for k in (0..renders.len() - 1).rev() {
         assert!(t.undo());

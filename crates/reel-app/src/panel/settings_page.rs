@@ -139,6 +139,7 @@ pub fn apply_output(m: &mut Model) {
     m.audio = m.host.open_output(&opts);
     if m.audio.is_ok() {
         m.send_sound();
+        super::tape::attach(m);
     }
 }
 

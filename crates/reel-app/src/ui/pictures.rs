@@ -19,7 +19,10 @@ pub fn draw(p: &Painter, r: Rect, v: &View) {
     let s = &v.sound;
     let t = v.time as f32;
     match (v.mode, v.picture_page) {
-        (Mode::Tape, _) => tape(p, r),
+        (Mode::Tape, _) => match &v.tape {
+            Some(t) => lanes(p, r, t),
+            None => tape(p, r),
+        },
         (Mode::Mixer, _) => mixer(p, r),
         (_, 0) => match s.engine {
             Kind::Fm => fm(p, r, &s.params, t),
@@ -281,5 +284,43 @@ fn mixer(p: &Painter, r: Rect) {
             2.0,
             hue(Hue::ALL[i]).gamma_multiply(0.35),
         );
+    }
+}
+
+fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
+    let r = r.shrink2(vec2(4.0, 2.0));
+    let lane_h = r.height() / 4.0;
+    let x = |f: f32| r.left() + f.clamp(0.0, 1.0) * r.width();
+    if let Some((a, b, on)) = t.loop_span {
+        let band = Rect::from_min_max(pos2(x(a), r.top()), pos2(x(b), r.bottom()));
+        let c = if on { hue(Hue::Green).gamma_multiply(0.25) } else { KEY.gamma_multiply(0.5) };
+        p.rect_filled(band, 0.0, c);
+    }
+    for k in 0..4 {
+        let lane = Rect::from_min_size(pos2(r.left(), r.top() + k as f32 * lane_h), vec2(r.width(), lane_h));
+        let colour = hue(Hue::ALL[k]);
+        let edge = if t.recording == Some(k) {
+            Color32::from_rgb(236, 98, 84)
+        } else if t.armed == Some(k) {
+            Color32::from_rgb(242, 196, 64)
+        } else if t.selected == k {
+            TEXT
+        } else {
+            KEY
+        };
+        p.rect_stroke(
+            lane.shrink(1.0),
+            3.0,
+            Stroke::new(if t.selected == k { 2.0 } else { 1.0 }, edge),
+            egui::StrokeKind::Inside,
+        );
+        for (a, b) in &t.lanes[k] {
+            let take =
+                Rect::from_min_max(pos2(x(*a), lane.top() + 4.0), pos2(x(*b).max(x(*a) + 2.0), lane.bottom() - 4.0));
+            p.rect_filled(take, 2.0, colour.gamma_multiply(0.7));
+        }
+    }
+    if (0.0..=1.0).contains(&t.head) {
+        line(p, vec![pos2(x(t.head), r.top()), pos2(x(t.head), r.bottom())], 2.0, TEXT);
     }
 }

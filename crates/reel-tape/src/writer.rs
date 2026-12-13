@@ -194,7 +194,6 @@ impl Writer {
 
     fn put(&mut self, p: i64, f: Frame) {
         if self.pass.is_none() {
-            self.status.lost.fetch_add(1, Relaxed);
             return;
         }
         let joins = !self.run.is_empty()

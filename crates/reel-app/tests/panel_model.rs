@@ -29,12 +29,14 @@ fn each_screen_names_its_four_encoders() {
     press(&mut m, Control::T(2));
     assert_eq!(View::of(&m).encoders.iter().filter(|e| !e.dead).count(), 4);
     press(&mut m, Control::Mode(Mode::Tape));
-    let v = View::of(&m);
-    assert!(v.encoders.iter().all(|e| e.dead), "tape encoders say they do nothing yet");
+    assert_eq!(names(&m), ["scrub", "zoom", "speed", "record level"]);
+    press(&mut m, Control::Shift);
+    assert_eq!(names(&m), ["slide take", "zoom", "speed steps", "record level"]);
+    press(&mut m, Control::Shift);
+    press(&mut m, Control::Mode(Mode::Mixer));
+    assert!(View::of(&m).encoders.iter().all(|e| e.dead), "mixer encoders say they do nothing yet");
     m.act(Action::Turn { encoder: 0, steps: 1 });
-    assert!(m.status.contains("next version"), "a dead encoder says why: {}", m.status);
-    press(&mut m, Control::Sound(0));
-    assert!(m.status.contains("next version"), "{}", m.status);
+    assert!(m.status.contains("later version"), "a dead encoder says why: {}", m.status);
 }
 
 #[test]

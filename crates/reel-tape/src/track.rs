@@ -36,7 +36,8 @@ impl Track {
         self.takes.partition_point(|t| t.end() <= p)
     }
 
-    pub(crate) fn index_at(&self, p: i64) -> Option<usize> {
+    /// The take that holds position `p`.
+    pub fn index_at(&self, p: i64) -> Option<usize> {
         let i = self.first_after(p);
         self.takes.get(i).filter(|t| t.contains(p)).map(|_| i)
     }

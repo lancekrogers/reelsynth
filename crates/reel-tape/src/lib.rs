@@ -31,6 +31,7 @@ pub use style::Style;
 pub use tape::{MINUTES, RATE, TRACKS, Tape};
 pub use track::{Take, Track};
 pub use transport::{
-    GLIDE, MAX_FRAMES, MAX_SCRUB, MAX_SPEED, MIN_SPEED, SCRUB_TIME, TapeCmd, Transport, WIND, glide, glide_coef,
+    GLIDE, MAX_FRAMES, MAX_SCRUB, MAX_SPEED, MIN_LOOP, MIN_SCRUB, MIN_SPEED, SCRUB_TIME, TapeCmd, Transport, WIND,
+    glide, glide_coef,
 };
 pub use writer::WriterNote;

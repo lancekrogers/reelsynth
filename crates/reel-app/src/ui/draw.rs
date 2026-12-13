@@ -1,7 +1,7 @@
 use super::layout::Layout;
 use super::paint::*;
 use super::pictures;
-use crate::panel::{Control, Light, ListView, View, note_name};
+use crate::panel::{Control, Light, ListView, Mode, View, note_name};
 use egui::{Align2, Color32, CornerRadius, Rect, Stroke, pos2, vec2};
 
 fn colours(l: Light) -> (Color32, Color32) {
@@ -20,11 +20,17 @@ pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32) {
         let (fill, text) = colours(v.light(c));
         let label = match c {
             Control::T(i) => format!("T{} {}", i + 1, v.page_names[i]),
+            Control::Sound(i) if v.mode == Mode::Tape => format!("{} {}", i + 1, v.sound_keys[i]),
+            Control::OctaveDown => v.oct_labels[0].clone(),
+            Control::OctaveUp => v.oct_labels[1].clone(),
             _ => c.label(),
         };
         pen.button(r, &label, fill, text, l.unit);
     }
     display(pen, l, v);
+    pen.painter.rect_filled(l.readout, CornerRadius::same(6), SCREEN);
+    let rows = if l.readout.height() > l.unit * 2.5 { 2 } else { 1 };
+    pen.text(l.readout.shrink2(vec2(8.0, 1.0)), &v.readout, l.unit * 0.95, TEXT, Align2::LEFT_CENTER, rows);
     for (i, r) in l.encoders.iter().enumerate() {
         encoder(pen, *r, v, i, l.unit);
     }

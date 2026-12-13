@@ -1,0 +1,505 @@
+use super::model::Model;
+use super::tape::{self, SPEED_STEPS, TAP, ZOOMS, clock, link, percent, send, track, tracks_changed, watch};
+use super::types::{Control, Mode};
+use reel_tape::live::{COUNT_IN, PLAYING, STOPPED};
+use reel_tape::{MAX_SPEED, MIN_LOOP, MIN_SPEED, RATE, TapeCmd};
+
+const NO_OUTPUT: &str = "no sound output is open; MENU, then Settings, chooses one";
+
+/// REC, PLAY, STOP, the edit buttons, jumps, undo and redo.
+pub(super) fn press(m: &mut Model, c: Control, shift: bool) {
+    if !matches!(c, Control::Stop | Control::OctaveDown | Control::OctaveUp) {
+        m.tape.stop_latched = false;
+    }
+    match c {
+        Control::Rec => rec(m, shift),
+        Control::Play => play(m, shift),
+        Control::Stop => stop(m),
+        Control::Lift | Control::Drop | Control::Split => edit(m, c, shift),
+        Control::ToStart => jump(m, false),
+        Control::ToEnd => jump(m, true),
+        Control::Undo => undo(m, false),
+        Control::Redo => undo(m, true),
+        _ => {}
+    }
+}
+
+pub(super) fn release(m: &mut Model, c: Control) {
+    match c {
+        Control::Stop => m.tape.stop_down = false,
+        Control::OctaveDown | Control::OctaveUp => {
+            if let Some((_, at)) = m.tape.wind
+                && !m.tape.wind_latched
+            {
+                if m.now - at < TAP {
+                    m.tape.wind_latched = true;
+                    m.status = "Winding on: tap << or >> again, or STOP, to stop".into();
+                } else {
+                    stop_wind(m);
+                }
+            }
+        }
+        Control::Sound(i @ (3 | 4)) => {
+            if let Some(at) = m.tape.pressed[i].take() {
+                if m.now - at < TAP {
+                    let what = if i == 3 { "Break" } else { "Reverse" };
+                    if i == 3 {
+                        m.tape.brk_latched = true;
+                    } else {
+                        m.tape.rev_latched = true;
+                    }
+                    m.status = format!("{what} stays on; tap key {} again to end it", i + 1);
+                } else {
+                    trick_off(m, i);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn trick_off(m: &mut Model, i: usize) {
+    if i == 3 {
+        m.tape.brk_latched = false;
+        send(m, TapeCmd::Break(false));
+        m.status = "Break off: the tape is heard again, in time".into();
+    } else {
+        m.tape.rev_latched = false;
+        send(m, TapeCmd::Reverse(false));
+        m.status = "Reverse off".into();
+    }
+}
+
+/// Held tricks and winding end when the window loses the keys.
+pub(super) fn release_all(m: &mut Model) {
+    for i in [3, 4] {
+        if m.tape.pressed[i].take().is_some() {
+            trick_off(m, i);
+        }
+    }
+    m.tape.stop_down = false;
+    if m.tape.wind.is_some() && !m.tape.wind_latched {
+        stop_wind(m);
+    }
+}
+
+fn stop_wind(m: &mut Model) {
+    m.tape.wind = None;
+    m.tape.wind_latched = false;
+    send(m, TapeCmd::Wind(0));
+    m.status = format!("Tape at {}", clock(m.tape.live.head));
+}
+
+fn rec(m: &mut Model, shift: bool) {
+    if let Err(why) = &m.audio {
+        m.status = format!("Cannot record: {why}; {NO_OUTPUT}");
+        return;
+    }
+    let l = m.tape.live;
+    if let Some(k) = l.recording {
+        send(m, TapeCmd::Arm { track: k, still: false });
+        m.tape.live.recording = None;
+        m.status = if l.state == PLAYING {
+            format!("Recording on track {} ends; the tape plays on", k + 1)
+        } else {
+            format!("Recording on track {} ends", k + 1)
+        };
+        return;
+    }
+    if let Err(e) = tape::ensure_disk(m) {
+        m.status = format!("Cannot record: {e}");
+        return;
+    }
+    m.tape.failed = None;
+    let t = track(m);
+    let quiet = if m.tape.level <= 0.0 { "; the record level is 0, so turn the orange encoder up" } else { "" };
+    if shift {
+        send(m, TapeCmd::Arm { track: t, still: true });
+        watch(m);
+        m.tape.live.recording = Some(t);
+        m.tape.live.armed = Some((t, true));
+        m.status = format!("Recording track {} with the reels still: turn blue to move the tape{quiet}", t + 1);
+        return;
+    }
+    if l.state == PLAYING {
+        send(m, TapeCmd::Arm { track: t, still: false });
+        watch(m);
+        m.tape.live.recording = Some(t);
+        m.status = format!("Recording track {} from {}{quiet}", t + 1, clock(l.head));
+        return;
+    }
+    send(m, TapeCmd::Arm { track: t, still: false });
+    if l.armed.is_some() {
+        m.tape.live.armed = None;
+        m.status = "Disarmed: nothing will record".into();
+        return;
+    }
+    m.tape.live.armed = Some((t, false));
+    let start = if m.tape.count_in { "after a count-in of four clicks" } else { "at once" };
+    m.status = format!("Track {} armed: PLAY starts recording {start}{quiet}", t + 1);
+}
+
+fn play(m: &mut Model, shift: bool) {
+    if let Err(why) = &m.audio {
+        m.status = format!("Cannot play the tape: {why}; {NO_OUTPUT}");
+        return;
+    }
+    let l = m.tape.live;
+    if l.rolling() && !shift {
+        stop(m);
+        return;
+    }
+    m.tape.wind = None;
+    m.tape.wind_latched = false;
+    send(m, TapeCmd::Play { reverse: shift });
+    let way = if shift { " backwards" } else { "" };
+    match l.armed {
+        Some((k, false)) if l.state == STOPPED => {
+            watch(m);
+            if m.tape.count_in {
+                m.tape.live.state = COUNT_IN;
+                m.status = format!("Counting in, then recording track {}{way}", k + 1);
+            } else {
+                m.tape.live.state = PLAYING;
+                m.tape.live.recording = Some(k);
+                m.status = format!("Recording track {}{way}", k + 1);
+            }
+        }
+        _ => {
+            m.tape.live.state = PLAYING;
+            m.status = format!("Playing{way} from {}", clock(l.head));
+        }
+    }
+}
+
+fn stop(m: &mut Model) {
+    m.tape.stop_down = true;
+    let l = m.tape.live;
+    if l.rolling() || l.recording.is_some() || l.armed.is_some() || m.tape.wind.is_some() {
+        send(m, TapeCmd::Stop);
+        m.tape.wind = None;
+        m.tape.wind_latched = false;
+        m.tape.live.state = STOPPED;
+        m.tape.live.armed = None;
+        m.status = match m.tape.failed.take() {
+            Some(why) => why,
+            None => format!("Stopped at {}", clock(l.head)),
+        };
+        return;
+    }
+    m.tape.stop_latched = !m.tape.stop_latched;
+    m.status = if m.tape.stop_latched {
+        "STOP: now << goes to the start, >> to the end of the last take".into()
+    } else {
+        "Stopped".into()
+    };
+}
+
+fn jump(m: &mut Model, end: bool) {
+    m.tape.stop_latched = false;
+    let to = if end { m.tape.last_end() } else { 0 } as f64;
+    if let Some(l) = link(m) {
+        l.seek(to);
+    }
+    m.tape.live.head = to;
+    m.status =
+        if end { format!("At the end of the last take, {}", clock(to)) } else { "At the start of the tape".into() };
+}
+
+/// << and >> in tape mode: wind while held (a tap keeps winding), jump after STOP, move the
+/// loop with SHIFT.
+pub(super) fn arrow(m: &mut Model, dir: i8, shift: bool) {
+    if m.tape.stop_down || m.tape.stop_latched {
+        jump(m, dir > 0);
+        return;
+    }
+    let l = m.tape.live;
+    if shift {
+        match (l.loop_in, l.loop_out, l.looping) {
+            (Some(a), Some(b), true) => {
+                let d = dir as i64 * (b - a);
+                send(m, TapeCmd::LoopMove(d));
+                let cap = m.tape.tape.capacity;
+                let d = d.clamp(-a, cap - b);
+                m.status = format!("Loop moved to {}-{}", clock((a + d) as f64), clock((b + d) as f64));
+            }
+            _ => m.status = "SHIFT with << or >> moves the loop while it is on (key 3)".into(),
+        }
+        return;
+    }
+    if l.recording.is_some() {
+        m.status = "Rewind and forward wait until the recording stops".into();
+        return;
+    }
+    if m.tape.wind.is_some() {
+        stop_wind(m);
+        return;
+    }
+    send(m, TapeCmd::Wind(dir));
+    m.tape.wind = Some((dir, m.now));
+    m.tape.wind_latched = false;
+    m.status = if dir < 0 { "Rewinding" } else { "Winding forward" }.to_string() + " (a tap keeps it going)";
+}
+
+/// Keys 1-8 in tape mode.
+pub(super) fn trick(m: &mut Model, i: usize, shift: bool) {
+    let l = m.tape.live;
+    let head = l.head;
+    match i {
+        0 => {
+            send(m, TapeCmd::LoopIn);
+            m.tape.live.loop_in = Some(head.round() as i64);
+            m.status = format!("Loop in at {}; key 2 sets loop out", clock(head));
+        }
+        1 => {
+            send(m, TapeCmd::LoopOut);
+            m.tape.live.loop_out = Some(head.round() as i64);
+            m.status = match l.loop_in {
+                Some(a) if (head - a as f64).abs() >= MIN_LOOP as f64 => {
+                    format!("Loop out at {}; key 3 turns the loop on", clock(head))
+                }
+                Some(_) => "Loop out set, but the loop is shorter than 50 ms; move and set it again".into(),
+                None => format!("Loop out at {}; key 1 sets loop in", clock(head)),
+            };
+        }
+        2 if shift => loop_take(m),
+        2 => {
+            let len = match (l.loop_in, l.loop_out) {
+                (Some(a), Some(b)) => (b - a).abs(),
+                _ => 0,
+            };
+            if len < MIN_LOOP {
+                m.status = "Set loop in (key 1) and loop out (key 2) first, at least 50 ms apart".into();
+                return;
+            }
+            send(m, TapeCmd::LoopOn(!l.looping));
+            m.tape.live.looping = !l.looping;
+            m.status = if l.looping { "Loop off".into() } else { "Loop on: the tape plays between the points".into() };
+        }
+        3 | 4 => {
+            let latched = if i == 3 { m.tape.brk_latched } else { m.tape.rev_latched };
+            if latched {
+                trick_off(m, i);
+                return;
+            }
+            m.tape.pressed[i] = Some(m.now);
+            if i == 3 {
+                send(m, TapeCmd::Break(true));
+                m.status = "Break: the tape runs on silently, in time (hold, or tap to keep it)".into();
+            } else {
+                send(m, TapeCmd::Reverse(true));
+                m.status = "Reverse: the tape plays the other way (hold, or tap to keep it)".into();
+            }
+        }
+        5 => m.status = "Key 6 chops the tape: in a later version".into(),
+        _ => m.status = format!("Key {} is a tape memo: in a later version", i + 1),
+    }
+}
+
+fn loop_take(m: &mut Model) {
+    let t = track(m);
+    let head = m.tape.head();
+    let tr = &m.tape.tape.tracks[t];
+    let Some(k) = tr.index_at(head) else {
+        m.status = format!("No take under the head on track {} to loop", t + 1);
+        return;
+    };
+    let take = tr.takes[k];
+    if take.len < MIN_LOOP {
+        m.status = "That take is shorter than 50 ms, too short to loop".into();
+        return;
+    }
+    send(m, TapeCmd::LoopSet { start: take.start, end: take.end() });
+    m.tape.live.loop_in = Some(take.start);
+    m.tape.live.loop_out = Some(take.end());
+    m.tape.live.looping = true;
+    m.status =
+        format!("Looping the take on track {}: {}-{}", t + 1, clock(take.start as f64), clock(take.end() as f64));
+}
+
+fn recording_here(m: &mut Model, t: usize) -> bool {
+    if m.tape.live.recording == Some(t) {
+        m.status = format!("Track {} is recording: stop first", t + 1);
+        return true;
+    }
+    false
+}
+
+fn edit(m: &mut Model, c: Control, shift: bool) {
+    if m.mode != Mode::Tape {
+        m.status = format!("{} works in TAPE mode: press TAPE (F7) first", c.label());
+        return;
+    }
+    let t = track(m);
+    if recording_here(m, t) {
+        return;
+    }
+    let head = m.tape.head();
+    let n = t + 1;
+    let tp = &mut m.tape.tape;
+    let (changed, text) = match (c, shift) {
+        (Control::Lift, false) => {
+            let len = tp.tracks[t].index_at(head).map(|k| tp.tracks[t].takes[k].len);
+            match len {
+                Some(len) if tp.lift(t, head) => {
+                    (true, format!("Lifted {} from track {n}; DROP puts it at the head", clock(len as f64)))
+                }
+                _ => (false, format!("No take under the head on track {n} to lift")),
+            }
+        }
+        (Control::Lift, true) => (false, "Lift all (SHIFT then LIFT): in the next step".into()),
+        (Control::Drop, _) => match tp.drop_at(t, head) {
+            Some(end) => {
+                m.tape.live.head = end as f64;
+                if let Some(l) = link(m) {
+                    l.seek(end as f64);
+                }
+                (true, format!("Dropped on track {n}; the head moved to its end, {}", clock(end as f64)))
+            }
+            None if m.tape.tape.lifted().is_none() => {
+                (false, "Nothing lifted yet: LIFT takes the take under the head".into())
+            }
+            None => (false, "There is no room to drop here".into()),
+        },
+        (Control::Split, false) => match tp.split(t, head) {
+            true => (true, format!("Split the take on track {n} at {}", clock(head as f64))),
+            false => (false, format!("No take under the head on track {n} to split (or at its very start)")),
+        },
+        (_, true) => match tp.join(t, head) || join_before(tp, t, head) {
+            true => (true, format!("Joined the take on track {n} with the next one")),
+            false => (false, format!("No take under the head on track {n} with a take after it to join")),
+        },
+        _ => (false, String::new()),
+    };
+    if changed {
+        tracks_changed(m);
+    }
+    m.status = text;
+}
+
+fn undo(m: &mut Model, redo: bool) {
+    if m.tape.live.recording.is_some() {
+        m.status = "Undo and redo wait until the recording stops".into();
+        return;
+    }
+    let name = if redo { m.tape.redo_name() } else { m.tape.undo_name() };
+    let Some(name) = name else {
+        m.status = if redo { "Nothing to redo" } else { "Nothing to undo on the tape" }.into();
+        return;
+    };
+    let ok = if redo { m.tape.tape.redo() } else { m.tape.tape.undo() };
+    if ok {
+        tracks_changed(m);
+    }
+    m.status = if redo { format!("Done again: {name}") } else { format!("{name} done; Ctrl+Shift+Z redoes it") };
+}
+
+/// The encoders in tape mode.
+pub(super) fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
+    let span = ZOOMS[m.tape.zoom];
+    let step = span * RATE as f64 / 100.0;
+    match i {
+        0 if shift => {
+            let t = track(m);
+            if recording_here(m, t) {
+                return;
+            }
+            let head = m.tape.head();
+            let moved = m.tape.tape.slide(t, head, (steps as f64 * step) as i64);
+            if moved == 0 {
+                m.status = format!("No take under the head on track {} to slide, or it meets its neighbour", t + 1);
+                return;
+            }
+            tracks_changed(m);
+            m.status = format!("Slid the take on track {} by {:+.2} s", t + 1, moved as f64 / RATE as f64);
+        }
+        0 => {
+            send(m, TapeCmd::Scrub(steps as f64 * step));
+            let to = (m.tape.live.head + steps as f64 * step).clamp(0.0, m.tape.tape.capacity as f64);
+            m.status = format!("Tape to {}", clock(to));
+        }
+        1 => {
+            m.tape.zoom = (m.tape.zoom as i32 + steps).clamp(0, ZOOMS.len() as i32 - 1) as usize;
+            m.status = format!("The screen shows {:.0} s of tape", ZOOMS[m.tape.zoom]);
+        }
+        2 => {
+            let s = m.tape.speed;
+            let next = if shift {
+                let up = steps > 0;
+                let found = if up {
+                    SPEED_STEPS.iter().find(|v| **v > s + 1e-6)
+                } else {
+                    SPEED_STEPS.iter().rev().find(|v| **v < s - 1e-6)
+                };
+                found.copied().unwrap_or(s)
+            } else {
+                (s * 2f64.powf(steps as f64 / 48.0)).clamp(MIN_SPEED, MAX_SPEED)
+            };
+            if (next - s).abs() < 1e-9 {
+                let end = if steps < 0 { "slowest" } else { "fastest" };
+                m.status = format!("Speed is at its {end}, {}", percent(s));
+                return;
+            }
+            m.tape.speed = next;
+            send(m, TapeCmd::Speed(next));
+            m.status = format!("Speed {}", percent(next));
+        }
+        _ => {
+            let d = if shift { 0.01 } else { 0.02 };
+            m.tape.level = ((m.tape.level + steps as f32 * d) * 100.0).round().clamp(0.0, 100.0) / 100.0;
+            let lv = m.tape.level;
+            send(m, TapeCmd::Level(lv));
+            m.status = format!("Record level {:.0}%", lv * 100.0);
+        }
+    }
+}
+
+/// SHIFT then TAPE: the next T key erases its track.
+pub(super) fn erase_prompt(m: &mut Model) {
+    m.tape.erasing = true;
+    m.status = "Erase which track? Press T1-T4; any other key cancels".into();
+}
+
+/// T1-T4 in tape mode pick the track REC and the edits work on, or erase it after SHIFT+TAPE.
+pub(super) fn t_key(m: &mut Model, i: usize, shift: bool) {
+    if m.tape.erasing {
+        m.tape.erasing = false;
+        if recording_here(m, i) {
+            return;
+        }
+        if m.tape.tape.tracks[i].takes.is_empty() {
+            m.status = format!("Track {} is already empty", i + 1);
+            return;
+        }
+        m.tape.tape.erase(i);
+        tracks_changed(m);
+        m.status = format!("Erased track {}; undo brings it back", i + 1);
+        return;
+    }
+    if shift {
+        m.status = format!("SHIFT + T{} does nothing in tape mode", i + 1);
+        return;
+    }
+    m.overlay = None;
+    m.pages[Mode::Tape.index()] = i;
+    if let Some((_, still)) = m.tape.live.armed
+        && m.tape.live.recording.is_none()
+    {
+        send(m, TapeCmd::Track(i));
+        m.tape.live.armed = Some((i, still));
+    }
+    m.status = format!("Track {}: REC records onto it, LIFT, DROP and SPLIT edit it", i + 1);
+    m.changed();
+}
+
+/// Joins the take under `head` with the one before it, when it has none after it.
+fn join_before(tp: &mut reel_tape::Tape, t: usize, head: i64) -> bool {
+    let tr = &tp.tracks[t];
+    match tr.index_at(head) {
+        Some(k) if k > 0 => {
+            let prev = tr.takes[k - 1].start;
+            tp.join(t, prev)
+        }
+        _ => false,
+    }
+}

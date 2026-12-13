@@ -90,7 +90,23 @@ pub enum Control {
     Encoder(usize),
     /// Close what is open (a list, the MENU, help).
     Back,
+    Rec,
+    Play,
+    Stop,
+    Lift,
+    Drop,
+    Split,
+    /// Jump to the start of the tape (STOP then <<, or Home).
+    ToStart,
+    /// Jump to the end of the last take (STOP then >>, or End).
+    ToEnd,
+    Undo,
+    Redo,
 }
+
+/// The transport and edit buttons, in their row's order.
+pub const TRANSPORT: [Control; 6] =
+    [Control::Rec, Control::Play, Control::Stop, Control::Lift, Control::Drop, Control::Split];
 
 impl Control {
     /// Every control, for tests that walk them all.
@@ -100,6 +116,8 @@ impl Control {
         v.extend([Control::Shift, Control::Menu, Control::Help, Control::OctaveDown, Control::OctaveUp, Control::Back]);
         v.extend((0..8).map(Control::Sound));
         v.extend((0..4).map(Control::Encoder));
+        v.extend(TRANSPORT);
+        v.extend([Control::ToStart, Control::ToEnd, Control::Undo, Control::Redo]);
         v
     }
 
@@ -116,6 +134,16 @@ impl Control {
             Control::OctaveUp => "OCT +".into(),
             Control::Encoder(i) => format!("{} encoder", Hue::ALL[i.min(3)].name()),
             Control::Back => "BACK".into(),
+            Control::Rec => "REC".into(),
+            Control::Play => "PLAY".into(),
+            Control::Stop => "STOP".into(),
+            Control::Lift => "LIFT".into(),
+            Control::Drop => "DROP".into(),
+            Control::Split => "SPLIT".into(),
+            Control::ToStart => "to start".into(),
+            Control::ToEnd => "to end".into(),
+            Control::Undo => "undo".into(),
+            Control::Redo => "redo".into(),
         }
     }
 }

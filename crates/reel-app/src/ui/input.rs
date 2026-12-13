@@ -95,6 +95,13 @@ pub fn control_key(key: Key) -> Option<Control> {
         Key::Num6 => Control::Sound(5),
         Key::Num7 => Control::Sound(6),
         Key::Num8 => Control::Sound(7),
+        Key::Space => Control::Play,
+        Key::R => Control::Rec,
+        Key::Num9 => Control::Lift,
+        Key::Num0 => Control::Drop,
+        Key::Minus => Control::Split,
+        Key::Home => Control::ToStart,
+        Key::End => Control::ToEnd,
         _ => return None,
     })
 }
@@ -292,7 +299,13 @@ impl PanelInput {
             }
             return;
         }
-        if m.ctrl || m.alt || m.command || m.mac_cmd {
+        if m.ctrl || m.command || m.mac_cmd {
+            if key == Key::Z && !repeat {
+                out.push(Action::Press(if m.shift { Control::Redo } else { Control::Undo }));
+            }
+            return;
+        }
+        if m.alt {
             return;
         }
         if let Some((_, i, d)) = ENCODER_KEYS.iter().find(|(k, _, _)| *k == key) {

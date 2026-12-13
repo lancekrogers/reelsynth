@@ -2,6 +2,8 @@ use super::lists::{self, Choice};
 use super::params::{Param, engine_label};
 use super::screens::{self, Slot};
 use super::takeover::{Knob, Takeover};
+use super::tape::{self, TapeState};
+use super::tape_keys;
 use super::types::{Action, Chooser, Control, Mode, Overlay, Source};
 use crate::dirs::Dirs;
 use crate::host::{DeviceLists, Host};
@@ -65,6 +67,7 @@ pub struct Model {
     pub mod_wheel: f32,
     pub level: f32,
     pub save_error: Option<String>,
+    pub tape: TapeState,
 }
 
 impl Model {
@@ -103,6 +106,7 @@ impl Model {
             mod_wheel: 0.0,
             level: 0.0,
             save_error: None,
+            tape: TapeState::default(),
         }
     }
 
@@ -200,15 +204,37 @@ impl Model {
             self.shift_used = true;
         }
         self.shift_latched = false;
+        if self.tape.erasing && !matches!(c, Control::T(_)) {
+            self.tape.erasing = false;
+            self.status = "Erase cancelled".into();
+            if c == Control::Back {
+                return;
+            }
+        }
         match c {
             Control::Mode(m) => self.mode_key(m, shift),
             Control::T(i) => self.t_key(i.min(3), shift),
+            Control::Sound(i) if self.mode == Mode::Tape && self.overlay.is_none() => {
+                tape_keys::trick(self, i.min(7), shift)
+            }
             Control::Sound(i) => self.sound_key_down(i.min(7), shift),
+            Control::OctaveDown if self.mode == Mode::Tape => tape_keys::arrow(self, -1, shift),
+            Control::OctaveUp if self.mode == Mode::Tape => tape_keys::arrow(self, 1, shift),
             Control::OctaveDown => self.octave_by(-1),
             Control::OctaveUp => self.octave_by(1),
             Control::Encoder(i) => lists::encoder_press(self, i),
             Control::Menu => lists::toggle_menu(self),
             Control::Back => self.back(),
+            Control::Rec
+            | Control::Play
+            | Control::Stop
+            | Control::Lift
+            | Control::Drop
+            | Control::Split
+            | Control::ToStart
+            | Control::ToEnd
+            | Control::Undo
+            | Control::Redo => tape_keys::press(self, c, shift),
             Control::Shift | Control::Help => {}
         }
     }
@@ -233,7 +259,7 @@ impl Model {
                 self.help_pressed = None;
             }
             Control::Sound(i) if self.sound_key.is_some_and(|(k, _)| k == i) => self.sound_key = None,
-            _ => {}
+            _ => tape_keys::release(self, c),
         }
     }
 
@@ -254,7 +280,7 @@ impl Model {
         if shift {
             match m {
                 Mode::Synth | Mode::Drum => self.revert(m),
-                Mode::Tape => self.status = format!("Tape erase: {}", screens::TAPE_LATER),
+                Mode::Tape => tape_keys::erase_prompt(self),
                 Mode::Mixer => self.status = format!("Sound path: {}", screens::MIXER_LATER),
             }
             return;
@@ -267,7 +293,11 @@ impl Model {
         }
         self.status = match m {
             Mode::Synth | Mode::Drum => format!("{} mode: {}", m.label(), self.sound().name),
-            Mode::Tape => format!("Tape mode: {}; the keys still play {}", screens::TAPE_LATER, self.sound().name),
+            Mode::Tape => format!(
+                "Tape mode, track {}: REC arms, PLAY plays; the keys play {}",
+                tape::track(self) + 1,
+                self.sound().name
+            ),
             Mode::Mixer => format!("Mixer mode: {}", screens::MIXER_LATER),
         };
         self.changed();
@@ -289,6 +319,10 @@ impl Model {
 
     fn t_key(&mut self, i: usize, shift: bool) {
         if lists::t_confirms(self, i) {
+            return;
+        }
+        if self.mode == Mode::Tape || self.tape.erasing {
+            tape_keys::t_key(self, i, shift);
             return;
         }
         if !self.mode.has_sounds() {
@@ -336,7 +370,7 @@ impl Model {
     }
 
     pub(super) fn later_reason(&self) -> &'static str {
-        if self.mode == Mode::Tape { screens::TAPE_LATER } else { screens::MIXER_LATER }
+        screens::MIXER_LATER
     }
 
     pub(super) fn toggle_module(&mut self, effect: bool) {
@@ -362,7 +396,7 @@ impl Model {
             return;
         }
         if !self.mode.has_sounds() {
-            self.status = format!("Keys 1-8 are tape tricks in {} mode: {}", self.mode.name(), screens::TAPE_LATER);
+            self.status = format!("Keys 1-8 do nothing in {} mode yet: {}", self.mode.name(), screens::MIXER_LATER);
             return;
         }
         if shift {
@@ -402,6 +436,15 @@ impl Model {
             return;
         }
         if lists::turn(self, i, steps) {
+            return;
+        }
+        if self.mode == Mode::Tape {
+            let shift = self.shift();
+            if self.shift_held {
+                self.shift_used = true;
+            }
+            self.shift_latched = false;
+            tape_keys::turn(self, i, steps, shift);
             return;
         }
         let fine = self.shift() && screens::row(self.mode, self.page()).shifted.is_none();
@@ -489,6 +532,7 @@ impl Model {
             self.send(Command::NoteOff { note });
         }
         self.shift_held = false;
+        tape_keys::release_all(self);
     }
 
     fn tick(&mut self, now: f64) {
@@ -502,6 +546,7 @@ impl Model {
         for e in self.host.take_midi() {
             self.midi_event(e);
         }
+        tape::tick(self);
         self.level = self.host.peak().max(self.level * 0.8);
         if self.changed_at.is_some_and(|t| now - t >= SAVE_DELAY) {
             self.save_now();

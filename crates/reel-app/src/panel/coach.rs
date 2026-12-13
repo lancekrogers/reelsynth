@@ -3,7 +3,7 @@ use super::model::Model;
 use super::params::engine_label;
 use super::screens::Slot;
 use super::settings_page::{self, Row};
-use super::types::{Chooser, Hue, Mode, Overlay};
+use super::types::{Chooser, Hue, Overlay};
 
 /// The next useful step in plain words, worked out from the state alone.
 pub fn line(m: &Model) -> String {
@@ -25,9 +25,11 @@ pub fn line(m: &Model) -> String {
         }
         return "SHIFT is latched: the next key does its shifted job".into();
     }
+    if let Some(line) = super::tape::coach(m) {
+        return line;
+    }
     if !m.mode.has_sounds() {
-        let what = if m.mode == Mode::Tape { "The tape" } else { "The mixer" };
-        return format!("{what} comes in a later version; SYNTH or DRUM for sounds");
+        return "The mixer comes in a later version; SYNTH or DRUM for sounds".into();
     }
     let name = &m.sound().name;
     if !m.played {

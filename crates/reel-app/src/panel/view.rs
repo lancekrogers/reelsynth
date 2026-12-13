@@ -2,8 +2,12 @@ use super::coach;
 use super::lists::{self, ListRow};
 use super::model::{Model, note_name};
 use super::screens::{self, Encoder};
+use super::tape::{self, TapeView};
 use super::types::{Control, Mode, Overlay};
 use reel_core::Sound;
+
+/// What keys 1-8 do in tape mode.
+pub const TRICKS: [&str; 8] = ["loop in", "loop out", "loop", "break", "reverse", "chop", "memo", "memo"];
 
 /// How a key or button is lit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +54,11 @@ pub struct View {
     pub sound: Sound,
     pub picture_page: usize,
     pub time: f64,
+    /// Tape position, state, speed and loop, shown in every mode.
+    pub readout: String,
+    pub tape: Option<TapeView>,
+    pub lights: Vec<(Control, Light)>,
+    pub oct_labels: [String; 2],
 }
 
 impl View {
@@ -57,7 +66,8 @@ impl View {
         let shift = m.shift();
         let page = m.page();
         let s = m.sound().clone();
-        let encoders = screens::encoders(m.mode, page, &s, shift);
+        let encoders =
+            if m.mode == Mode::Tape { tape::encoders(m, shift) } else { screens::encoders(m.mode, page, &s, shift) };
         let list = lists::rows(m).map(|(title, rows)| ListView {
             title,
             rows,
@@ -83,9 +93,15 @@ impl View {
                 Light::Off
             },
             list,
-            sound_keys: std::array::from_fn(
-                |i| if sounds { m.bank().slot(i).sound.name.clone() } else { String::new() },
-            ),
+            sound_keys: std::array::from_fn(|i| {
+                if sounds {
+                    m.bank().slot(i).sound.name.clone()
+                } else if m.mode == Mode::Tape {
+                    TRICKS[i].into()
+                } else {
+                    String::new()
+                }
+            }),
             selected_sound: sounds.then(|| m.bank().selected()),
             base_note: m.base_note(),
             octave_label: note_name(m.base_note()),
@@ -96,11 +112,22 @@ impl View {
             sound: s,
             picture_page: if sounds { page } else { 9 },
             time: m.now,
+            readout: tape::readout(m),
+            tape: (m.mode == Mode::Tape).then(|| tape::picture(m)),
+            lights: tape_lights(m),
+            oct_labels: if m.mode == Mode::Tape {
+                ["<< REW".into(), "FWD >>".into()]
+            } else {
+                ["OCT -".into(), "OCT +".into()]
+            },
         }
     }
 
     /// How a control is lit in this view.
     pub fn light(&self, c: Control) -> Light {
+        if let Some((_, l)) = self.lights.iter().find(|(k, _)| *k == c) {
+            return *l;
+        }
         match c {
             Control::Mode(m) if m == self.mode => Light::Lit,
             Control::T(i) if i == self.page => Light::Lit,
@@ -112,4 +139,42 @@ impl View {
             _ => Light::Off,
         }
     }
+}
+
+/// How the transport, edit and trick keys are lit.
+fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
+    let t = &m.tape;
+    let l = &t.live;
+    let on = |b: bool| if b { Light::Lit } else { Light::Off };
+    let mut v = vec![
+        (
+            Control::Rec,
+            if l.recording.is_some() {
+                Light::Lit
+            } else if l.armed.is_some() {
+                Light::Armed
+            } else {
+                Light::Off
+            },
+        ),
+        (Control::Play, on(l.rolling())),
+        (Control::Stop, if t.stop_latched { Light::Armed } else { Light::Off }),
+    ];
+    let tape_mode = m.mode == Mode::Tape;
+    for c in [Control::Lift, Control::Drop, Control::Split] {
+        v.push((c, if tape_mode { Light::Off } else { Light::Dim }));
+    }
+    if tape_mode {
+        v.push((Control::Sound(2), on(l.looping)));
+        v.push((Control::Sound(3), if t.brk_latched { Light::Armed } else { on(l.brk) }));
+        v.push((Control::Sound(4), if t.rev_latched { Light::Armed } else { on(l.trick_reverse) }));
+        for i in [0, 1] {
+            v.push((Control::Sound(i), Light::Off));
+        }
+        for i in 5..8 {
+            v.push((Control::Sound(i), Light::Dim));
+        }
+        v.push((Control::T(tape::track(m)), Light::Lit));
+    }
+    v
 }
