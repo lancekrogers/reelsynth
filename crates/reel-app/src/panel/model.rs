@@ -60,6 +60,8 @@ pub struct Model {
     changed_at: Option<f64>,
     pub dirs: Option<Dirs>,
     pub(super) choices: Vec<Choice>,
+    /// The highlight of the open list was put there by a hand, not by opening the list.
+    pub(super) list_touched: bool,
     pub(super) devices: DeviceLists,
     knobs: [Knob; 4],
     knob_target: Option<(Mode, usize, bool)>,
@@ -118,6 +120,7 @@ impl Model {
             changed_at: None,
             dirs: None,
             choices: Vec::new(),
+            list_touched: false,
             devices: DeviceLists::default(),
             knobs: [Knob::default(); 4],
             knob_target: None,

@@ -33,6 +33,8 @@ pub struct Clock {
     steps: f64,
     running: bool,
     click: Click,
+    /// The tape is rolling: clicks come from its bar lines, not from the count.
+    pub tape_grid: bool,
 }
 
 impl Clock {
@@ -51,6 +53,7 @@ impl Clock {
             steps: 0.0,
             running: false,
             click: Click::new(rate),
+            tape_grid: false,
         }
     }
 
@@ -128,7 +131,9 @@ impl Clock {
     pub fn restart(&mut self) {
         self.steps = 0.0;
         self.running = true;
-        self.click.start(true);
+        if !self.tape_grid {
+            self.click.start(true);
+        }
     }
 
     pub fn running(&self) -> bool {
@@ -152,8 +157,47 @@ impl Clock {
         let before = (self.steps / STEPS_PER_BEAT + 1e-9).floor() as u64;
         self.steps += steps;
         let after = (self.steps / STEPS_PER_BEAT + 1e-9).floor() as u64;
-        if after > before {
+        if after > before && !self.tape_grid {
             self.click.start(after.is_multiple_of(BEATS_PER_BAR));
+        }
+    }
+
+    /// Steps counted since the count started, for going on after a pause.
+    pub fn steps(&self) -> f64 {
+        self.steps
+    }
+
+    /// Counts on from `steps` without a click, as after a MIDI continue.
+    pub fn resume_at(&mut self, steps: f64) {
+        self.steps = steps.max(0.0);
+        self.running = true;
+    }
+
+    /// Tape frames per beat at the tempo set: the beat the tape's bar lines are drawn with.
+    pub fn tape_beat(&self) -> f64 {
+        60.0 / self.bpm.clamp(SLOWEST_BPM, FASTEST_BPM) * reel_tape::RATE as f64
+    }
+
+    /// Mixes the click into `out` on each beat of the tape's grid the head crosses, frame `k`
+    /// moving from `heads[k]` by `speeds[k]`; a head standing on a beat as it starts clicks too.
+    pub fn tape_clicks(&mut self, heads: &[f64], speeds: &[f64], out: &mut [Frame]) {
+        let beat = self.tape_beat();
+        let level = self.metronome.clamp(0.0, 1.0);
+        for ((o, &a), &s) in out.iter_mut().zip(heads).zip(speeds) {
+            if s != 0.0 {
+                let b = a + s;
+                let crossed = if s > 0.0 {
+                    (b / beat).ceil() - (a / beat).ceil()
+                } else {
+                    (a / beat).floor() - (b / beat).floor()
+                };
+                if crossed >= 1.0 {
+                    let at = if s > 0.0 { (a / beat).ceil() } else { (a / beat).floor() };
+                    self.click.start((at as i64).rem_euclid(BEATS_PER_BAR as i64) == 0);
+                    self.steps = at.max(0.0) * STEPS_PER_BEAT;
+                }
+            }
+            self.click.mix(std::slice::from_mut(o), level);
         }
     }
 

@@ -315,3 +315,88 @@ fn sliding_to_another_key_moves_the_sequence_without_restarting_it() {
     let next: Vec<u8> = ons(&mut m, &mut rx, 2 * STEP, 1).into_iter().map(|(_, n)| n).collect();
     assert_eq!(next, vec![71, 72], "it goes on from the third note, a fifth up");
 }
+
+#[test]
+fn midi_continue_goes_on_from_where_stop_left_it_and_start_begins_again() {
+    let (mut m, mut rx) = machine();
+    m.apply(Command::Seq(SeqCmd::Tempo { bpm: 120.0, follows_tape: false, midi_clock: true, metronome: 0.0 }));
+    start(&mut m, note_loop(&[60, 62, 64, 65]), 60);
+    let mut buf = vec![0.0; 64 * 2];
+    let mut pulses = |m: &mut Machine, rx: &mut Consumer<[u8; 3]>, n: usize| {
+        let mut ons = Vec::new();
+        for _ in 0..n {
+            m.apply(Command::Seq(SeqCmd::Pulse));
+            m.render(&mut buf, 2);
+            ons.extend(std::iter::from_fn(|| rx.pop().ok()).filter(|x| x[0] == 0x90).map(|x| x[1]));
+        }
+        ons
+    };
+    assert_eq!(pulses(&mut m, &mut rx, 9), vec![60, 62], "two steps in");
+    m.apply(Command::Seq(SeqCmd::ClockStop));
+    assert!(!m.sequencer().playing());
+    assert_eq!(pulses(&mut m, &mut rx, 12), Vec::<u8>::new(), "clocks while stopped play nothing");
+    m.apply(Command::Seq(SeqCmd::ClockContinue));
+    assert!(m.sequencer().playing(), "continue plays again");
+    assert_eq!(pulses(&mut m, &mut rx, 10), vec![64, 65], "and goes on with the third note, on the same clock grid");
+    m.apply(Command::Seq(SeqCmd::ClockStart));
+    assert_eq!(pulses(&mut m, &mut rx, 1), vec![60], "start begins from the first note");
+    m.apply(Command::Seq(SeqCmd::Stop));
+    m.apply(Command::Seq(SeqCmd::ClockContinue));
+    assert!(!m.sequencer().playing(), "a stop from the panel is not resumed by a continue");
+}
+
+fn rolling_tape(metronome: f32, from: f64, reverse: bool) -> Vec<f32> {
+    let (panel, audio, mut workers) = link(LiveConfig::default());
+    let mut m = Machine::new(RATE, audio);
+    let tracks = std::sync::Arc::new(vec![reel_tape::Track::default(); reel_tape::TRACKS]);
+    panel.set_tape(std::sync::Arc::new(reel_tape::MemStore::new()), tracks, 10 * reel_tape::RATE as i64, None);
+    while workers.pump() {}
+    m.render(&mut [0.0; 2], 2);
+    m.apply(Command::Seq(SeqCmd::Tempo { bpm: 120.0, follows_tape: false, midi_clock: false, metronome }));
+    m.apply(Command::Tape(TapeCmd::Locate(from)));
+    m.apply(Command::Tape(TapeCmd::Play { reverse }));
+    let mut out = vec![0.0; 60_000 * 2];
+    for chunk in out.chunks_mut(256 * 2) {
+        workers.pump();
+        m.render(chunk, 2);
+    }
+    out
+}
+
+fn click_onsets(on: &[f32], off: &[f32]) -> Vec<usize> {
+    let d: Vec<f32> = on.iter().zip(off).step_by(2).map(|(a, b)| a - b).collect();
+    let mut at = Vec::new();
+    let mut quiet = 2_000;
+    // A click starts at phase zero, so its first sample is silent.
+    for (i, x) in d.iter().enumerate() {
+        if x.abs() > 1e-6 {
+            if quiet >= 2_000 {
+                at.push(i - 1);
+            }
+            quiet = 0;
+        } else {
+            quiet += 1;
+        }
+    }
+    at
+}
+
+#[test]
+fn with_the_tape_rolling_the_metronome_clicks_on_the_tapes_beats() {
+    let beat = 22_050.0;
+    let forward = click_onsets(&rolling_tape(1.0, beat / 2.0, false), &rolling_tape(0.0, beat / 2.0, false));
+    let near = |got: &[usize], want: &[usize]| {
+        got.len() >= want.len() && got.iter().zip(want).all(|(g, w)| g.abs_diff(*w) <= 1)
+    };
+    assert!(
+        near(&forward, &[12_000, 36_000]),
+        "half a beat in, the first click waits for the tape's next beat: {forward:?}"
+    );
+    let back = click_onsets(&rolling_tape(1.0, 1.5 * beat, true), &rolling_tape(0.0, 1.5 * beat, true));
+    assert!(near(&back, &[12_000, 36_000]), "backwards it clicks where the head crosses each beat: {back:?}");
+    let from_bar = click_onsets(&rolling_tape(1.0, 0.0, false), &rolling_tape(0.0, 0.0, false));
+    assert!(
+        near(&from_bar, &[0, 24_000, 48_000]),
+        "from the start of the tape the first click is at once: {from_bar:?}"
+    );
+}

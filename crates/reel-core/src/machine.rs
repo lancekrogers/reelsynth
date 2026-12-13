@@ -23,6 +23,8 @@ pub struct Machine {
     clock: Clock,
     tempo_sent: f64,
     seq_was_playing: bool,
+    /// The beat count when a MIDI stop paused the sequence.
+    paused_steps: Option<f64>,
     shared: Arc<SeqShared>,
     midi_out: Option<Producer<[u8; 3]>>,
 }
@@ -59,6 +61,7 @@ impl Machine {
             clock: Clock::new(rate),
             tempo_sent: 0.0,
             seq_was_playing: false,
+            paused_steps: None,
             shared: SeqShared::new(),
             midi_out: None,
         }
@@ -112,11 +115,24 @@ impl Machine {
             }
             SeqCmd::Pulse => {}
             SeqCmd::ClockStart if self.clock.midi_clock => {
+                self.paused_steps = None;
                 seq.restart(out);
                 self.clock.restart();
                 self.clock.clear_nudge();
             }
-            SeqCmd::ClockStop if self.clock.midi_clock => seq.stop(out),
+            SeqCmd::ClockStop if self.clock.midi_clock => {
+                if seq.playing() {
+                    self.paused_steps = Some(self.clock.steps());
+                }
+                seq.pause(out);
+            }
+            SeqCmd::ClockContinue if self.clock.midi_clock => {
+                if seq.resume() {
+                    self.clock.resume_at(self.paused_steps.unwrap_or(0.0));
+                    self.seq_was_playing = true;
+                }
+                self.paused_steps = None;
+            }
             SeqCmd::ClockStart | SeqCmd::ClockStop | SeqCmd::ClockContinue => {}
             SeqCmd::Nudge(pulses) => {
                 let steps = self.clock.nudge(pulses);
@@ -147,7 +163,9 @@ impl Machine {
             }
             let at = from + done;
             self.instrument.render(&mut self.live[at * 2..(at + n) * 2], 2);
-            self.clock.mix_click(&mut self.clicks[at..at + n]);
+            if !self.clock.tape_grid {
+                self.clock.mix_click(&mut self.clicks[at..at + n]);
+            }
             self.clock.frames_passed(n);
             if per_frame > 0.0 {
                 let steps = self.clock.pay(n as f64 * per_frame);
@@ -221,6 +239,7 @@ impl Render for Machine {
         }
         for chunk in out.chunks_mut(MAX_BLOCK * channels) {
             let frames = chunk.len() / channels;
+            self.clock.tape_grid = self.tape.playing();
             self.follow_running();
             self.clicks[..frames].fill([0.0; 2]);
             self.play_keys(0, frames);
@@ -229,6 +248,11 @@ impl Render for Machine {
                 *k = [f[0], f[1]];
             }
             self.tape.process(&self.keys[..frames], &mut self.mixed[..frames]);
+            if self.clock.tape_grid {
+                let (heads, speeds) = self.tape.last_motion(frames);
+                self.clock.tape_clicks(heads, speeds, &mut self.clicks[..frames]);
+                self.shared.beats.store(self.clock.beats(), Ordering::Relaxed);
+            }
             if let Some(feed) = &mut self.samples {
                 feed.tap(&self.mixed[..frames]);
             }

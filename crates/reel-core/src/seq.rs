@@ -70,6 +70,8 @@ pub struct Phrase {
     pub direction: Direction,
     /// Keeps playing after the key is let go.
     pub hold: bool,
+    /// The other kind's swing and hold, put back when it is chosen again.
+    pub kept: (f32, bool),
 }
 
 impl Default for Phrase {
@@ -85,6 +87,7 @@ impl Default for Phrase {
             rotate: 0,
             direction: Direction::Forward,
             hold: false,
+            kept: (0.0, false),
         }
     }
 }
@@ -96,6 +99,17 @@ impl Phrase {
             SeqKind::NoteLoop => self.notes[..self.count as usize].iter().any(|n| *n != REST),
             SeqKind::Steps => self.steps[..self.length as usize].iter().any(|s| s.iter().any(|n| *n != REST)),
         }
+    }
+
+    /// The same sequence playing as `kind`: each kind keeps its own swing and hold.
+    pub fn with_kind(mut self, kind: SeqKind) -> Phrase {
+        if kind != self.kind {
+            let now = (self.swing, self.hold);
+            (self.swing, self.hold) = self.kept;
+            self.kept = now;
+            self.kind = kind;
+        }
+        self
     }
 
     /// Whether the trigger lets step `s` move the note loop on.
@@ -187,6 +201,18 @@ pub struct Sequencer {
     clocked: bool,
     /// Every key was let go; it stops at the next block unless a key comes first (a slide).
     stop_pending: bool,
+    /// Where a MIDI stop left it, for a MIDI continue.
+    paused: Option<Paused>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Paused {
+    latched: bool,
+    root: u8,
+    phase: f64,
+    next: u64,
+    index: usize,
+    backwards: bool,
 }
 
 impl Default for Sequencer {
@@ -216,6 +242,7 @@ impl Sequencer {
             shared: None,
             clocked: false,
             stop_pending: false,
+            paused: None,
         }
     }
 
@@ -286,6 +313,7 @@ impl Sequencer {
     }
 
     fn begin(&mut self, out: &mut impl FnMut(Command)) {
+        self.paused = None;
         self.release_all(out);
         self.playing = true;
         self.phase = 0.0;
@@ -315,6 +343,7 @@ impl Sequencer {
     }
 
     pub fn stop(&mut self, out: &mut impl FnMut(Command)) {
+        self.paused = None;
         self.playing = false;
         self.stop_pending = false;
         self.latched = false;
@@ -335,6 +364,40 @@ impl Sequencer {
     /// Whether `note` is a key the sequencer was given.
     pub fn holds(&self, note: u8) -> bool {
         self.held[..self.held_n].contains(&note)
+    }
+
+    /// Stops, remembering where, so `resume` goes on from the next step.
+    pub fn pause(&mut self, out: &mut impl FnMut(Command)) {
+        if !self.playing {
+            return;
+        }
+        let at = Paused {
+            latched: self.latched,
+            root: self.root,
+            phase: self.phase,
+            next: self.next,
+            index: self.index,
+            backwards: self.backwards,
+        };
+        self.stop(out);
+        self.paused = Some(at);
+    }
+
+    /// Goes on from where `pause` left it; false when nothing was paused.
+    pub fn resume(&mut self) -> bool {
+        let Some(p) = self.paused.take() else { return false };
+        if !self.phrase.has_notes() {
+            return false;
+        }
+        self.latched = p.latched;
+        self.root = p.root;
+        self.phase = p.phase;
+        self.next = p.next;
+        self.index = p.index.min(self.len().saturating_sub(1));
+        self.backwards = p.backwards;
+        self.playing = true;
+        self.stop_pending = false;
+        true
     }
 
     /// Plays again from the first note if playing.

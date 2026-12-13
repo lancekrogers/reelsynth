@@ -166,3 +166,28 @@ fn a_save_that_fails_says_so() {
     assert!(m.save_error.is_some());
     assert!(m.status.starts_with("Not saved:"), "{}", m.status);
 }
+
+#[test]
+fn one_port_chosen_for_midi_in_and_out_is_warned_about() {
+    let tmp = TempDir::new("same-port");
+    let mut l = lists();
+    l.midi_outputs.push(device("fake-midi-out-keys", "Keys 25", "", 0));
+    let host = FakeHost::with(l);
+    let mut p = open(&tmp, &host);
+    let m = &mut p.model;
+    settings_page::open(m);
+    let pick = |m: &mut Model, row: fn(&Row) -> bool, label: &str| {
+        let i = settings_page::rows(m).iter().position(|(r, l)| row(r) && l.label == label).expect(label);
+        settings_page::activate(m, i);
+    };
+    let warned = |m: &Model| settings_page::rows(m).iter().any(|(_, l)| l.label == "Warning");
+    pick(m, |r| matches!(r, Row::Midi(Some(_))), "Keys 25");
+    pick(m, |r| matches!(r, Row::MidiOut(Some(_))), "Sound module");
+    assert!(!warned(m), "different ports: no warning");
+    pick(m, |r| matches!(r, Row::MidiOut(Some(_))), "Keys 25");
+    assert!(settings_page::same_midi_port(m));
+    let w = settings_page::rows(m).into_iter().find(|(_, l)| l.label == "Warning").expect("a warning row");
+    assert!(w.1.detail.contains("come back in"), "{}", w.1.detail);
+    pick(m, |r| matches!(r, Row::MidiOut(None)), "Off");
+    assert!(!warned(m), "the warning goes once the output is off");
+}

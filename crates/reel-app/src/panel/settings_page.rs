@@ -32,6 +32,7 @@ pub fn open(m: &mut Model) {
     let in_use = list.iter().position(|(r, l)| output(r) && l.mark && !l.dim);
     let sel = in_use.or_else(|| list.iter().position(|(r, _)| output(r))).unwrap_or(0);
     m.overlay = Some(Overlay::Settings { sel });
+    m.list_touched = false;
     m.status = "Settings: tap a row, tap it again to choose it; Left and Right change values".into();
 }
 
@@ -101,6 +102,10 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
             ListRow { label: "MIDI output".into(), detail: e.clone(), dim: true, ..ListRow::default() },
         ));
     }
+    if same_midi_port(m) {
+        let warn = "same port as the MIDI keyboard: notes can come back in and play twice";
+        out.push((Row::OutputState, ListRow { label: "Warning".into(), detail: warn.into(), ..ListRow::default() }));
+    }
     out.push((Row::Heading, ListRow::heading("Playing")));
     out.push((Row::KeyVelocity, value("Computer key velocity", format!("{:.0}", m.key_velocity() * 100.0))));
     let tv = match m.touch_velocity() {
@@ -130,6 +135,18 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     out.push((Row::Refresh, action("Look for devices again", "")));
     out.push((Row::Close, action("Close settings", "Close, MENU or Esc")));
     out
+}
+
+/// Whether the MIDI input and output chosen are one port: input and output ids differ, so the
+/// names are compared.
+pub fn same_midi_port(m: &Model) -> bool {
+    let s = &m.settings;
+    let on = |k: &str| s.get(k).is_some_and(|v| v != "off");
+    let name = |k: &str| s.get(k).map(|v| v.trim().to_lowercase()).filter(|v| !v.is_empty());
+    on("midi.input")
+        && on("midi.output")
+        && name("midi.label").is_some()
+        && name("midi.label") == name("midi.output_label")
 }
 
 fn buffer(m: &Model) -> Option<u32> {

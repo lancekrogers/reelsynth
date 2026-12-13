@@ -57,6 +57,8 @@ fn add_an_effect_and_a_modulator_and_hear_them() {
         assert!(w.n < 12, "scrolling the MENU never reaches the effect rows");
     }
     w.step("effect-chooser", "Choose the effect", Press::Row("Choose the effect"));
+    w.step("highlight-delay", "Tap a row twice", Press::Row("Delay"));
+    assert!(w.p.model.overlay.is_some(), "the first tap on the marked row only highlights it");
     w.step("choose-delay", "Tap a row twice", Press::Row("Delay"));
     assert!(w.p.model.overlay.is_none());
     assert_eq!(w.p.model.page(), 2, "choosing an effect shows its screen");

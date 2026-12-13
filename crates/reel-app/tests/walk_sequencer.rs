@@ -66,6 +66,7 @@ fn run_a_sequencer_and_record_it_to_tape() {
         w.p.model.status,
         w.p.model.overlay
     );
+    w.step("highlight-loop", "Note loop", Press::Row("Note loop"));
     w.step("choose-loop", "Note loop", Press::Row("Note loop"));
     assert!(w.coach().contains("Hold SHIFT (or tap it) and play keys"), "{}", w.coach());
 

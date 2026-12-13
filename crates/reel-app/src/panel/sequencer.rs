@@ -122,7 +122,7 @@ pub fn press(m: &mut Model, shift: bool) {
 /// The sequencer chosen from its chooser: on, with its screen.
 pub fn choose(m: &mut Model, kind: SeqKind) {
     edit(m, |p| {
-        p.kind = kind;
+        *p = p.with_kind(kind);
         if !directions(kind).contains(&p.direction) {
             p.direction = Direction::Forward;
         }
@@ -542,14 +542,16 @@ pub fn to_text(p: &Phrase) -> String {
     let steps: Vec<String> = p.steps.iter().map(|s| notes_text(s)).collect();
     let dir = Direction::ALL.iter().position(|d| *d == p.direction).unwrap_or(0);
     format!(
-        "{kind} {} {} {} {:.3} {} {} {dir} {}",
+        "{kind} {} {} {} {:.3}/{:.3} {} {} {dir} {}/{}",
         notes_text(&p.notes[..p.count as usize]),
         steps.join(","),
         p.length,
         p.swing,
+        p.kept.0,
         p.trigger,
         p.rotate,
-        p.hold as u8
+        p.hold as u8,
+        p.kept.1 as u8
     )
 }
 
@@ -575,10 +577,15 @@ pub fn from_text(s: &str) -> Option<Phrase> {
         }
     }
     p.length = length.parse::<u8>().ok()?.clamp(1, STEPS as u8);
-    p.swing = swing.parse::<f32>().ok().filter(|v| v.is_finite())?.clamp(0.0, 1.0);
+    let unit = |t: &str| t.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
+    let (swing, kept_swing) = swing.split_once('/').unwrap_or((swing, swing));
+    p.swing = unit(swing)?;
+    p.kept.0 = unit(kept_swing)?;
     p.trigger = trigger.parse::<u8>().ok()?.min(TRIGGERS.len() as u8 - 1);
     p.rotate = rotate.parse::<u8>().ok()?.min(STEPS as u8 - 1);
     p.direction = *Direction::ALL.get(dir.parse::<usize>().ok()?)?;
+    let (hold, kept_hold) = hold.split_once('/').unwrap_or((hold, hold));
     p.hold = hold == "1";
+    p.kept.1 = kept_hold == "1";
     Some(p)
 }

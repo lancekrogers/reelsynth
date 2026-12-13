@@ -262,3 +262,17 @@ fn the_mode_s_own_sequence_and_the_tempo_reach_the_callback() {
     });
     assert_eq!(count_in, Some(90.0), "the count-in follows the tempo");
 }
+
+#[test]
+fn hold_and_swing_belong_to_each_sequencer_and_old_saved_text_still_loads() {
+    let p = reel_core::seq::Phrase { swing: 0.5, hold: true, ..Default::default() };
+    let grid = p.with_kind(SeqKind::Steps);
+    assert_eq!((grid.swing, grid.hold), (0.0, false), "the step grid starts with its own swing and hold");
+    let grid = reel_core::seq::Phrase { swing: 0.25, ..grid };
+    let back = grid.with_kind(SeqKind::NoteLoop);
+    assert_eq!((back.kind, back.swing, back.hold), (SeqKind::NoteLoop, 0.5, true), "the note loop's come back");
+    assert_eq!(back.with_kind(SeqKind::Steps).swing, 0.25);
+    assert_eq!(from_text(&to_text(&back)), Some(back));
+    let old = from_text("loop 60.62 -,-,-,-,-,-,-,-,-,-,-,-,-,-,-,- 16 0.300 0 0 0 1").expect("the older form loads");
+    assert_eq!((old.swing, old.hold, old.kept), (0.3, true, (0.3, true)), "both kinds take its values");
+}

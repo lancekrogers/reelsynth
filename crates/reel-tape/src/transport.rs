@@ -179,6 +179,7 @@ pub struct Transport {
     click_step: f64,
     click_decay: f64,
     speeds: Vec<f64>,
+    heads: Vec<f64>,
     rec_in: Vec<Frame>,
     tape: Vec<Frame>,
     held: Held,
@@ -226,6 +227,7 @@ impl Transport {
             click_step: 0.0,
             click_decay: (-1.0 / (0.03 * rate)).exp(),
             speeds: vec![0.0; MAX_FRAMES],
+            heads: vec![0.0; MAX_FRAMES],
             rec_in: vec![[0.0; 2]; MAX_FRAMES],
             tape: vec![[0.0; 2]; MAX_FRAMES],
             held: Held { q: [Rec::End; 8], len: 0, lost: 0 },
@@ -245,6 +247,13 @@ impl Transport {
 
     pub fn head(&self) -> f64 {
         self.head
+    }
+
+    /// Where the head was at each frame of the last `process` and how far it moved from there,
+    /// in tape frames: what a click lined up with the tape's bars needs.
+    pub fn last_motion(&self, frames: usize) -> (&[f64], &[f64]) {
+        let n = frames.min(MAX_FRAMES);
+        (&self.heads[..n], &self.speeds[..n])
     }
 
     pub fn capacity(&self) -> i64 {
@@ -533,6 +542,11 @@ impl Transport {
             if self.recording.is_some() && !self.flushing {
                 let Transport { rec, link, held, speeds, rec_in, .. } = self;
                 rec.write_block(&rec_in[i..end], |k| speeds[i + k], RingSink { tx: &mut link.rec, held });
+            }
+            let mut h = self.head;
+            for (at, s) in self.heads[i..end].iter_mut().zip(&self.speeds[i..end]) {
+                *at = h;
+                h += s;
             }
             self.head += self.speeds[i..end].iter().sum::<f64>();
             match event {

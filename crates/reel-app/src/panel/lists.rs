@@ -151,6 +151,7 @@ pub fn open_chooser(m: &mut Model, what: Chooser) {
     }
     m.help = false;
     m.overlay = Some(Overlay::Choose { what, sel: 0 });
+    m.list_touched = false;
     let list = rows(m).map(|(_, r)| r).unwrap_or_default();
     let sel = list.iter().position(|r| r.mark).or_else(|| usable(&list, 0, 1)).unwrap_or(0);
     set_selected(m, sel);
@@ -267,14 +268,16 @@ pub fn row(m: &mut Model, action: RowAction) {
                 }
             }
             set_selected(m, at as usize);
+            m.list_touched = true;
         }
         RowAction::Tap(i) if i < list.len() && !list[i].heading => {
             let menu = matches!(m.overlay, Some(Overlay::Menu { .. } | Overlay::Tapes { .. } | Overlay::Files { .. }));
-            if menu || i == sel {
+            if menu || i == sel && m.list_touched {
                 set_selected(m, i);
                 use_row(m, i, list[i].value);
             } else {
                 set_selected(m, i);
+                m.list_touched = true;
                 m.status = format!("{}: tap again to use it", list[i].label);
             }
         }
