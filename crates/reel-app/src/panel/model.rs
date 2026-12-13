@@ -83,6 +83,10 @@ pub struct Model {
     /// The sampler point the picture is zoomed on.
     pub zoom: Option<usize>,
     pub sampling: Option<super::sampling::Sampling>,
+    pub tempo: super::tempo::Tempo,
+    /// The MIDI output notes go on to, if one is chosen.
+    pub midi_out: Option<Result<String, String>>,
+    pub seq: super::sequencer::SeqState,
 }
 
 impl Model {
@@ -132,6 +136,9 @@ impl Model {
             clip: None,
             zoom: None,
             sampling: None,
+            tempo: Default::default(),
+            midi_out: None,
+            seq: Default::default(),
         }
     }
 
@@ -204,6 +211,7 @@ impl Model {
             }
             Action::Row(r) => lists::row(self, r),
             Action::TapeTouch { lane, at, first } => tape_keys::touch(self, lane, at, first),
+            Action::SeqTap(i) => super::sequencer::grid_tap(self, i),
             Action::Type(c) => super::naming::typed(self, c),
             Action::Tick(now) => self.tick(now),
         }
@@ -214,6 +222,7 @@ impl Model {
             self.shift_held = true;
             self.shift_used = false;
             self.latched_at_press = self.shift_latched;
+            super::sequencer::shift(self, true, false);
             return;
         }
         if self.naming.is_some() {
@@ -252,6 +261,7 @@ impl Model {
                 tape_keys::trick(self, i.min(7), shift)
             }
             Control::Sound(i) => self.sound_key_down(i.min(7), shift),
+            Control::OctaveDown | Control::OctaveUp if super::sequencer::arrow(self, c == Control::OctaveUp) => {}
             Control::OctaveDown if self.mode == Mode::Tape => tape_keys::arrow(self, -1, shift),
             Control::OctaveUp if self.mode == Mode::Tape => tape_keys::arrow(self, 1, shift),
             Control::OctaveDown => self.octave_by(-1),
@@ -266,7 +276,11 @@ impl Model {
             }
             Control::Sample if self.sampling.is_some() => super::sampling::close(self),
             Control::Sample => super::sampling::open(self, if shift { 2 } else { 0 }),
-            Control::Tempo | Control::Seq => self.status = format!("{} comes with the sequencers", c.label()),
+            Control::Tempo => super::tempo::press(self),
+            Control::Seq if matches!(self.overlay, Some(Overlay::Choose { what: Chooser::Sequencer, .. })) => {
+                lists::row(self, super::types::RowAction::Activate)
+            }
+            Control::Seq => super::sequencer::press(self, shift),
             Control::Rec
             | Control::Play
             | Control::Stop
@@ -283,6 +297,10 @@ impl Model {
 
     fn release(&mut self, c: Control) {
         match c {
+            Control::Shift if self.shift_held && self.seq.entering => {
+                self.shift_held = false;
+                super::sequencer::shift(self, false, !self.shift_used);
+            }
             Control::Shift if self.shift_held => {
                 self.shift_held = false;
                 if !self.shift_used {
@@ -308,6 +326,7 @@ impl Model {
     fn back(&mut self) {
         if self.help {
             self.help = false;
+        } else if self.overlay.is_none() && super::sequencer::back(self) {
         } else if matches!(self.overlay, Some(Overlay::Files { .. }))
             || self.overlay.is_none() && self.sampling.is_some()
         {
@@ -333,6 +352,7 @@ impl Model {
             return;
         }
         self.overlay = None;
+        super::sequencer::close_screens(self);
         self.mode = m;
         if m.has_sounds() && self.sound_mode != m {
             self.sound_mode = m;
@@ -493,6 +513,19 @@ impl Model {
             super::sampling::turn(self, i, steps);
             return;
         }
+        if self.tempo.screen || self.seq.screen && !self.seq.entering {
+            let shift = self.shift();
+            if self.shift_held {
+                self.shift_used = true;
+            }
+            self.shift_latched = false;
+            if self.tempo.screen {
+                super::tempo::turn(self, i, steps, shift);
+            } else {
+                super::sequencer::turn(self, i, steps, shift);
+            }
+            return;
+        }
         if self.mode == Mode::Tape {
             let shift = self.shift();
             if self.shift_held {
@@ -548,6 +581,9 @@ impl Model {
             return;
         }
         let note = (self.base_note() + key).clamp(0, 127) as u8;
+        if self.seq.entering && self.shift_held {
+            self.shift_used = true;
+        }
         super::sampler::key(self, note);
         if self.sampling.as_ref().is_some_and(|s| s.holder.is_none()) {
             let mute = super::sampling::key_down(self);
@@ -582,6 +618,9 @@ impl Model {
             let (_, note) = self.held.remove(i);
             if !self.held.iter().any(|(_, n)| *n == note) {
                 self.send(Command::NoteOff { note });
+            }
+            if self.seq.entering {
+                super::sequencer::entered(self, note);
             }
         }
     }
@@ -625,6 +664,7 @@ impl Model {
 
     fn midi_event(&mut self, e: MidiEvent) {
         match e {
+            MidiEvent::NoteOff { note, .. } if self.seq.entering => super::sequencer::entered(self, note),
             MidiEvent::NoteOn { note, velocity, .. } => {
                 self.played = true;
                 self.last_note = Some((note, velocity as f32 / 127.0));

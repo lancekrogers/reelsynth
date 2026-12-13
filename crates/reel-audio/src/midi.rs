@@ -23,6 +23,11 @@ pub enum MidiEvent {
         channel: u8,
         value: u16,
     },
+    /// Clock pulse, 24 to the beat.
+    Clock,
+    Start,
+    Continue,
+    Stop,
     Other,
 }
 
@@ -53,10 +58,17 @@ fn data_len(status: u8) -> u8 {
 impl Parser {
     pub fn push(&mut self, byte: u8) -> Option<MidiEvent> {
         if byte >= 0xF8 {
-            if byte == 0xFF {
-                *self = Parser::default();
-            }
-            return None;
+            return match byte {
+                0xF8 => Some(MidiEvent::Clock),
+                0xFA => Some(MidiEvent::Start),
+                0xFB => Some(MidiEvent::Continue),
+                0xFC => Some(MidiEvent::Stop),
+                0xFF => {
+                    *self = Parser::default();
+                    None
+                }
+                _ => None,
+            };
         }
         if byte >= 0xF0 {
             self.status = None;
@@ -106,7 +118,7 @@ const CLIENT: &str = "reelsynth";
 
 fn client() -> Result<midir::MidiInput, String> {
     let mut input = midir::MidiInput::new(CLIENT).map_err(|e| e.to_string())?;
-    input.ignore(midir::Ignore::Sysex | midir::Ignore::ActiveSense | midir::Ignore::Time);
+    input.ignore(midir::Ignore::Sysex | midir::Ignore::ActiveSense);
     Ok(input)
 }
 

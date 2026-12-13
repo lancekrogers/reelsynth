@@ -39,6 +39,9 @@ pub enum Cmd {
     MoveLoop,
     Tapes,
     LiftAll,
+    SeqChooser,
+    Tempo,
+    Sample,
 }
 
 const TAPE_CONTROLS: [Control; 15] = [
@@ -130,6 +133,9 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     }
     head(&mut out, "Play");
     out.push((Cmd::PlayNote, row("Play a note", "tap the keyboard strip, or keys A to K")));
+    out.push((Cmd::SeqChooser, row("Sequencer: note loop or step grid", "SHIFT then SEQ, or Shift+F11")));
+    out.push((Cmd::Tempo, row("Tempo, tap tempo and metronome", "TEMPO, or F10")));
+    out.push((Cmd::Sample, row("Sample a sound into this one", "SAMPLE, or F9")));
     if m.mode != Mode::Tape {
         out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
         out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
@@ -233,6 +239,9 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         }
         Cmd::Revert => shifted(m, Control::Mode(m.sound_mode)),
         Cmd::Randomise => lists::randomise(m),
+        Cmd::SeqChooser => lists::open_chooser(m, super::types::Chooser::Sequencer),
+        Cmd::Tempo => super::tempo::press(m),
+        Cmd::Sample => super::sampling::open(m, 0),
         Cmd::Help => press(m, Control::Help),
         Cmd::Settings => super::settings_page::open(m),
         Cmd::TapeErase => shifted(m, Control::Mode(Mode::Tape)),
@@ -243,7 +252,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::CountIn => {
             m.tape.count_in = !m.tape.count_in;
             let beats = super::tape::beats(m);
-            super::tape::send(m, reel_tape::TapeCmd::CountIn { beats, bpm: 120.0 });
+            super::tape::send(m, reel_tape::TapeCmd::CountIn { beats, bpm: m.tempo.bpm as f32 });
             m.status = format!("Count-in before recording {}", if m.tape.count_in { "on" } else { "off" });
         }
         Cmd::Rewind => press(m, Control::OctaveDown),

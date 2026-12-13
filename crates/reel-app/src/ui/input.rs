@@ -226,6 +226,14 @@ impl PanelInput {
         } else if let Some(c) = l.control_at(p) {
             out.push(Action::Press(c));
             Grab::Control(c)
+        } else if let Some(i) = v
+            .seq
+            .as_ref()
+            .filter(|s| s.kind == Some(reel_core::seq::SeqKind::Steps) && v.list.is_none())
+            .and_then(|_| super::seq_pictures::cell_at(l.picture(), p))
+        {
+            out.push(Action::SeqTap(i));
+            Grab::Nothing
         } else if let Some((lane, at)) = l.lane_at(p).filter(|_| v.tape.is_some() && v.list.is_none()) {
             out.push(Action::TapeTouch { lane, at, first: true });
             Grab::Lane(lane)

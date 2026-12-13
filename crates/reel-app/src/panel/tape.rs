@@ -240,7 +240,12 @@ pub fn attach(m: &mut Model) {
     l.set_tape(t.shared_store(), t.snapshot(), t.capacity, t.folder().map(|p| p.to_path_buf()));
     let (s, lv, beats, style) = (m.tape.speed, m.tape.level, beats(m), m.tape.tape.style);
     let live = m.tape.live;
-    for c in [TapeCmd::Speed(s), TapeCmd::Level(lv), TapeCmd::CountIn { beats, bpm: 120.0 }, TapeCmd::Style(style)] {
+    for c in [
+        TapeCmd::Speed(s),
+        TapeCmd::Level(lv),
+        TapeCmd::CountIn { beats, bpm: m.tempo.bpm as f32 },
+        TapeCmd::Style(style),
+    ] {
         send(m, c);
     }
     if let (Some(a), Some(b)) = (live.loop_in, live.loop_out) {
@@ -508,6 +513,8 @@ pub struct TapeView {
     pub right: String,
     /// What the lift buffer holds, in words.
     pub lifted: String,
+    /// Where bars start, as fractions of the width, while the tempo follows the tape.
+    pub bars: Vec<f32>,
 }
 
 pub fn picture(m: &Model) -> TapeView {
@@ -537,7 +544,22 @@ pub fn picture(m: &Model) -> TapeView {
         left: clock(start),
         right: clock(start + span),
         lifted: lifted_words(&t.tape),
+        bars: bars(m, start, span),
     }
+}
+
+/// Bar lines over the tape: a bar is 16 sixteenths at the tempo set, the same length of tape
+/// whatever its speed, since the tempo moves with it.
+fn bars(m: &Model, start: f64, span: f64) -> Vec<f32> {
+    if !m.tempo.follows_tape || m.tempo.midi_clock {
+        return Vec::new();
+    }
+    let bar = 4.0 * 60.0 / m.tempo.bpm * RATE as f64;
+    if !bar.is_finite() || bar <= 0.0 || span / bar > 64.0 {
+        return Vec::new();
+    }
+    let first = (start / bar).ceil() as i64;
+    (first..).map(|k| k as f64 * bar).take_while(|p| *p < start + span).map(|p| ((p - start) / span) as f32).collect()
 }
 
 /// The lift buffer by where it came from and how long it is.

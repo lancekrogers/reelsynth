@@ -233,6 +233,16 @@ impl Transport {
         }
     }
 
+    /// The speed set, whatever the tape is doing.
+    pub fn speed(&self) -> f64 {
+        self.speed
+    }
+
+    /// Whether the tape plays (forward or back), not winding or stopped.
+    pub fn playing(&self) -> bool {
+        self.state == PLAYING
+    }
+
     pub fn head(&self) -> f64 {
         self.head
     }

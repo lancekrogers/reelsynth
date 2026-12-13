@@ -19,6 +19,9 @@ pub fn line(m: &Model) -> String {
     if let Some(line) = super::sampling::coach(m) {
         return line;
     }
+    if let Some(line) = super::tempo::coach(m).or_else(|| super::sequencer::coach(m)) {
+        return line;
+    }
     if m.audio.is_err() {
         return "No sound output: tap MENU, then Settings, to choose one".into();
     }

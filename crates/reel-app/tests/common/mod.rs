@@ -69,6 +69,7 @@ pub fn lists() -> DeviceLists {
             device("fake:usb-in", "USB audio interface", "48000 Hz, 4 ch", 4),
         ],
         midi: vec![device("fake-midi-1", "Keys 25", "", 0)],
+        midi_outputs: vec![device("fake-midi-out-1", "Sound module", "", 0)],
         problems: Vec::new(),
     }
 }

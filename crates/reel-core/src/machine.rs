@@ -1,8 +1,13 @@
+use crate::clock::Clock;
 use crate::instrument::{Command, Instrument, MAX_BLOCK, Render};
 use crate::samples::SampleFeed;
+use crate::seq::{SeqCmd, SeqShared, Sequencer};
 use reel_dsp::Frame;
 use reel_tape::Transport;
 use reel_tape::live::LiveAudio;
+use rtrb::Producer;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// The instrument played into the tape: the keys' sound is recorded when a track records and
 /// heard with the tape's playback.
@@ -13,6 +18,31 @@ pub struct Machine {
     keys: Vec<Frame>,
     mixed: Vec<Frame>,
     samples: Option<SampleFeed>,
+    clicks: Vec<Frame>,
+    seq: Sequencer,
+    clock: Clock,
+    tempo_sent: f64,
+    seq_was_playing: bool,
+    shared: Arc<SeqShared>,
+    midi_out: Option<Producer<[u8; 3]>>,
+}
+
+/// Plays `c` and passes notes to the MIDI output.
+fn emit(instrument: &mut Instrument, midi: &mut Option<Producer<[u8; 3]>>, c: Command) {
+    if let Some(p) = midi {
+        let msg = match c {
+            Command::NoteOn { note, velocity } => {
+                Some([0x90, note.min(127), (velocity * 127.0).round().clamp(1.0, 127.0) as u8])
+            }
+            Command::NoteOff { note } => Some([0x80, note.min(127), 0]),
+            Command::AllNotesOff => Some([0xB0, 123, 0]),
+            _ => None,
+        };
+        if let Some(m) = msg {
+            let _ = p.push(m);
+        }
+    }
+    instrument.apply(c);
 }
 
 impl Machine {
@@ -24,7 +54,115 @@ impl Machine {
             keys: vec![[0.0; 2]; MAX_BLOCK],
             mixed: vec![[0.0; 2]; MAX_BLOCK],
             samples: None,
+            clicks: vec![[0.0; 2]; MAX_BLOCK],
+            seq: Sequencer::new(),
+            clock: Clock::new(rate),
+            tempo_sent: 0.0,
+            seq_was_playing: false,
+            shared: SeqShared::new(),
+            midi_out: None,
         }
+        .shared_now()
+    }
+
+    fn shared_now(mut self) -> Machine {
+        self.seq.share(self.shared.clone());
+        self
+    }
+
+    /// The same machine sending the notes it plays to a MIDI output through `out`.
+    pub fn with_midi_out(mut self, out: Producer<[u8; 3]>) -> Machine {
+        self.midi_out = Some(out);
+        self
+    }
+
+    /// What the panel reads back about the sequencer and the tempo.
+    pub fn seq_shared(&self) -> Arc<SeqShared> {
+        self.shared.clone()
+    }
+
+    pub fn sequencer(&self) -> &Sequencer {
+        &self.seq
+    }
+
+    fn seq_cmd(&mut self, c: SeqCmd) {
+        let (seq, inst, midi) = (&mut self.seq, &mut self.instrument, &mut self.midi_out);
+        let out = &mut |c| emit(inst, midi, c);
+        match c {
+            SeqCmd::Phrase(p) => seq.set_phrase(p, out),
+            SeqCmd::Arm(on) => seq.arm(on, out),
+            SeqCmd::Entry(on) => seq.set_entry(on),
+            SeqCmd::Start(root) => seq.start_latched(root, out),
+            SeqCmd::Stop => seq.stop(out),
+            SeqCmd::Tempo { bpm, follows_tape, midi_clock, metronome } => {
+                if bpm.is_finite() {
+                    self.clock.bpm = bpm.clamp(crate::clock::SLOWEST_BPM, crate::clock::FASTEST_BPM);
+                }
+                self.clock.follows_tape = follows_tape;
+                self.clock.midi_clock = midi_clock;
+                self.clock.metronome = if metronome.is_finite() { metronome.clamp(0.0, 1.0) } else { 0.0 };
+            }
+            SeqCmd::Pulse if self.clock.midi_clock => {
+                let steps = self.clock.pulse();
+                seq.advance(steps, out);
+                self.clock.count(steps);
+            }
+            SeqCmd::Pulse => {}
+            SeqCmd::ClockStart if self.clock.midi_clock => {
+                seq.restart(out);
+                self.clock.restart();
+            }
+            SeqCmd::ClockStop if self.clock.midi_clock => seq.stop(out),
+            SeqCmd::ClockStart | SeqCmd::ClockStop | SeqCmd::ClockContinue => {}
+            SeqCmd::Nudge(pulses) => {
+                let steps = self.clock.nudge(pulses);
+                seq.advance(steps, out);
+                self.clock.count(steps);
+            }
+        }
+    }
+
+    /// Plays `frames` of the keys into `self.live` from `from`, stopping at every sequencer event
+    /// and beat so each lands on its frame.
+    fn play_keys(&mut self, from: usize, frames: usize) {
+        let bpm = self.clock.effective(self.tape.speed());
+        if bpm != self.tempo_sent {
+            self.instrument.apply(Command::Tempo(bpm));
+            self.tempo_sent = bpm;
+            self.shared.bpm.store(bpm.to_bits(), Ordering::Relaxed);
+        }
+        let per_frame = self.clock.steps_per_frame(bpm);
+        let mut done = 0;
+        while done < frames {
+            let mut n = frames - done;
+            if per_frame > 0.0 {
+                let until = self.seq.until_next().min(self.clock.until_beat());
+                if until.is_finite() {
+                    n = n.min(((until / per_frame - 1e-6).ceil() as usize).max(1));
+                }
+            }
+            let at = from + done;
+            self.instrument.render(&mut self.live[at * 2..(at + n) * 2], 2);
+            self.clock.mix_click(&mut self.clicks[at..at + n]);
+            self.clock.frames_passed(n);
+            if per_frame > 0.0 {
+                let steps = self.clock.pay(n as f64 * per_frame);
+                let (seq, inst, midi) = (&mut self.seq, &mut self.instrument, &mut self.midi_out);
+                seq.advance(steps, &mut |c| emit(inst, midi, c));
+                self.clock.count(steps);
+            }
+            done += n;
+        }
+    }
+
+    fn follow_running(&mut self) {
+        let playing = self.seq.playing();
+        if playing && !self.seq_was_playing {
+            self.clock.restart();
+        }
+        self.seq_was_playing = playing;
+        self.clock.run(playing || self.tape.playing());
+        self.shared.beats.store(self.clock.beats(), Ordering::Relaxed);
     }
 
     /// The same machine taking recordings for its samplers from `feed`.
@@ -51,7 +189,22 @@ impl Render for Machine {
         }
         match cmd {
             Command::Tape(c) => self.tape.apply(c),
-            c => self.instrument.apply(c),
+            Command::Seq(c) => self.seq_cmd(c),
+            Command::Tempo(bpm) => self.seq_cmd(SeqCmd::Tempo {
+                bpm,
+                follows_tape: self.clock.follows_tape,
+                midi_clock: self.clock.midi_clock,
+                metronome: self.clock.metronome,
+            }),
+            Command::NoteOn { note, .. } if self.seq.takes_keys() => {
+                let (seq, inst, midi) = (&mut self.seq, &mut self.instrument, &mut self.midi_out);
+                seq.key(note, true, &mut |c| emit(inst, midi, c));
+            }
+            Command::NoteOff { note } if self.seq.holds(note) => {
+                let (seq, inst, midi) = (&mut self.seq, &mut self.instrument, &mut self.midi_out);
+                seq.key(note, false, &mut |c| emit(inst, midi, c));
+            }
+            c => emit(&mut self.instrument, &mut self.midi_out, c),
         }
     }
 
@@ -62,14 +215,20 @@ impl Render for Machine {
         }
         for chunk in out.chunks_mut(MAX_BLOCK * channels) {
             let frames = chunk.len() / channels;
-            let live = &mut self.live[..frames * 2];
-            self.instrument.render(live, 2);
+            self.follow_running();
+            self.clicks[..frames].fill([0.0; 2]);
+            self.play_keys(0, frames);
+            let live = &self.live[..frames * 2];
             for (k, f) in self.keys[..frames].iter_mut().zip(live.as_chunks::<2>().0) {
                 *k = [f[0], f[1]];
             }
             self.tape.process(&self.keys[..frames], &mut self.mixed[..frames]);
             if let Some(feed) = &mut self.samples {
                 feed.tap(&self.mixed[..frames]);
+            }
+            for (m, c) in self.mixed[..frames].iter_mut().zip(&self.clicks[..frames]) {
+                m[0] += c[0];
+                m[1] += c[1];
             }
             for (frame, m) in chunk.chunks_mut(channels).zip(&self.mixed[..frames]) {
                 if channels == 1 {

@@ -210,6 +210,8 @@ pub enum Action {
     },
     Row(RowAction),
     /// A tap or drag on the tape picture: which lane, and how far across, 0 to 1.
+    /// A tap on step `0` to `15` of the step grid's picture.
+    SeqTap(usize),
     TapeTouch {
         lane: usize,
         at: f32,
@@ -233,6 +235,7 @@ pub enum Chooser {
     },
     Effect,
     Modulator,
+    Sequencer,
 }
 
 /// What covers the screen, if anything.

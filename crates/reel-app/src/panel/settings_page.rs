@@ -14,6 +14,7 @@ pub enum Row {
     InputChannels,
     Midi(Option<String>),
     MidiChannel,
+    MidiOut(Option<String>),
     KeyVelocity,
     TouchVelocity,
     Takeover,
@@ -90,6 +91,16 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     let midi = s.get("midi.input").filter(|v| *v != "off");
     device_rows(&mut out, &m.devices.midi, midi, s.get("midi.label"), ("Off", "no MIDI input"), Row::Midi);
     out.push((Row::MidiChannel, value("MIDI channel", channel_text(midi_channel(m)))));
+    out.push((Row::Heading, ListRow::heading("MIDI output (notes played and sequenced)")));
+    let midi_out = s.get("midi.output").filter(|v| *v != "off");
+    let none = ("Off", "notes stay here");
+    device_rows(&mut out, &m.devices.midi_outputs, midi_out, s.get("midi.output_label"), none, Row::MidiOut);
+    if let (Some(_), Some(Err(e))) = (midi_out, &m.midi_out) {
+        out.push((
+            Row::OutputState,
+            ListRow { label: "MIDI output".into(), detail: e.clone(), dim: true, ..ListRow::default() },
+        ));
+    }
     out.push((Row::Heading, ListRow::heading("Playing")));
     out.push((Row::KeyVelocity, value("Computer key velocity", format!("{:.0}", m.key_velocity() * 100.0))));
     let tv = match m.touch_velocity() {
@@ -151,7 +162,11 @@ pub fn apply_output(m: &mut Model) {
         m.send_sound();
         super::tape::attach(m);
     }
+    super::sequencer::attach(m);
     super::sampling::reopen(m);
+    if m.audio.is_ok() && m.settings.get("midi.output").is_some_and(|v| v != "off") {
+        apply_midi_out(m);
+    }
 }
 
 /// Opens the MIDI input the settings name, if any.
@@ -177,6 +192,17 @@ pub fn apply_midi(m: &mut Model) {
     };
 }
 
+/// Sends notes on to the MIDI output the settings name, if any.
+pub fn apply_midi_out(m: &mut Model) {
+    m.midi_out = match m.settings.get("midi.output").filter(|v| *v != "off").map(str::to_string) {
+        None => {
+            m.host.close_midi_out();
+            None
+        }
+        Some(id) => Some(m.host.open_midi_out(&id)),
+    };
+}
+
 pub fn activate(m: &mut Model, i: usize) {
     let Some((row, r)) = rows(m).get(i).cloned() else { return };
     match row {
@@ -197,6 +223,16 @@ pub fn activate(m: &mut Model, i: usize) {
                 None => "MIDI input off".into(),
                 Some(Ok(name)) => format!("MIDI keyboard: {name}; play it"),
                 Some(Err(e)) => format!("MIDI: {e}"),
+            };
+        }
+        Row::MidiOut(id) => {
+            m.settings.set("midi.output", Some(id.as_deref().unwrap_or("off")));
+            m.settings.set("midi.output_label", id.as_ref().map(|_| r.label.as_str()));
+            apply_midi_out(m);
+            m.status = match &m.midi_out {
+                None => "MIDI output off".into(),
+                Some(Ok(name)) => format!("Notes played and sequenced go to {name} too"),
+                Some(Err(e)) => format!("MIDI output: {e}"),
             };
         }
         Row::Input(id) => {

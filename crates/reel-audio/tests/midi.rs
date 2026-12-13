@@ -19,6 +19,7 @@ fn running_status_and_real_time_bytes_inside_a_message() {
     assert_eq!(
         got,
         vec![
+            MidiEvent::Clock,
             MidiEvent::NoteOn { channel: 1, note: 60, velocity: 100 },
             MidiEvent::NoteOn { channel: 1, note: 62, velocity: 90 },
             MidiEvent::NoteOff { channel: 1, note: 64 },
@@ -45,4 +46,11 @@ fn sysex_and_garbage_never_panic_or_leak_into_notes() {
     assert!(parse(&[1, 2, 3, 0xF7, 60]).is_empty());
     let all: Vec<u8> = (0..=255u8).cycle().take(4096).collect();
     let _ = parse(&all);
+}
+
+#[test]
+fn clock_start_continue_and_stop_are_their_own_messages() {
+    let got = parse(&[0xFA, 0xF8, 0xF8, 0xFC, 0xFB, 0xF9, 0xFD]);
+    use MidiEvent::*;
+    assert_eq!(got, vec![Start, Clock, Clock, Stop, Continue]);
 }

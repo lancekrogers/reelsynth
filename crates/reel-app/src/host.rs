@@ -3,6 +3,7 @@
 
 use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Sender, Senders};
 use reel_core::samples::{SampleLink, sample_link};
+use reel_core::seq::{SeqCmd, SeqShared};
 use reel_core::{Command, Machine};
 use reel_dsp::Frame;
 use reel_dsp::sample::Sample;
@@ -17,6 +18,7 @@ pub struct DeviceLists {
     pub outputs: Vec<DeviceEntry>,
     pub inputs: Vec<DeviceEntry>,
     pub midi: Vec<DeviceEntry>,
+    pub midi_outputs: Vec<DeviceEntry>,
     /// Why a list could not be read, if one could not.
     pub problems: Vec<String>,
 }
@@ -57,7 +59,16 @@ pub trait Host {
     /// What went wrong with the sound being recorded since sampling opened: the input stopped,
     /// or frames were lost.
     fn input_trouble(&mut self) -> Option<String>;
+    /// What the open output's sequencer and clock report.
+    fn seq_shared(&self) -> Option<Arc<SeqShared>>;
+    /// Sends the notes played on to MIDI output `id` (from now, and with each output opened);
+    /// returns its name.
+    fn open_midi_out(&mut self, id: &str) -> Result<String, String>;
+    fn close_midi_out(&mut self);
 }
+
+/// Room for notes on their way to a MIDI output.
+const MIDI_OUT_RING: usize = 512;
 
 /// Whether a message is on the chosen channel (every channel when none is chosen).
 pub fn on_channel(e: &MidiEvent, channel: Option<u8>) -> bool {
@@ -66,6 +77,7 @@ pub fn on_channel(e: &MidiEvent, channel: Option<u8>) -> bool {
         | MidiEvent::NoteOff { channel, .. }
         | MidiEvent::ControlChange { channel, .. }
         | MidiEvent::PitchBend { channel, .. } => *channel,
+        MidiEvent::Clock | MidiEvent::Start | MidiEvent::Continue | MidiEvent::Stop => return true,
         MidiEvent::Other => return false,
     };
     channel.is_none_or(|want| want == c)
@@ -79,6 +91,10 @@ pub fn midi_command(e: MidiEvent) -> Option<Command> {
         }
         MidiEvent::NoteOff { note, .. } => Some(Command::NoteOff { note }),
         MidiEvent::PitchBend { value, .. } => Some(Command::Bend(MidiEvent::bend_amount(value))),
+        MidiEvent::Clock => Some(Command::Seq(SeqCmd::Pulse)),
+        MidiEvent::Start => Some(Command::Seq(SeqCmd::ClockStart)),
+        MidiEvent::Continue => Some(Command::Seq(SeqCmd::ClockContinue)),
+        MidiEvent::Stop => Some(Command::Seq(SeqCmd::ClockStop)),
         _ => None,
     }
 }
@@ -100,6 +116,10 @@ pub struct DeviceHost {
     last_sample: Option<Arc<Sample>>,
     input: Option<reel_audio::Input>,
     rate: Option<u32>,
+    shared: Option<Arc<SeqShared>>,
+    midi_out: Option<reel_audio::MidiOut>,
+    midi_out_id: Option<String>,
+    midi_from: Option<rtrb::Consumer<[u8; 3]>>,
 }
 
 impl Host for DeviceHost {
@@ -117,6 +137,10 @@ impl Host for DeviceHost {
             Ok(v) => lists.midi = v,
             Err(e) => lists.problems.push(format!("MIDI: {e}")),
         }
+        match reel_audio::list_midi_outputs() {
+            Ok(v) => lists.midi_outputs = v,
+            Err(e) => lists.problems.push(format!("MIDI out: {e}")),
+        }
         lists
     }
 
@@ -127,15 +151,22 @@ impl Host for DeviceHost {
             &mut |rate| {
                 let (panel, audio, workers) = link(LiveConfig::default());
                 let (samples, feed) = sample_link(rate);
-                made = Some((panel, workers, samples));
-                Machine::new(rate as f32, audio).with_samples(feed)
+                let (to_midi, from) = rtrb::RingBuffer::new(MIDI_OUT_RING);
+                let machine = Machine::new(rate as f32, audio).with_samples(feed).with_midi_out(to_midi);
+                made = Some((panel, workers, samples, machine.seq_shared(), from));
+                machine
             },
             opts,
         )
         .map_err(|e| e.to_string())?;
-        let Some((panel, workers, mut samples)) = made else {
+        let Some((panel, workers, mut samples, shared, from)) = made else {
             return Err("the output started without a tape".into());
         };
+        self.shared = Some(shared);
+        self.midi_from = Some(from);
+        if let Some(id) = self.midi_out_id.clone() {
+            let _ = self.open_midi_out(&id);
+        }
         samples.send(self.last_sample.clone());
         self.samples = Some(samples);
         self.rate = Some(output.info.sample_rate);
@@ -163,6 +194,9 @@ impl Host for DeviceHost {
         self.threads = None;
         self.samples = None;
         self.rate = None;
+        self.shared = None;
+        self.midi_out = None;
+        self.midi_from = None;
         if let Some(l) = self.live.take() {
             self.leftover.extend(l.notes());
         }
@@ -182,7 +216,9 @@ impl Host for DeviceHost {
             {
                 s.send(c);
             }
-            let _ = tx.push(e);
+            if !matches!(e, MidiEvent::Clock | MidiEvent::Start | MidiEvent::Continue | MidiEvent::Stop) {
+                let _ = tx.push(e);
+            }
         })?;
         let label = conn.label.clone();
         self.midi = Some(conn);
@@ -238,6 +274,28 @@ impl Host for DeviceHost {
 
     fn close_input(&mut self) {
         self.input = None;
+    }
+
+    fn seq_shared(&self) -> Option<Arc<SeqShared>> {
+        self.shared.clone()
+    }
+
+    fn open_midi_out(&mut self, id: &str) -> Result<String, String> {
+        self.midi_out = None;
+        self.midi_out_id = Some(id.to_string());
+        let Some(mut from) = self.midi_from.take() else {
+            return Err("it opens with the sound output".into());
+        };
+        while from.pop().is_ok() {}
+        let out = reel_audio::open_midi_output(id, from)?;
+        let label = out.label.clone();
+        self.midi_out = Some(out);
+        Ok(label)
+    }
+
+    fn close_midi_out(&mut self) {
+        self.midi_out = None;
+        self.midi_out_id = None;
     }
 
     fn input_trouble(&mut self) -> Option<String> {
@@ -315,6 +373,11 @@ pub struct Fake {
     pub inputs_opened: Vec<String>,
     /// What `input_trouble` reports.
     pub input_trouble: Option<String>,
+    shared: Option<Arc<SeqShared>>,
+    midi_from: Option<rtrb::Consumer<[u8; 3]>>,
+    pub midi_out_open: Option<String>,
+    /// What reached the open MIDI output.
+    pub midi_sent: Vec<[u8; 3]>,
 }
 
 impl FakeHost {
@@ -337,6 +400,16 @@ impl FakeHost {
                 b.pull_into(chunk);
             }
         }
+        let open = f.midi_out_open.is_some();
+        let mut sent = Vec::new();
+        if let Some(from) = f.midi_from.as_mut() {
+            while let Ok(m) = from.pop() {
+                if open {
+                    sent.push(m);
+                }
+            }
+        }
+        f.midi_sent.extend(sent);
         if f.input_open.is_some() {
             let rate = if f.rate == 0 { 48_000 } else { f.rate };
             let from = f.input_pos as usize;
@@ -373,7 +446,9 @@ impl FakeHost {
         if let (Some(c), Some(s)) = (midi_command(e), f.senders.as_mut()) {
             s.aux.send(c);
         }
-        f.midi_queue.push(e);
+        if !matches!(e, MidiEvent::Clock | MidiEvent::Start | MidiEvent::Continue | MidiEvent::Stop) {
+            f.midi_queue.push(e);
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -409,7 +484,10 @@ impl Host for FakeHost {
         let (mut samples, feed) = sample_link(rate);
         samples.send(f.last_sample.clone());
         f.samples = Some(samples);
-        let machine = Machine::new(rate as f32, audio).with_samples(feed);
+        let (to_midi, from) = rtrb::RingBuffer::new(MIDI_OUT_RING);
+        let machine = Machine::new(rate as f32, audio).with_samples(feed).with_midi_out(to_midi);
+        f.shared = Some(machine.seq_shared());
+        f.midi_from = Some(from);
         let (mut senders, backend) = NullBackend::new(machine, 2, rate);
         f.workers = Some(workers);
         f.live = Some(Rc::new(panel));
@@ -464,6 +542,28 @@ impl Host for FakeHost {
 
     fn close_midi(&mut self) {
         self.0.borrow_mut().midi_open = None;
+    }
+
+    fn seq_shared(&self) -> Option<Arc<SeqShared>> {
+        self.0.borrow().shared.clone()
+    }
+
+    fn open_midi_out(&mut self, id: &str) -> Result<String, String> {
+        let mut f = self.0.borrow_mut();
+        match f.lists.midi_outputs.iter().find(|d| d.id == id).cloned() {
+            Some(d) => {
+                f.midi_out_open = Some(d.id);
+                Ok(d.label)
+            }
+            None => {
+                f.midi_out_open = None;
+                Err("the chosen MIDI output is not connected".into())
+            }
+        }
+    }
+
+    fn close_midi_out(&mut self) {
+        self.0.borrow_mut().midi_out_open = None;
     }
 
     fn send(&mut self, cmd: Command) -> bool {

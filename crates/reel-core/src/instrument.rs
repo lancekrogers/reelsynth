@@ -50,6 +50,8 @@ pub enum Command {
     Tempo(f64),
     /// One slice of the drum sampler.
     Slice(u8, DrumSlice),
+    /// For the sequencers and the clock; the instrument itself ignores it.
+    Seq(crate::seq::SeqCmd),
     /// Plays the whole recording once from its start (true), or stops it (false).
     Preview(bool),
     /// A command to the tape; the instrument alone ignores it.
@@ -351,7 +353,7 @@ impl Render for Instrument {
                     self.tempo = bpm.clamp(20.0, 400.0);
                 }
             }
-            Command::Tape(_) => {}
+            Command::Tape(_) | Command::Seq(_) => {}
         }
     }
 

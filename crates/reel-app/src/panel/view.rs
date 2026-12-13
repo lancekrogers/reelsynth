@@ -63,6 +63,8 @@ pub struct View {
     pub typing: bool,
     pub naming: Option<super::naming::Naming>,
     pub wave: Option<super::wave::WaveView>,
+    pub seq: Option<super::sequencer::SeqView>,
+    pub tempo: Option<super::tempo::TempoView>,
 }
 
 impl View {
@@ -70,7 +72,10 @@ impl View {
         let shift = m.shift();
         let page = m.page();
         let s = m.sound().clone();
-        let encoders = match super::sampling::encoders(m) {
+        let screen = super::sampling::encoders(m)
+            .or_else(|| super::tempo::encoders(m))
+            .or_else(|| super::sequencer::encoders(m, shift));
+        let encoders = match screen {
             Some(e) => e,
             None if m.mode == Mode::Tape => tape::encoders(m, shift),
             None => screens::encoders(m.mode, page, &s, shift, m.slice),
@@ -87,6 +92,8 @@ impl View {
             status: m.status.clone(),
             title: if m.sampling.is_some() && m.overlay.is_none() {
                 format!("Sampling into the {}", super::params::engine_label(s.engine).to_lowercase())
+            } else if let Some(t) = super::tempo::title(m).or_else(|| super::sequencer::title(m)) {
+                t
             } else {
                 screens::title(m.mode, page, &s, shift)
             },
@@ -104,7 +111,7 @@ impl View {
             encoders,
             shift: if m.shift_held {
                 Light::Lit
-            } else if m.shift_latched {
+            } else if m.shift_latched || m.seq.entry_latched {
                 Light::Armed
             } else {
                 Light::Off
@@ -132,7 +139,9 @@ impl View {
             readout: tape::readout(m),
             tape: (m.mode == Mode::Tape).then(|| tape::picture(m)),
             lights: tape_lights(m),
-            oct_labels: if m.mode == Mode::Tape {
+            oct_labels: if let Some(l) = super::sequencer::arrow_labels(m) {
+                l
+            } else if m.mode == Mode::Tape {
                 ["<< REW".into(), "FWD >>".into()]
             } else {
                 ["OCT -".into(), "OCT +".into()]
@@ -140,6 +149,8 @@ impl View {
             typing: m.naming.is_some(),
             naming: m.naming.clone(),
             wave: super::wave::of(m),
+            seq: super::sequencer::view(m),
+            tempo: super::tempo::view(m),
         }
     }
 
@@ -186,8 +197,8 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         v.push((c, if tape_mode || slices && c != Control::Split { Light::Off } else { Light::Dim }));
     }
     v.push((Control::Sample, on(m.sampling.is_some())));
-    v.push((Control::Tempo, Light::Dim));
-    v.push((Control::Seq, Light::Dim));
+    v.push((Control::Tempo, on(m.tempo.screen)));
+    v.push((Control::Seq, if m.seq.entering { Light::Armed } else { on(m.seq.on) }));
     if tape_mode {
         v.push((Control::Sound(2), on(l.looping)));
         v.push((Control::Sound(3), if t.brk_latched { Light::Armed } else { on(l.brk) }));

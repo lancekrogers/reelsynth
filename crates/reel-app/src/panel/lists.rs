@@ -66,6 +66,11 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
         Chooser::Modulator => {
             ("Modulator".into(), ModKind::ALL.map(|k| pick(modulator_label(k), k == s.modulator.kind)).to_vec())
         }
+        Chooser::Sequencer => {
+            let kind = super::sequencer::phrase(m).kind;
+            let rows = super::sequencer::CHOICES.iter().map(|(k, label)| pick(label, *k == kind)).collect();
+            ("Sequencer (plays the sound selected)".into(), rows)
+        }
         Chooser::Sound { slot } => (
             format!("Whole sound for key {}", slot + 1),
             m.choices
@@ -158,6 +163,7 @@ pub fn confirm_key(what: Chooser) -> String {
         Chooser::Engine => "T1".into(),
         Chooser::Effect => "T3".into(),
         Chooser::Modulator => "T4".into(),
+        Chooser::Sequencer => "SEQ".into(),
         Chooser::Sound { slot } => format!("key {}", slot + 1),
     }
 }
@@ -308,6 +314,11 @@ fn confirm(m: &mut Model) {
     m.overlay = None;
     let slot = m.bank().selected();
     match what {
+        Chooser::Sequencer => {
+            let (kind, _) = super::sequencer::CHOICES[sel.min(1)];
+            super::sequencer::choose(m, kind);
+            return;
+        }
         Chooser::Engine => {
             let kind = Kind::ALL[sel.min(Kind::ALL.len() - 1)];
             let _ = m.bank_mut().swap_engine(slot, kind);

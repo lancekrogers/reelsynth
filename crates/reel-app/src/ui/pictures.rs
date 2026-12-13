@@ -18,6 +18,12 @@ fn line(p: &Painter, pts: Vec<Pos2>, w: f32, c: Color32) {
 pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
     let s = &v.sound;
     let t = v.time as f32;
+    if let Some(tv) = &v.tempo {
+        return super::seq_pictures::tempo(p, r, tv, unit);
+    }
+    if let Some(sv) = &v.seq {
+        return super::seq_pictures::draw(p, r, sv, unit);
+    }
     match (v.mode, v.picture_page) {
         (Mode::Tape, _) => match &v.tape {
             Some(t) => lanes(p, r, t),
@@ -284,6 +290,9 @@ fn mixer(p: &Painter, r: Rect) {
 fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
     let lane_h = r.height() / 4.0;
     let x = |f: f32| r.left() + f.clamp(0.0, 1.0) * r.width();
+    for b in &t.bars {
+        p.line_segment([pos2(x(*b), r.top()), pos2(x(*b), r.bottom())], Stroke::new(1.0, DIM.gamma_multiply(0.6)));
+    }
     if let Some((a, b, on)) = t.loop_span {
         let band = Rect::from_min_max(pos2(x(a), r.top()), pos2(x(b), r.bottom()));
         let c = if on { hue(Hue::Green).gamma_multiply(0.25) } else { KEY.gamma_multiply(0.5) };

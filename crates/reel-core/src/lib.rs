@@ -1,10 +1,12 @@
 //! Sound model, sequencers, mixer and commands of the instrument.
 
+pub mod clock;
 mod instrument;
 mod machine;
 pub mod modulation;
 pub mod preset;
 pub mod samples;
+pub mod seq;
 mod slots;
 mod sound;
 mod stamp;

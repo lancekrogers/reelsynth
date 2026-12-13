@@ -9,6 +9,7 @@ mod paint;
 mod pictures;
 pub mod render;
 mod sample_pictures;
+mod seq_pictures;
 
 pub use draw::{row_at, row_on_screen};
 pub use input::{DRAG_STEP, PanelInput, SLOP, WHEEL_STEP, control_key, note_key};
@@ -76,4 +77,9 @@ impl Panel {
         }
         self.list_key = Some(key);
     }
+}
+
+/// Where step `i` of the step grid is drawn.
+pub fn grid_step(l: &Layout, i: usize) -> Option<egui::Rect> {
+    seq_pictures::step_cell(l.picture(), i)
 }

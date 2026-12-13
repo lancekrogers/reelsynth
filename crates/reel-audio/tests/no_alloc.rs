@@ -280,3 +280,51 @@ fn samplers_allocate_nothing_when_played_sliced_swapped_or_tapped() {
     samples.read_tap(&mut tapped);
     assert!(!tapped.is_empty(), "the output reaches the resampling tap");
 }
+
+#[test]
+fn sequencers_clock_and_click_allocate_nothing() {
+    use reel_core::seq::{Phrase, SeqCmd, SeqKind};
+    let (_panel, audio, _workers) = link(LiveConfig::default());
+    let (to_midi, mut from) = rtrb::RingBuffer::new(64);
+    let machine = Machine::new(48_000.0, audio).with_midi_out(to_midi);
+    let (mut tx, mut backend) = NullBackend::new(machine, 2, 48_000);
+    tx.ui.send(sound_cmd(&Sounds::default().synth.slot(1).sound));
+    let mut out = vec![0.0f32; 300 * 2];
+    let mut notes = Phrase { kind: SeqKind::NoteLoop, count: 5, swing: 0.4, trigger: 2, ..Phrase::default() };
+    notes.notes[..5].copy_from_slice(&[60, 62, 255, 67, 72]);
+    let mut steps = Phrase { kind: SeqKind::Steps, length: 7, rotate: 2, ..Phrase::default() };
+    steps.steps[0] = [60, 64, 67, 71];
+    steps.steps[3][0] = 48;
+    let seq = |c| Command::Seq(c);
+    let (peak, n) = counted(|| {
+        let mut peak = 0.0f32;
+        for (k, p) in [notes, steps].into_iter().enumerate() {
+            let tempo = SeqCmd::Tempo { bpm: 150.0, follows_tape: k == 1, midi_clock: false, metronome: 0.7 };
+            tx.ui.send(seq(tempo));
+            tx.ui.send(seq(SeqCmd::Phrase(p)));
+            tx.ui.send(seq(SeqCmd::Arm(true)));
+            tx.ui.send(Command::NoteOn { note: 62, velocity: 1.0 });
+            for i in 0..200 {
+                if i == 50 {
+                    tx.ui.send(Command::Tape(reel_tape::TapeCmd::Speed(0.7)));
+                    tx.ui.send(seq(SeqCmd::Nudge(-2)));
+                }
+                backend.pull_into(&mut out);
+                peak = out.iter().fold(peak, |m, x| m.max(x.abs()));
+            }
+            tx.ui.send(Command::NoteOff { note: 62 });
+            tx.ui.send(seq(SeqCmd::Tempo { bpm: 150.0, follows_tape: false, midi_clock: true, metronome: 0.7 }));
+            tx.ui.send(seq(SeqCmd::Start(60)));
+            for _ in 0..100 {
+                tx.aux.send(seq(SeqCmd::Pulse));
+                backend.pull_into(&mut out);
+            }
+            tx.ui.send(seq(SeqCmd::Stop));
+            tx.ui.send(seq(SeqCmd::Arm(false)));
+        }
+        peak
+    });
+    assert!(peak > 0.01, "the sequences sound");
+    assert!(from.pop().is_ok(), "notes went to the MIDI ring, which was left to fill");
+    assert_eq!(n, 0, "allocations in the callback");
+}
