@@ -24,7 +24,15 @@ fn benches_that_open_devices_need_the_guard() {
         bench::parse(&args("engine")).unwrap(),
         Job::Engine { rate: 48_000, seconds: 10.0, blocks: vec![64, 128, 256, 512] }
     );
-    for bad in ["engine --rate 5", "engine --block 3", "engine --seconds 0", "engine --what", "fly"] {
+    for bad in [
+        "engine --rate 5",
+        "engine --block 3",
+        "engine --seconds 0",
+        "engine --what",
+        "fly",
+        "device --buffer -5 --i-am-at-the-machine",
+        "device --buffer 100 --i-am-at-the-machine",
+    ] {
         assert!(bench::parse(&args(bad)).is_err(), "{bad}");
     }
 }
@@ -42,6 +50,7 @@ fn the_engine_bench_times_every_callback_against_its_budget() {
 #[test]
 fn measure_writes_its_tapes_under_the_given_folder_and_removes_them() {
     let scratch = std::env::temp_dir().join(format!("reelsynth-measure-test-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).unwrap();
     let mut lines = Vec::new();
     bench::measure(0.5, &scratch, &mut |s| lines.push(s)).unwrap();
     let text = lines.join("\n");
@@ -50,4 +59,18 @@ fn measure_writes_its_tapes_under_the_given_folder_and_removes_them() {
     }
     assert!(!scratch.join("tapes").exists(), "the tapes are removed");
     let _ = std::fs::remove_dir(&scratch);
+}
+
+#[test]
+fn measure_never_uses_or_removes_a_tapes_folder_it_did_not_make() {
+    let scratch = std::env::temp_dir().join(format!("reelsynth-measure-theirs-{}", std::process::id()));
+    let theirs = scratch.join("tapes");
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::write(theirs.join("keep.txt"), "not the bench's").unwrap();
+    let err = bench::measure(0.5, &scratch, &mut |_| {}).unwrap_err();
+    assert!(err.contains("tapes"), "{err}");
+    assert!(theirs.join("keep.txt").exists(), "a folder already there is left alone");
+    std::fs::remove_file(theirs.join("keep.txt")).unwrap();
+    std::fs::remove_dir(&theirs).unwrap();
+    std::fs::remove_dir(&scratch).unwrap();
 }

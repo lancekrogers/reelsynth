@@ -84,7 +84,7 @@ impl Entry {
     }
 
     fn parse(text: &str) -> Option<Entry> {
-        let (nums, device) = text.split_once(" | ")?;
+        let (nums, device) = text.split_once(" | ").or_else(|| Some((text.strip_suffix(" |")?, "")))?;
         let f: Vec<&str> = nums.split_whitespace().collect();
         if f.len() != 13 {
             return None;
@@ -168,6 +168,15 @@ mod tests {
 
     fn count(s: &Settings) -> usize {
         (0..KEEP + 2).filter(|i| s.get(&key(*i)).is_some()).count()
+    }
+
+    #[test]
+    fn a_touchscreen_with_no_name_still_gets_its_fit_back() {
+        let mut s = Settings::default();
+        let nameless = Geometry::new("", egui::vec2(1280.0, 800.0), 1.5, true);
+        put(&mut s, &nameless, &map(-20.0), 0.4);
+        let back = Settings::parse(&s.to_text()).unwrap();
+        assert_eq!(find(&back, &nameless).map(|f| f.0), Some(map(-20.0)));
     }
 
     #[test]

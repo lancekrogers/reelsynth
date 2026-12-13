@@ -204,6 +204,17 @@ fn load(rate: u32, tape: &Tape, cmds: Vec<Command>, seconds: f64) -> (f64, u64) 
     (start.elapsed().as_secs_f64() / (n * block) as f64 * rate as f64, s.panel.status.misses())
 }
 
+/// Removes the bench's own tape folder however the bench ends, early errors included.
+struct Cleanup(std::path::PathBuf);
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.0) {
+            eprintln!("could not remove {}: {e}", self.0.display());
+        }
+    }
+}
+
 fn rss_mb() -> Option<f64> {
     let pid = std::process::id().to_string();
     let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &pid]).output().ok()?;
@@ -216,7 +227,8 @@ pub fn measure(seconds: f64, scratch: &Path, say: &mut dyn FnMut(String)) -> Res
     let rate = 48_000;
     let start_rss = rss_mb().unwrap_or(0.0);
     let home = scratch.join("tapes");
-    std::fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
+    std::fs::create_dir(&home).map_err(|e| format!("{}: {e}", home.display()))?;
+    let cleanup = Cleanup(home.clone());
     let tapes = reel_tape::Tapes::open(&home).map_err(|e| e.to_string())?;
     say(format!("Eight tapes, {seconds} s on each track, under {}:", scratch.display()));
     let mut ids = Vec::new();
@@ -265,7 +277,7 @@ pub fn measure(seconds: f64, scratch: &Path, say: &mut dyn FnMut(String)) -> Res
         )),
         _ => say("  memory: not measured here (no ps)".into()),
     }
-    std::fs::remove_dir_all(&home).map_err(|e| format!("removing {}: {e}", home.display()))?;
+    drop(cleanup);
 
     let empty = Tape::default();
     say(format!("CPU, % of one core, {rate} Hz, 256-frame blocks, 3 s each:"));
@@ -368,7 +380,15 @@ pub fn parse(args: &[String]) -> Result<Job, String> {
             "--seconds" => seconds = Some(num(val("--seconds")?, "--seconds")?),
             "--block" => blocks.push(num(val("--block")?, "--block")? as usize),
             "--output" => opts.device = Some(val("--output")?),
-            "--buffer" => opts.buffer_frames = Some(num(val("--buffer")?, "--buffer")? as u32),
+            "--buffer" => {
+                let v = num(val("--buffer")?, "--buffer")?;
+                let ok = crate::panel::settings_page::BUFFERS.contains(&Some(v as u32)) && v.fract() == 0.0;
+                opts.buffer_frames = Some(if ok {
+                    v as u32
+                } else {
+                    return Err(format!("--buffer {v}: use 64, 128, 256, 512, 1024 or 2048"));
+                });
+            }
             GUARD => guard = true,
             other => return Err(format!("unknown option {other}")),
         }

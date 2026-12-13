@@ -25,10 +25,17 @@ fn main() -> ExitCode {
             Ok(())
         }
         Job::Measure { seconds } => {
-            let scratch = std::env::temp_dir().join(format!("reelsynth-measure-{}", std::process::id()));
-            let r = bench::measure(seconds, &scratch, &mut say);
-            let _ = std::fs::remove_dir(&scratch);
-            r
+            let nanos =
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+            let scratch = std::env::temp_dir().join(format!("reelsynth-measure-{}-{nanos}", std::process::id()));
+            match std::fs::create_dir(&scratch) {
+                Ok(()) => {
+                    let r = bench::measure(seconds, &scratch, &mut say);
+                    let _ = std::fs::remove_dir(&scratch);
+                    r
+                }
+                Err(e) => Err(format!("{}: {e}", scratch.display())),
+            }
         }
         Job::List => reel_audio::list_outputs().map(|list| {
             for d in list {

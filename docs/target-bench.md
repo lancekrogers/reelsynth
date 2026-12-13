@@ -16,11 +16,12 @@ remote session can never open an audio device by accident.
 
 ## The load
 
-The benches all use one session. It is built in memory: no files are read, and `measure`
-writes its tapes only under the system temp folder and removes them afterwards.
+The benches all use one session, built in memory. Only `measure` touches files: it writes its
+own tapes in a new folder under the system temp folder, reads them back, and removes them however
+it ends.
 
-- Eight held FM notes, each with Reverb and Tremolo. A new note replaces one about every 0.25 s
-  (every 30 ms in the device bench), as fingers would.
+- Eight held FM notes, each with Reverb and Tremolo. A new note replaces one every 47 callbacks
+  (0.25 s at 256 frames, 63 ms at 64), and every 30 ms in the device bench, as fingers would.
 - A four-track tape, one tone per track, playing at twice its speed. This reads the tape
   band-limited, the costliest way it is read.
 - The mixer with the EQ on, the master Reverb on and the drive at half. In the device bench the
@@ -91,7 +92,7 @@ just bench engine                       # 48 kHz; 64, 128, 256 and 512-frame blo
 just bench engine --rate 44100 --seconds 30
 just bench engine --block 128 --seconds 60
 just measure                            # eight tapes of 30 s a track
-just measure --seconds 360              # eight full tapes: writes about 4 GB under the temp folder
+just measure --seconds 360              # eight full tapes: about 4 GB under the temp folder (see below)
 ```
 
 Reading the engine bench:
@@ -103,6 +104,12 @@ Reading the engine bench:
 - The callback renders whatever block the device asks for, so small blocks pay the fixed cost of a call more often. **Judge by
   p99.9 and the longest time, not the mean.** A row with any callback over 100 % would drop out
   on a device.
+
+On Linux the temp folder is often `/tmp` in memory (tmpfs). Before `--seconds 360`, check
+`df -h /tmp` shows over 5 GB free and the machine has 8 GB of memory: the bench writes all six
+minutes of each track in one go, which takes far more memory than the app recording a track
+(the app streams it to disk). On a 4 GB Pi, use the default 30 s, or point `TMPDIR` at a folder
+on the SD card or SSD.
 
 `just measure` prints:
 

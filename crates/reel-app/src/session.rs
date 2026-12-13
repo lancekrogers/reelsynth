@@ -63,6 +63,9 @@ pub fn open_with(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64, set: &[(Stri
         }
     }
     for (k, v) in set {
+        if k == "output.device" && m.settings.get(k) != Some(v.as_str()) {
+            m.settings.set("output.label", None);
+        }
         m.settings.set(k, Some(v));
     }
     if let Some(d) = &dirs {

@@ -224,3 +224,20 @@ fn an_output_given_at_launch_is_used_and_kept() {
     let again = reel_app::session::open(Box::new(FakeHost::with(lists())), Some(tmp.dirs()), 0.0);
     assert_eq!(again.audio.as_ref().unwrap().id, "fake:usb-out", "and it is kept");
 }
+
+#[test]
+fn a_missing_output_given_at_launch_is_shown_by_its_own_id_not_the_old_name() {
+    let tmp = TempDir::new("launch-missing");
+    let host = FakeHost::with(lists());
+    let mut m = reel_app::session::open(Box::new(host.clone()), Some(tmp.dirs()), 0.0);
+    settings_page::open(&mut m);
+    m.settings.set("output.device", Some("fake:usb-out"));
+    m.settings.set("output.label", Some("USB audio interface"));
+    m.save_now();
+    let set = vec![("output.device".to_string(), "fake:typo".to_string())];
+    let mut m = reel_app::session::open_with(Box::new(FakeHost::with(lists())), Some(tmp.dirs()), 0.0, &set);
+    settings_page::open(&mut m);
+    let rows = settings_page::rows(&m);
+    let missing = rows.iter().find(|(_, l)| l.label.contains("not connected")).expect("the missing output is listed");
+    assert_eq!(missing.1.label, "fake:typo (not connected)");
+}

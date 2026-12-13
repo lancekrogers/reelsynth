@@ -9,7 +9,9 @@ install-desktop *args:
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
     [ -n "$data" ] || { echo "no XDG data folder"; exit 1; }
     if [ "${REELSYNTH_DESKTOP_SKIP_BUILD:-}" != 1 ]; then cargo build --release -p reel-app --bin reelsynth; fi
-    bin="$CARGO_BUILD_BUILD_DIR/release/reelsynth"
+    target="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
+    [ -n "$target" ] || { echo "cargo did not say where it builds"; exit 1; }
+    bin="$target/release/reelsynth"
     [ "${REELSYNTH_DESKTOP_SKIP_BUILD:-}" = 1 ] || [ -x "$bin" ] || { echo "no binary at $bin"; exit 1; }
     for s in 16 32 48 64 128 256 512; do
         d="$data/icons/hicolor/${s}x${s}/apps"
@@ -54,7 +56,8 @@ desktop-check:
     scratch="$(mktemp -d "${TMPDIR:-/tmp}/reelsynth-desktop-check.XXXXXX")"
     export XDG_DATA_HOME="$scratch" REELSYNTH_DESKTOP_SKIP_BUILD=1 REELSYNTH_DESKTOP_NO_SYCOCA=1
     just install-desktop --fullscreen > /dev/null
-    grep -q '^Exec=.*/release/reelsynth --fullscreen$' "$scratch/applications/reelsynth.desktop"
+    target="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
+    grep -qxF "Exec=$target/release/reelsynth --fullscreen" "$scratch/applications/reelsynth.desktop"
     grep -q '^StartupWMClass=reelsynth$' "$scratch/applications/reelsynth.desktop"
     grep -q '^Icon=reelsynth$' "$scratch/applications/reelsynth.desktop"
     test -f "$scratch/icons/hicolor/512x512/apps/reelsynth.png"
@@ -85,4 +88,6 @@ _refresh-desktop data:
             if command -v "$t" >/dev/null; then "$t" >/dev/null 2>&1 || true; break; fi
         done
     fi
-    if command -v xdg-desktop-menu >/dev/null; then xdg-desktop-menu forceupdate >/dev/null 2>&1 || true; fi
+    if [ "${REELSYNTH_DESKTOP_NO_SYCOCA:-}" != 1 ] && command -v xdg-desktop-menu >/dev/null; then
+        xdg-desktop-menu forceupdate >/dev/null 2>&1 || true
+    fi
