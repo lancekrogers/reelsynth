@@ -88,7 +88,11 @@ pub fn of(m: &Model) -> Option<WaveView> {
     };
     let window = match m.zoom {
         Some(i) => {
-            let at = markers.get(i).map_or(0.5, |(x, _)| *x);
+            let at = match s.engine {
+                Kind::Drums if i == 2 => s.slices[m.slice].end,
+                Kind::Drums => s.slices[m.slice].start,
+                _ => s.params[i.min(3)],
+            };
             let half = (0.5 / 32.0f32).max(240.0 / len as f32);
             let a = (at - half).clamp(0.0, (1.0 - 2.0 * half).max(0.0));
             (a, (a + 2.0 * half).min(1.0))

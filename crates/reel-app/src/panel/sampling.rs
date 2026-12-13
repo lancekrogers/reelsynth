@@ -105,6 +105,9 @@ pub fn open(m: &mut Model, source: usize) {
 
 pub fn close(m: &mut Model) {
     stop_preview(m);
+    if matches!(m.overlay, Some(Overlay::Files { .. })) {
+        m.overlay = None;
+    }
     m.host.close_input();
     m.host.set_tapping(false);
     m.sampling = None;
@@ -153,6 +156,11 @@ fn open_source(m: &mut Model) {
 /// Reads what arrived from the source: the meter, and the take while a key is held.
 pub fn pump(m: &mut Model) {
     let Some(source) = m.sampling.as_ref().map(|s| s.source) else { return };
+    if !m.sound().engine.samples() {
+        close(m);
+        m.status = "Sampling closed: this sound is not a sampler. SAMPLE makes it one".into();
+        return;
+    }
     let mut got = m.sampling.as_mut().map(|s| std::mem::take(&mut s.scratch)).unwrap_or_default();
     got.clear();
     match source {
@@ -190,17 +198,16 @@ pub fn pump(m: &mut Model) {
 
 /// A key held on the sampling screen starts a take; true when the key should not also play.
 pub fn key_down(m: &mut Model) -> bool {
+    pump(m);
     let Some(s) = m.sampling.as_mut() else { return false };
     if s.source == 2 {
-        m.status = "Pick a WAV file in the list, or turn the blue encoder to record instead".into();
+        m.status = "Pick a WAV file in the list; SAMPLE records from the input instead".into();
         return true;
     }
     if let Err(why) = &s.open {
         m.status = format!("Nothing can be recorded: {why}");
         return true;
     }
-    pump(m);
-    let Some(s) = m.sampling.as_mut() else { return false };
     s.recording = true;
     s.started = s.threshold <= 0.0;
     s.take.clear();
@@ -227,8 +234,17 @@ fn finish(m: &mut Model) {
     let rate = s.open.clone().unwrap_or(48_000);
     let take = std::mem::take(&mut s.take);
     let (started, raw_peak, source) = (s.started, s.raw_peak, s.source);
+    let trouble = m.host.input_trouble();
     if !started {
         m.status = "Nothing was louder than the threshold: turn the green encoder down and try again".into();
+        return;
+    }
+    if (take.len() as f32) < SHORTEST * rate as f32 {
+        m.status = "The take was too short: hold the key a little longer".into();
+        return;
+    }
+    if let Some(t) = trouble.as_ref().filter(|t| t.contains("stopped")) {
+        m.status = format!("Nothing kept: {t}. Check the input in Settings");
         return;
     }
     if raw_peak == 0.0 {
@@ -241,10 +257,6 @@ fn finish(m: &mut Model) {
         };
         return;
     }
-    if (take.len() as f32) < SHORTEST * rate as f32 {
-        m.status = "The take was too short: hold the key a little longer".into();
-        return;
-    }
     let kind = m.sound().engine;
     let out_rate = m.host.output_rate().unwrap_or(rate) as f32;
     let sample = Sample::new(take, rate as f32).truncated(max_seconds(kind)).at_rate(out_rate);
@@ -254,11 +266,14 @@ fn finish(m: &mut Model) {
             m.sampling = None;
             m.host.close_input();
             m.host.set_tapping(false);
+            let lost = trouble.map(|t| format!(" ({t})")).unwrap_or_default();
             m.status = match kind {
                 Kind::Drums => {
-                    format!("Recorded {seconds:.2} s: each hit is on its own key from the left; tap them to hear")
+                    let n = m.sound().slices.iter().filter(|s| s.end > s.start).count().max(1);
+                    let keys = super::sampler::key_name(m, 0) + " to " + &super::sampler::key_name(m, n - 1);
+                    format!("Recorded {seconds:.2} s{lost}: one hit per key, {keys}; tap them to hear")
                 }
-                _ => format!("Recorded {seconds:.2} s: play the keys; the encoders trim it"),
+                _ => format!("Recorded {seconds:.2} s{lost}: play the keys; the encoders trim it"),
             };
         }
         Err(e) => m.status = format!("The take could not be kept: {e}"),
@@ -323,6 +338,13 @@ pub fn encoders(m: &Model) -> Option<[Encoder; 4]> {
             ..e(3, "longest", format!("{:.0} s", max_seconds(kind)), 0.0, "the longest take this sampler keeps")
         },
     ])
+}
+
+/// The output was opened again: the source reopens with it (the output's tap, its rate).
+pub fn reopen(m: &mut Model) {
+    if m.sampling.as_ref().is_some_and(|s| s.source < 2) {
+        open_source(m);
+    }
 }
 
 /// The settings changed the sound input: sampling from it reopens.
@@ -480,9 +502,17 @@ fn preview(m: &mut Model, path: &Path) {
     match load(path, m.host.output_rate().unwrap_or(48_000) as f32, max_seconds(m.sound().engine)) {
         Ok(sample) => {
             let seconds = sample.seconds();
-            m.host.send_sample(Some(Arc::new(sample)));
             m.sent_sample = Some(String::new());
-            m.send(Command::Preview(true));
+            if !(m.host.send_sample(Some(Arc::new(sample))) && m.send(Command::Preview(true))) {
+                m.status = match &m.audio {
+                    Err(why) => format!("{} cannot be heard: {why}; a second tap still loads it", file_name(path)),
+                    Ok(_) => "The sound queue is full: tap the file again in a moment".into(),
+                };
+                if let Some(s) = m.sampling.as_mut() {
+                    s.previewing = Some(path.to_path_buf());
+                }
+                return;
+            }
             if let Some(s) = m.sampling.as_mut() {
                 s.previewing = Some(path.to_path_buf());
             }

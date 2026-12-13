@@ -239,15 +239,13 @@ impl SynthSampler {
                 }
                 let mut x = read(&mut v.reader, frames, v.pos, step.abs());
                 let looping = v.held && r.loops();
+                let fade = r.fade as f64;
                 if looping && r.fade > 0 {
-                    let into = if r.reverse {
-                        r.loop_in as f64 + r.fade as f64 - v.pos
-                    } else {
-                        v.pos - (r.loop_out - r.fade) as f64
-                    };
+                    let into =
+                        if r.reverse { r.loop_in as f64 + fade - v.pos } else { v.pos - (r.loop_out as f64 - fade) };
                     if into > 0.0 {
-                        let t = (into / r.fade as f64) as f32;
-                        let other = if r.reverse { v.pos + span } else { v.pos - span };
+                        let t = (into / fade).min(1.0) as f32;
+                        let other = if r.reverse { v.pos + span - fade } else { v.pos - span + fade };
                         let y = read(&mut v.reader, frames, other, step.abs());
                         x = [x[0] + t * (y[0] - x[0]), x[1] + t * (y[1] - x[1])];
                     }
@@ -257,10 +255,12 @@ impl SynthSampler {
                 o[1] += x[1] * g;
                 v.pos += step;
                 if looping {
-                    if !r.reverse && v.pos >= r.loop_out as f64 {
-                        v.pos -= span;
-                    } else if r.reverse && v.pos < r.loop_in as f64 {
-                        v.pos += span;
+                    let jump = (span - fade).max(1.0);
+                    while !r.reverse && v.pos >= r.loop_out as f64 {
+                        v.pos -= jump;
+                    }
+                    while r.reverse && v.pos < r.loop_in as f64 {
+                        v.pos += jump;
                     }
                 }
                 if v.pos >= r.end as f64 || v.pos < r.start as f64 {
@@ -404,7 +404,7 @@ impl DrumSampler {
         let slice = slice_of(note);
         let s = self.slices[slice];
         let (start, end) = s.frames(len);
-        if end <= start && s.mode != SliceMode::ToEnd {
+        if len == 0 || end <= start && s.mode != SliceMode::ToEnd {
             return;
         }
         for h in self.hits.iter_mut().filter(|h| h.on && h.slice == slice) {
@@ -469,7 +469,7 @@ impl DrumSampler {
                 if past {
                     if s.mode == SliceMode::Loop && h.held && to > from {
                         let span = (to - from) as f64;
-                        h.pos += if s.reverse { span } else { -span };
+                        h.pos = from as f64 + (h.pos - from as f64).rem_euclid(span);
                     } else {
                         h.on = false;
                         break;

@@ -179,7 +179,7 @@ fn make_a_drum_kit() {
     assert!(w.coach().contains("Waiting for sound above the threshold"), "{}", w.coach());
     host.render(44_100);
     w.step("let-go", "let go", Press::Events(up(key)));
-    assert!(w.p.model.status.contains("each hit is on its own key"), "{}", w.p.model.status);
+    assert!(w.p.model.status.contains("one hit per key, C4 to D#4"), "{}", w.p.model.status);
     let sample = host.sample().expect("the take reaches the drum sampler");
     let gain = 10f32.powf(1.8 / 20.0);
     assert_eq!(sample.len(), take.len() - at[0], "the take starts at the first sound above the threshold");
@@ -196,7 +196,7 @@ fn make_a_drum_kit() {
 
     for (k, name) in ["C4", "C#4", "D4", "D#4"].into_iter().enumerate() {
         host.render(4_410);
-        let hint = if k == 0 { "tap them to hear" } else { "tap a key" };
+        let hint = if k == 0 { "C4 to D#4" } else { "tap a key" };
         let len = hits[k + 1] - hits[k];
         let heard = hold(&mut w, &format!("play-{name}"), hint, k as i32, len + 2_000);
         exact(&heard, &part(&rec, hits[k], hits[k + 1]), name);
@@ -378,4 +378,92 @@ fn a_drum_slice_copies_by_holding_too() {
     m.act(Action::KeyUp { source: finger });
     assert_eq!(m.sound().slices[7], m.sound().slices[2]);
     assert!(m.sound().slices[7].end > 0.0);
+}
+
+#[test]
+fn sampling_keeps_its_footing_when_things_change_under_it() {
+    let tmp = TempDir::new("sampling-changes");
+    let host = FakeHost::with(lists());
+    host.0.borrow_mut().input_script = sine(440.0, 4.0, 48_000);
+    let mut p = open(&tmp, &host);
+    let m = &mut p.model;
+    m.settings.set("input.device", Some("fake:mic"));
+
+    press(m, Control::Sample);
+    press(m, Control::Shift);
+    press(m, Control::Sample);
+    press(m, Control::Shift);
+    press(m, Control::Sample);
+    assert!(matches!(m.overlay, Some(Overlay::Files { .. })), "SHIFT then SAMPLE lists files");
+    press(m, Control::Sample);
+    assert!(m.overlay.is_none(), "SAMPLE over the file list records instead");
+    assert!(m.sampling.as_ref().is_some_and(|s| s.source == 0));
+
+    let source = reel_app::panel::Source::Mouse;
+    m.act(Action::KeyDown { key: 0, source, position: None });
+    host.render(9_600);
+    m.release_all();
+    assert!(m.status.starts_with("Recorded 0.20 s"), "losing focus ends the take: {}", m.status);
+
+    press(m, Control::Sample);
+    m.act(Action::Turn { encoder: 0, steps: 1 });
+    assert!(m.sampling.as_ref().is_some_and(|s| s.source == 1 && s.open.is_ok()));
+    reel_app::panel::settings_page::apply_output(m);
+    m.act(Action::KeyDown { key: 0, source, position: None });
+    host.render(9_600);
+    m.act(Action::KeyUp { source });
+    assert!(m.status.starts_with("Recorded"), "the output is still heard after it reopens: {}", m.status);
+
+    press(m, Control::Sample);
+    press(m, Control::Sound(1));
+    m.act(Action::Tick(1.0));
+    assert!(m.sampling.is_none(), "{}", m.status);
+    assert!(m.status.contains("not a sampler"), "{}", m.status);
+
+    press(m, Control::Sound(0));
+    host.0.borrow_mut().input_trouble = Some("the input stopped while recording".into());
+    press(m, Control::Sample);
+    m.act(Action::KeyDown { key: 0, source, position: None });
+    host.render(9_600);
+    m.act(Action::KeyUp { source });
+    assert!(m.status.contains("the input stopped"), "{}", m.status);
+    host.0.borrow_mut().input_trouble = None;
+    press(m, Control::Sample);
+
+    let name = m.sound().sample.clone().expect("the sound has a recording");
+    m.save_now();
+    std::fs::write(tmp.dirs().data.join("samples").join(&name), b"not a wav").unwrap();
+    let again = open(&tmp, &host);
+    assert!(
+        reel_app::panel::coach_line(&again.model).contains("cannot be read"),
+        "{}",
+        reel_app::panel::coach_line(&again.model)
+    );
+}
+
+#[test]
+fn zooming_a_drum_slice_shows_the_point_its_encoder_moves() {
+    let tmp = TempDir::new("drum-zoom");
+    let host = FakeHost::with(lists());
+    let (take, at) = kit();
+    {
+        let mut f = host.0.borrow_mut();
+        f.input_script = take;
+    }
+    let mut p = open(&tmp, &host);
+    let m = &mut p.model;
+    m.settings.set("input.device", Some("fake:mic"));
+    press(m, Control::Mode(Mode::Drum));
+    press(m, Control::Sample);
+    hold_record(m, &host, 48_000);
+    let len = host.sample().unwrap().len() as f32;
+    press(m, Control::Encoder(1));
+    let w = reel_app::panel::View::of(m).wave.unwrap();
+    let in_point = at[0] as f32 / len;
+    assert!(w.window.0 <= in_point && in_point <= w.window.1, "{:?} holds {in_point}", w.window);
+    press(m, Control::Encoder(2));
+    let w = reel_app::panel::View::of(m).wave.unwrap();
+    let out_point = m.sound().slices[0].end;
+    assert!(w.window.0 <= out_point && out_point <= w.window.1, "{:?} holds {out_point}", w.window);
+    assert!(w.window.1 - w.window.0 < 0.2);
 }

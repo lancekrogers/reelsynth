@@ -113,7 +113,8 @@ pub fn read(bytes: &[u8]) -> Result<WavData, String> {
                 let l = sample(&f[..width]).ok_or("unsupported sample format")?;
                 let r =
                     if channels > 1 { sample(&f[width..2 * width]).ok_or("unsupported sample format")? } else { l };
-                frames.push([l, r]);
+                let clean = |x: f32| if x.is_finite() { x.clamp(-4.0, 4.0) } else { 0.0 };
+                frames.push([clean(l), clean(r)]);
             }
             return Ok(WavData { frames, rate });
         }

@@ -6,7 +6,7 @@ use cpal::{FromSample, SampleFormat, SizedSample};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::str::FromStr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 type Frame = [f32; 2];
 
@@ -21,12 +21,18 @@ pub struct Input {
     pub label: String,
     pub channels: u16,
     dropped: Arc<AtomicUsize>,
+    failed: Arc<AtomicBool>,
 }
 
 impl Input {
     /// Frames the ring could not hold because the panel read too late.
     pub fn dropped(&self) -> usize {
         self.dropped.load(Ordering::Relaxed)
+    }
+
+    /// Whether the device reported an error (unplugged, for one) since it opened.
+    pub fn failed(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
     }
 }
 
@@ -45,16 +51,17 @@ pub fn start_input(id: &str, first: u16) -> Result<Input, String> {
     let channels = config.channels;
     let (tx, rx) = RingBuffer::new(config.sample_rate as usize * RING_SECONDS);
     let dropped = Arc::new(AtomicUsize::new(0));
+    let failed = Arc::new(AtomicBool::new(false));
     let first = (first.max(1) - 1).min(channels.saturating_sub(1)) as usize;
     let stream = match format {
-        SampleFormat::F32 => build::<f32>(&device, &config, tx, first, dropped.clone()),
-        SampleFormat::I16 => build::<i16>(&device, &config, tx, first, dropped.clone()),
-        SampleFormat::I32 => build::<i32>(&device, &config, tx, first, dropped.clone()),
-        SampleFormat::U16 => build::<u16>(&device, &config, tx, first, dropped.clone()),
+        SampleFormat::F32 => build::<f32>(&device, &config, tx, first, (dropped.clone(), failed.clone())),
+        SampleFormat::I16 => build::<i16>(&device, &config, tx, first, (dropped.clone(), failed.clone())),
+        SampleFormat::I32 => build::<i32>(&device, &config, tx, first, (dropped.clone(), failed.clone())),
+        SampleFormat::U16 => build::<u16>(&device, &config, tx, first, (dropped.clone(), failed.clone())),
         other => Err(format!("the input's {other} samples are not supported")),
     }?;
     stream.play().map_err(|e| format!("the input would not start: {e}"))?;
-    Ok(Input { _stream: stream, frames: rx, rate: config.sample_rate, label, channels, dropped })
+    Ok(Input { _stream: stream, frames: rx, rate: config.sample_rate, label, channels, dropped, failed })
 }
 
 fn build<T>(
@@ -62,7 +69,7 @@ fn build<T>(
     config: &cpal::StreamConfig,
     mut tx: Producer<Frame>,
     first: usize,
-    dropped: Arc<AtomicUsize>,
+    (dropped, failed): (Arc<AtomicUsize>, Arc<AtomicBool>),
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample + 'static,
@@ -82,7 +89,7 @@ where
                     }
                 }
             },
-            |_err| {},
+            move |_err| failed.store(true, Ordering::Relaxed),
             None,
         )
         .map_err(|e| format!("the input could not be opened: {e}"))

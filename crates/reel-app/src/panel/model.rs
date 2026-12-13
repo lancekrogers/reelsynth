@@ -72,6 +72,8 @@ pub struct Model {
     /// Recordings loaded for the samplers, by file name, at the output's rate.
     pub(super) samples: std::collections::HashMap<String, std::sync::Arc<reel_dsp::sample::Sample>>,
     pub(super) sent_sample: Option<String>,
+    /// A recording a sound names that could not be read, and why.
+    pub(super) unreadable: Option<(String, String)>,
     pub(super) sent_sample_to: Option<u32>,
     pub(super) sent_slices: [Option<reel_dsp::sampler::DrumSlice>; reel_dsp::sampler::SLICES],
     /// The drum slice the slice screen edits.
@@ -123,6 +125,7 @@ impl Model {
             naming: None,
             samples: Default::default(),
             sent_sample: None,
+            unreadable: None,
             sent_sample_to: None,
             sent_slices: [None; reel_dsp::sampler::SLICES],
             slice: 0,
@@ -257,6 +260,10 @@ impl Model {
             Control::Menu => lists::toggle_menu(self),
             Control::Back => self.back(),
             Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}
+            Control::Sample if matches!(self.overlay, Some(Overlay::Files { .. })) => {
+                super::sampling::close(self);
+                super::sampling::open(self, 0);
+            }
             Control::Sample if self.sampling.is_some() => super::sampling::close(self),
             Control::Sample => super::sampling::open(self, if shift { 2 } else { 0 }),
             Control::Tempo | Control::Seq => self.status = format!("{} comes with the sequencers", c.label()),
@@ -591,6 +598,10 @@ impl Model {
         }
         self.shift_held = false;
         tape_keys::release_all(self);
+        if let Some(s) = self.sampling.as_mut().filter(|s| s.holder.is_some()) {
+            s.holder = None;
+            super::sampling::key_up(self);
+        }
     }
 
     fn tick(&mut self, now: f64) {

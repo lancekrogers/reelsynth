@@ -151,6 +151,7 @@ pub fn apply_output(m: &mut Model) {
         m.send_sound();
         super::tape::attach(m);
     }
+    super::sampling::reopen(m);
 }
 
 /// Opens the MIDI input the settings name, if any.

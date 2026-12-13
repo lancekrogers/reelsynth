@@ -77,3 +77,43 @@ fn a_new_recording_replaces_the_old_while_notes_sound_and_the_old_comes_back() {
     assert_eq!(Arc::strong_count(&first), 1, "the old recording is handed back and freed on the panel's side");
     assert_eq!(i.sample().map(|s| s.len()), Some(24_000));
 }
+
+#[test]
+fn the_shift_row_tunes_finely_and_sets_the_gain() {
+    let sine: Vec<[f32; 2]> =
+        (0..48_000).map(|i| [0.25 * (std::f32::consts::TAU * 440.0 * i as f32 / RATE).sin(); 2]).collect();
+    let sample = Arc::new(Sample::new(sine, RATE));
+    let play = |shifted: [f32; 4]| {
+        let mut s = sampler(Kind::Sampler);
+        s.engine_shifted = shifted;
+        let mut i = Instrument::with_sound(RATE, &s);
+        i.install(Some(sample.clone()));
+        i.apply(Command::NoteOn { note: 60, velocity: 1.0 });
+        let mut out = vec![0.0; 24_000 * 2];
+        i.render(&mut out, 2);
+        out.chunks(2).map(|f| f[0]).skip(4_000).collect::<Vec<f32>>()
+    };
+    let plain = play([0.0, 0.5, 0.0, 0.5]);
+    let up = play([0.0, 1.0, 0.0, 0.5]);
+    let f = reel_dsp::analysis::peak_freq(&up, 400.0, 500.0, RATE as f64);
+    assert!(reel_dsp::analysis::cents(f, 440.0 * 2f64.powf(1.0 / 12.0)).abs() < 2.0, "{f}");
+    let loud = play([0.0, 0.5, 0.0, 1.0]);
+    let lift = reel_dsp::analysis::db(rms(&loud)) - reel_dsp::analysis::db(rms(&plain));
+    assert!((lift - 12.0).abs() < 0.1, "full gain is 12 dB up: {lift}");
+}
+
+#[test]
+fn a_released_sampler_note_rings_on_after_the_sound_changes_engine() {
+    let mut s = sampler(Kind::Sampler);
+    s.env.release = 0.5;
+    let mut i = Instrument::with_sound(RATE, &s);
+    i.install(Some(tone(2.0)));
+    i.apply(Command::NoteOn { note: 60, velocity: 1.0 });
+    let mut out = vec![0.0; 4_800 * 2];
+    i.render(&mut out, 2);
+    i.apply(Command::NoteOff { note: 60 });
+    let fm = Sound::new("fm", Kind::Fm, reel_core::default_params(Kind::Fm), s.env);
+    i.apply(fm.command());
+    i.render(&mut out, 2);
+    assert!(rms(&out[4_000..]) > 0.01, "the release goes on with the sampler's own points");
+}

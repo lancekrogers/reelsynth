@@ -254,3 +254,37 @@ fn a_drum_take_is_cut_at_its_hits() {
     assert_eq!(hits[0].1, 13_000);
     assert!(reel_dsp::sample::hits(&[[0.0; 2]; 100], 48_000.0, 24).is_empty());
 }
+
+#[test]
+fn a_loop_fade_with_the_loop_at_the_start_never_dips_either_way() {
+    let sample = sine(441.0, 1.0);
+    for reverse in [0.0, 1.0] {
+        let mut s = synth([0.0, 0.0, 1.0, 1.0], [reverse, 0.5, 0.5, 0.5]);
+        s.note_on(ROOT, 1.0, sample.len());
+        let mut out = vec![[0.0; 2]; 132_300];
+        s.render(&sample, &mut out);
+        let held = left(&out[4_000..]);
+        let levels: Vec<f64> = held.chunks(441).map(reel_dsp::analysis::rms).collect();
+        let (lo, hi) = levels.iter().fold((f64::MAX, 0.0f64), |(a, b), v| (a.min(*v), b.max(*v)));
+        assert!(lo > 0.7 * hi, "reverse {reverse}: the level dips to {lo} of {hi} at the loop");
+        let smooth = 0.5 * SAMPLER_GAIN * std::f32::consts::TAU * 441.0 / SR;
+        assert!(max_step(&held) < 1.5 * smooth, "reverse {reverse}: a click at the loop: {}", max_step(&held));
+    }
+}
+
+#[test]
+fn a_short_loop_holds_even_at_the_top_of_the_keyboard() {
+    let sample = sine(441.0, 1.0);
+    let short = 20.0 / 44_100.0;
+    let mut s = synth([0.5, 0.5, 0.5 + short, 1.0], [0.0, 0.5, 0.0, 0.5]);
+    s.note_on(127, 1.0, sample.len());
+    let mut out = vec![[0.0; 2]; 44_100];
+    s.render(&sample, &mut out);
+    assert_eq!(s.active_voices(), 1, "a held key keeps looping however fast it reads");
+    let slice =
+        DrumSlice { start: 0.5, end: 0.5 + 3.0 / 44_100.0, semis: 24.0, mode: SliceMode::Loop, ..DrumSlice::default() };
+    let mut d = drums(&[(0, slice)]);
+    d.note_on(60, 1.0, sample.len());
+    run(&mut d, &sample, 20_000);
+    assert_eq!(d.active_voices(), 1);
+}

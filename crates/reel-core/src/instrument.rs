@@ -193,15 +193,27 @@ impl Instrument {
             self.sampler.all_notes_off();
             self.drums.all_notes_off();
         }
-        self.sampler.params = v.params;
-        self.sampler.shifted = v.engine_shifted;
-        self.sampler.set_env_live(v.env);
-        self.sampler.set_play(v.play);
-        self.sampler.set_pitch_offset(0.0);
-        self.drums.set_shaper(v.params);
-        self.drums.volume = v.play.volume;
+        match v.engine {
+            Kind::Sampler => {
+                self.sampler.params = v.params;
+                self.sampler.shifted = v.engine_shifted;
+                self.sampler.set_env_live(v.env);
+                self.sampler.set_play(v.play);
+                self.sampler.set_pitch_offset(0.0);
+            }
+            Kind::Drums => {
+                self.drums.set_shaper(v.params);
+                self.drums.volume = v.play.volume;
+            }
+            _ => {}
+        }
+        if v.engine.samples() {
+            self.synths[self.current].all_notes_off();
+            self.voice = v;
+            return;
+        }
         let next = index(v.engine);
-        if next != self.current || v.engine.samples() {
+        if next != self.current {
             self.synths[self.current].all_notes_off();
             self.current = next;
         }
@@ -232,15 +244,19 @@ impl Instrument {
             sampled.fill([0.0; 2]);
             if let Some(sample) = &self.sample {
                 if v.engine == Kind::Sampler || self.sampler.active_voices() > 0 {
-                    self.sampler.params = a.params;
-                    if moves_env {
-                        self.sampler.set_env_live(a.env);
+                    if v.engine == Kind::Sampler {
+                        self.sampler.params = a.params;
+                        if moves_env {
+                            self.sampler.set_env_live(a.env);
+                        }
+                        self.sampler.set_pitch_offset(a.pitch);
                     }
-                    self.sampler.set_pitch_offset(a.pitch);
                     self.sampler.render(sample, sampled);
                 }
                 if v.engine == Kind::Drums || self.drums.active_voices() > 0 {
-                    self.drums.set_shaper(a.params);
+                    if v.engine == Kind::Drums {
+                        self.drums.set_shaper(a.params);
+                    }
                     self.drums.render(sample, sampled, &mut self.scratch[..n]);
                 }
                 if let Some(at) = self.preview {

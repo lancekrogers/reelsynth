@@ -6,7 +6,7 @@ use super::params::{Param, centre, state};
 use super::screens::{Row, Slot};
 use reel_core::{Command, Sound};
 use reel_dsp::Kind;
-use reel_dsp::sample::Sample;
+use reel_dsp::sample::{DRUM_SECONDS, SYNTH_SECONDS, Sample};
 use reel_dsp::sampler::{DrumSlice, FINE_TUNE, SLICE_TUNE, SLICES, SliceMode, slice_of};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -141,9 +141,20 @@ pub fn current(m: &mut Model) -> Option<Arc<Sample>> {
         return Some(s.clone());
     }
     let path = folder(m)?.join(&name);
-    let data = std::fs::read(&path).ok().and_then(|b| reel_dsp::wav::read(&b).ok())?;
+    let data = match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| reel_dsp::wav::read(&b)) {
+        Ok(d) if !d.frames.is_empty() => d,
+        Ok(_) => {
+            m.unreadable = Some((name, "it holds no sound".into()));
+            return None;
+        }
+        Err(e) => {
+            m.unreadable = Some((name, e));
+            return None;
+        }
+    };
     let rate = m.host.output_rate().unwrap_or(data.rate) as f32;
-    let s = Arc::new(Sample::new(data.frames, data.rate as f32).at_rate(rate));
+    let longest = if m.sound().engine == Kind::Drums { DRUM_SECONDS } else { SYNTH_SECONDS };
+    let s = Arc::new(Sample::new(data.frames, data.rate as f32).truncated(longest).at_rate(rate));
     m.samples.insert(name, s.clone());
     Some(s)
 }
@@ -236,6 +247,9 @@ pub fn coach(m: &Model) -> Option<String> {
         return None;
     }
     let loaded = s.sample.as_ref().is_some_and(|n| m.samples.contains_key(n));
+    if let Some((name, why)) = m.unreadable.as_ref().filter(|(n, _)| !loaded && s.sample.as_ref() == Some(n)) {
+        return Some(format!("{name} cannot be read ({why}): SAMPLE records anew, SHIFT then SAMPLE loads"));
+    }
     if !loaded {
         return Some("Press SAMPLE to record a sound, or SHIFT then SAMPLE to load a WAV file".into());
     }

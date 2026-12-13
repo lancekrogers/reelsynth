@@ -54,6 +54,9 @@ pub trait Host {
     fn set_tapping(&mut self, on: bool);
     /// Output frames heard back since the last call.
     fn read_tap(&mut self, out: &mut Vec<Frame>);
+    /// What went wrong with the sound being recorded since sampling opened: the input stopped,
+    /// or frames were lost.
+    fn input_trouble(&mut self) -> Option<String>;
 }
 
 /// Whether a message is on the chosen channel (every channel when none is chosen).
@@ -237,6 +240,19 @@ impl Host for DeviceHost {
         self.input = None;
     }
 
+    fn input_trouble(&mut self) -> Option<String> {
+        if let Some(i) = self.input.as_ref() {
+            if i.failed() {
+                return Some("the input stopped while recording".into());
+            }
+            if i.dropped() > 0 {
+                return Some(format!("{} input frames were lost", i.dropped()));
+            }
+        }
+        let lost = self.samples.as_ref().map_or(0, |s| s.tap_dropped());
+        (lost > 0).then(|| format!("{lost} output frames were lost"))
+    }
+
     fn read_input(&mut self, out: &mut Vec<Frame>) {
         if let Some(i) = self.input.as_mut() {
             while let Ok(f) = i.frames.pop() {
@@ -297,6 +313,8 @@ pub struct Fake {
     input_pos: f64,
     input_buf: Vec<Frame>,
     pub inputs_opened: Vec<String>,
+    /// What `input_trouble` reports.
+    pub input_trouble: Option<String>,
 }
 
 impl FakeHost {
@@ -322,7 +340,8 @@ impl FakeHost {
         if f.input_open.is_some() {
             let rate = if f.rate == 0 { 48_000 } else { f.rate };
             let from = f.input_pos as usize;
-            f.input_pos += frames as f64 * f.input_rate as f64 / rate as f64;
+            let input_rate = if f.input_rate == 0 { 48_000 } else { f.input_rate };
+            f.input_pos += frames as f64 * input_rate as f64 / rate as f64;
             let to = (f.input_pos as usize).min(f.input_script.len());
             let more: Vec<Frame> = f.input_script.get(from..to).map(<[Frame]>::to_vec).unwrap_or_default();
             let silent = (f.input_pos as usize).saturating_sub(from.max(to)).min(1 << 20);
@@ -496,6 +515,10 @@ impl Host for FakeHost {
 
     fn read_input(&mut self, out: &mut Vec<Frame>) {
         out.append(&mut self.0.borrow_mut().input_buf);
+    }
+
+    fn input_trouble(&mut self) -> Option<String> {
+        self.0.borrow().input_trouble.clone()
     }
 
     fn send_sample(&mut self, sample: Option<Arc<Sample>>) -> bool {
