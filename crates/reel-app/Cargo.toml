@@ -3,10 +3,15 @@ name = "reel-app"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+default-run = "reelsynth"
 
 [[bin]]
 name = "reelsynth"
 path = "src/main.rs"
+
+[[bin]]
+name = "reel-bench"
+path = "src/bin/reel-bench.rs"
 
 [dependencies]
 reel-dsp.workspace = true

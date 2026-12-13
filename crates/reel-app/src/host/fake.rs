@@ -349,4 +349,8 @@ impl Host for FakeHost {
     fn mixdown(&self) -> Option<Rc<MixdownPanel>> {
         self.0.borrow().mixdown.clone()
     }
+
+    fn timing(&self) -> Option<reel_audio::Timing> {
+        self.0.borrow().backend.as_ref().map(|b| b.engine().status().timing())
+    }
 }

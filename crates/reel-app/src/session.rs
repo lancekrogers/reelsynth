@@ -46,6 +46,12 @@ pub fn save(m: &mut Model, dirs: &Dirs) -> Result<(), String> {
 /// A panel as it was left: settings, screens, sounds and devices. Opens the output and MIDI
 /// input the settings name.
 pub fn open(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64) -> Model {
+    open_with(host, dirs, now, &[])
+}
+
+/// As `open`, with settings given on the command line put in first; they are kept like any
+/// other choice.
+pub fn open_with(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64, set: &[(String, String)]) -> Model {
     let mut m = Model::new(host);
     m.now = now;
     let mut notes = Vec::new();
@@ -55,6 +61,11 @@ pub fn open(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64) -> Model {
         if let Loaded::Quarantined { moved, reason } = loaded {
             notes.push(format!("Settings file unreadable ({reason}); kept as {}; using defaults", moved.display()));
         }
+    }
+    for (k, v) in set {
+        m.settings.set(k, Some(v));
+    }
+    if let Some(d) = &dirs {
         restore(&mut m, d);
     }
     m.dirs = dirs;

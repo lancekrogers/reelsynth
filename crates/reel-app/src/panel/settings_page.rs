@@ -68,6 +68,22 @@ fn value(label: &str, v: String) -> ListRow {
     ListRow { label: label.into(), detail: v, value: true, ..ListRow::default() }
 }
 
+/// The callback's timing as the owner reports it: the budget, the longest callback, how many
+/// were late, stream errors and the priority.
+pub fn timing_text(i: &reel_audio::OutputInfo, t: &reel_audio::Timing) -> String {
+    let budget = i
+        .buffer_frames
+        .map_or(String::new(), |b| format!("{:.1} ms a buffer; ", b as f64 * 1e3 / i.sample_rate.max(1) as f64));
+    format!(
+        "{budget}longest callback {:.2} ms; {} late of {}; {} stream errors; priority {}",
+        t.longest_ms,
+        t.late,
+        t.callbacks,
+        t.stream_errors,
+        t.priority.text()
+    )
+}
+
 pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     let s = &m.settings;
     let mut out = vec![(Row::Heading, ListRow::heading("Sound output"))];
@@ -88,6 +104,12 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
         Err(e) => format!("not playing: {e}"),
     };
     out.push((Row::OutputState, ListRow { label: "Now".into(), detail: state, dim: true, ..ListRow::default() }));
+    if let (Ok(i), Some(t)) = (&m.audio, m.host.timing()) {
+        out.push((
+            Row::OutputState,
+            ListRow { label: "Timing".into(), detail: timing_text(i, &t), dim: true, ..ListRow::default() },
+        ));
+    }
     out.push((Row::Heading, ListRow::heading("MIDI keyboard")));
     let midi = s.get("midi.input").filter(|v| *v != "off");
     device_rows(&mut out, &m.devices.midi, midi, s.get("midi.label"), ("Off", "no MIDI input"), Row::Midi);

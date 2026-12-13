@@ -1,6 +1,7 @@
+use crate::priority::Priority;
 use reel_core::Render;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
 
 /// Commands each queue holds before a push is refused and counted as dropped.
@@ -15,6 +16,20 @@ pub struct Status {
     frames: AtomicU64,
     stream_errors: AtomicU64,
     max_render_ns: AtomicU64,
+    /// Callbacks that took longer than the audio they made lasts.
+    late: AtomicU64,
+    rate: AtomicU32,
+    priority: AtomicU8,
+}
+
+/// The callback's timing, for a readout.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timing {
+    pub callbacks: u64,
+    pub late: u64,
+    pub stream_errors: u64,
+    pub longest_ms: f64,
+    pub priority: Priority,
 }
 
 impl Status {
@@ -52,7 +67,38 @@ impl Status {
         self.max_render_ns.load(Ordering::Relaxed)
     }
 
+    /// The stream's rate, so a late callback can be told from an on-time one.
+    pub fn set_rate(&self, rate: u32) {
+        self.rate.store(rate, Ordering::Relaxed);
+    }
+
+    pub fn late(&self) -> u64 {
+        self.late.load(Ordering::Relaxed)
+    }
+
+    pub fn note_priority(&self, p: Priority) {
+        p.store(&self.priority);
+    }
+
+    pub fn priority(&self) -> Priority {
+        Priority::load(&self.priority)
+    }
+
+    pub fn timing(&self) -> Timing {
+        Timing {
+            callbacks: self.callbacks(),
+            late: self.late(),
+            stream_errors: self.stream_errors(),
+            longest_ms: self.max_render_ns() as f64 / 1e6,
+            priority: self.priority(),
+        }
+    }
+
     fn note_block(&self, frames: usize, peak: f32, ns: u64) {
+        let rate = self.rate.load(Ordering::Relaxed) as u64;
+        if rate > 0 && ns * rate > frames as u64 * 1_000_000_000 {
+            self.late.fetch_add(1, Ordering::Relaxed);
+        }
         self.callbacks.fetch_add(1, Ordering::Relaxed);
         self.frames.fetch_add(frames as u64, Ordering::Relaxed);
         self.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);

@@ -191,3 +191,34 @@ fn one_port_chosen_for_midi_in_and_out_is_warned_about() {
     pick(m, |r| matches!(r, Row::MidiOut(None)), "Off");
     assert!(!warned(m), "the warning goes once the output is off");
 }
+
+#[test]
+fn settings_show_how_the_output_keeps_time() {
+    let tmp = TempDir::new("timing");
+    let host = FakeHost::with(lists());
+    let mut p = open(&tmp, &host);
+    host.render(4096);
+    let m = &mut p.model;
+    settings_page::open(m);
+    let row = settings_page::rows(m).into_iter().find(|(_, l)| l.label == "Timing").expect("a timing row");
+    let d = row.1.detail;
+    assert!(d.contains("ms a buffer") && d.contains("longest callback") && d.contains("late of"), "{d}");
+    assert!(d.contains("priority not started"), "the null backend never asks for a priority: {d}");
+    reel_app::host::Host::close_output(&mut host.clone());
+    m.audio = Err("closed".into());
+    assert!(!settings_page::rows(m).iter().any(|(_, l)| l.label == "Timing"), "no timing without an output");
+}
+
+#[test]
+fn an_output_given_at_launch_is_used_and_kept() {
+    let tmp = TempDir::new("launch-output");
+    let host = FakeHost::with(lists());
+    let set = vec![("output.device".to_string(), "fake:usb-out".to_string()), ("output.buffer".into(), "128".into())];
+    let mut m = reel_app::session::open_with(Box::new(host.clone()), Some(tmp.dirs()), 0.0, &set);
+    let info = m.audio.as_ref().unwrap();
+    assert_eq!((info.id.as_str(), info.buffer_frames), ("fake:usb-out", Some(128)));
+    assert_eq!(host.0.borrow().opened.len(), 1, "the output opens once, already the chosen one");
+    m.save_now();
+    let again = reel_app::session::open(Box::new(FakeHost::with(lists())), Some(tmp.dirs()), 0.0);
+    assert_eq!(again.audio.as_ref().unwrap().id, "fake:usb-out", "and it is kept");
+}

@@ -1,8 +1,10 @@
 //! The instrument's panel, its window and its per-user files.
 
 pub mod app;
+pub mod bench;
 pub mod dirs;
 pub mod host;
+pub mod icon;
 pub mod panel;
 pub mod session;
 pub mod settings;

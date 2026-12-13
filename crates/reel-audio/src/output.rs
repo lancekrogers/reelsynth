@@ -114,6 +114,7 @@ pub fn start_output<R: Render>(
         let config = StreamConfig { buffer_size, ..base };
         let (senders, engine) = engine_pair(make(config.sample_rate));
         let status = engine.status().clone();
+        status.set_rate(config.sample_rate);
         match build(&device, &config, format, engine, status.clone()) {
             Ok(stream) => {
                 stream.play().map_err(|e| AudioError::Play(e.to_string()))?;
@@ -160,11 +161,17 @@ where
 {
     let channels = config.channels as usize;
     let mut scratch = vec![0.0f32; MAX_BLOCK * channels.max(1)];
+    let mut raised = false;
     let on_error = move |_err: cpal::Error| status.note_stream_error();
     device
         .build_output_stream(
             *config,
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+                if !raised {
+                    raised = true;
+                    let p = crate::priority::raise();
+                    engine.status().note_priority(p);
+                }
                 write_converted(&mut engine, &mut scratch, data, channels)
             },
             on_error,

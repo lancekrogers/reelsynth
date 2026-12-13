@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="reelsynth">
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="#1c2230"/>
+  <rect x="36" y="58" width="184" height="114" rx="24" fill="#2b3242"/>
+  <circle cx="88" cy="115" r="42" fill="#c8893a"/>
+  <circle cx="168" cy="115" r="30" fill="#c8893a"/>
+  <circle cx="88" cy="115" r="17" fill="#e8e6df"/>
+  <circle cx="168" cy="115" r="17" fill="#e8e6df"/>
+  <circle cx="88" cy="115" r="6" fill="#2b3242"/>
+  <circle cx="168" cy="115" r="6" fill="#2b3242"/>
+  <rect x="40" y="192" width="38" height="28" rx="8" fill="#3b82f6"/>
+  <rect x="86" y="192" width="38" height="28" rx="8" fill="#22c55e"/>
+  <rect x="132" y="192" width="38" height="28" rx="8" fill="#a855f7"/>
+  <rect x="178" y="192" width="38" height="28" rx="8" fill="#f59e0b"/>
+</svg>

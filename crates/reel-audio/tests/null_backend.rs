@@ -109,3 +109,42 @@ fn bend_moves_the_pitch_by_the_bend_range() {
     let f = peak_freq(&l[4410..], 150.0, 400.0, 44_100.0);
     assert!((1200.0 * (f / note_hz(59.0) as f64).log2()).abs() < 10.0, "{f}");
 }
+
+struct Slow(u64);
+
+impl reel_core::Render for Slow {
+    type Command = ();
+    fn apply(&mut self, _: ()) {}
+    fn render(&mut self, out: &mut [f32], _channels: usize) {
+        std::thread::sleep(std::time::Duration::from_micros(self.0));
+        out.fill(0.0);
+    }
+}
+
+#[test]
+fn a_callback_slower_than_its_audio_counts_as_late() {
+    let (_tx, mut engine) = reel_audio::engine_pair(Slow(3_000));
+    engine.status().set_rate(48_000);
+    let mut out = vec![0.0f32; 64 * 2];
+    engine.process(&mut out, 2);
+    let t = engine.status().timing();
+    assert_eq!((t.callbacks, t.late), (1, 1), "3 ms for 64 frames (1.3 ms) is late");
+    assert!(t.longest_ms >= 3.0);
+    assert_eq!(t.priority, reel_audio::Priority::Unknown, "only a device callback asks for a priority");
+    let (_tx, mut engine) = reel_audio::engine_pair(Slow(0));
+    engine.status().set_rate(48_000);
+    let mut out = vec![0.0f32; 4096 * 2];
+    engine.process(&mut out, 2);
+    assert_eq!(engine.status().late(), 0, "an 85 ms block rendered at once is on time");
+}
+
+#[test]
+fn asking_for_real_time_priority_says_what_happened() {
+    let p = std::thread::spawn(reel_audio::raise_priority).join().unwrap();
+    if cfg!(target_os = "linux") {
+        assert!(matches!(p, reel_audio::Priority::RealTime | reel_audio::Priority::Refused), "{p:?}");
+    } else {
+        assert_eq!(p, reel_audio::Priority::System);
+    }
+    assert!(!p.text().is_empty());
+}

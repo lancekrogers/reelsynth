@@ -10,6 +10,9 @@ cpal.workspace = true
 rtrb.workspace = true
 midir.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 reel-dsp.workspace = true
 reel-tape.workspace = true

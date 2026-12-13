@@ -26,6 +26,11 @@ check:
 run *args:
     cargo run -p reel-app --release -- {{args}}
 
+# The offline measurements for the target machine: CPU, tape speeds, tape switching, memory
+[positional-arguments]
+measure *args:
+    cargo run --release -q -p reel-app --bin reel-bench -- measure "$@"
+
 # What the audio callback costs on this machine, in release mode
 cost:
     cargo test --release -p reel-audio --test cost -- --ignored --nocapture

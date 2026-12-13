@@ -71,6 +71,10 @@ pub trait Host {
     fn close_midi_out(&mut self);
     /// The open output's mixdown recorder and player, and its levels.
     fn mixdown(&self) -> Option<Rc<MixdownPanel>>;
+    /// How the open output's callbacks keep time.
+    fn timing(&self) -> Option<reel_audio::Timing> {
+        None
+    }
 }
 
 /// Room for notes on their way to a MIDI output.
@@ -371,5 +375,9 @@ impl Host for DeviceHost {
 
     fn mixdown(&self) -> Option<Rc<MixdownPanel>> {
         self.mixdown.clone()
+    }
+
+    fn timing(&self) -> Option<reel_audio::Timing> {
+        self.output.as_ref().map(|o| o.status.timing())
     }
 }
