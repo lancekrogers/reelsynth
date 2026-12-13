@@ -3,7 +3,7 @@ use super::screens::Encoder;
 use super::types::{Hue, Mode};
 use reel_core::Command;
 use reel_tape::live::{COUNT_IN, EDGE_END, LivePanel, PLAYING};
-use reel_tape::{RATE, Tape, TapeCmd, Tapes, WriterNote};
+use reel_tape::{RATE, Tape, TapeCmd, TapeInfo, Tapes, WriterNote};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -43,6 +43,7 @@ impl Live {
 /// A recording in progress, for saying afterwards why it held nothing.
 #[derive(Clone, Copy, Debug)]
 struct Watch {
+    track: usize,
     level: f32,
     lost: u64,
     edge: Option<u8>,
@@ -67,6 +68,14 @@ pub struct TapeState {
     pub erasing: bool,
     /// Why the recording in progress is not being kept, shown again when it stops.
     pub failed: Option<String>,
+    /// Tapes the browser lists, read when it opens and after each change.
+    pub listed: Vec<TapeInfo>,
+    /// The name being typed in the browser.
+    pub naming: Option<String>,
+    /// The tape whose erase waits for a second tap.
+    pub erase_tape: Option<String>,
+    /// How long the last tape switch took, in milliseconds.
+    pub switch_ms: Option<f64>,
     pub(super) pressed: [Option<f64>; 8],
     pub(super) wind: Option<(i8, f64)>,
     pub(super) wind_latched: bool,
@@ -91,6 +100,10 @@ impl Default for TapeState {
             rev_latched: false,
             erasing: false,
             failed: None,
+            listed: Vec::new(),
+            naming: None,
+            erase_tape: None,
+            switch_ms: None,
             pressed: [None; 8],
             wind: None,
             wind_latched: false,
@@ -112,6 +125,20 @@ pub fn percent(speed: f64) -> String {
 
 impl TapeState {
     /// The track T1-T4 pick in tape mode, and the one REC records.
+    /// A recording pass may still be on its way to the tape.
+    pub fn writing(&self) -> bool {
+        self.watch.is_some()
+    }
+
+    pub(super) fn watch_off(&mut self) {
+        self.watch = None;
+    }
+
+    /// The track a recording is on, or is still being stored to.
+    pub fn writing_track(&self) -> Option<usize> {
+        self.watch.map(|w| w.track)
+    }
+
     pub fn head(&self) -> i64 {
         self.live.head.round() as i64
     }
@@ -169,6 +196,7 @@ pub fn open(m: &mut Model) -> Option<String> {
                     Err(e) => notes.push(format!("A recording left by a crash could not be recovered: {e}")),
                 }
             }
+            m.tape.live.head = tape.head.clamp(0.0, tape.capacity as f64);
             m.tape.tape = tape;
             m.tape.id = Some(id);
             (!notes.is_empty()).then(|| notes.join("; "))
@@ -187,6 +215,9 @@ pub(super) fn ensure_disk(m: &mut Model) -> Result<(), String> {
     };
     let (id, mut tape) = Tapes::open(&home).and_then(|t| t.create(None)).map_err(|e| e.to_string())?;
     tape.style = m.tape.tape.style;
+    if !m.tape.tape.name.is_empty() {
+        tape.name = m.tape.tape.name.clone();
+    }
     m.tape.tape = tape;
     m.settings.set("tape.current", Some(&id));
     m.tape.id = Some(id);
@@ -217,7 +248,8 @@ pub(super) fn beats(m: &Model) -> u8 {
 }
 
 /// After an edit or undo: the callback gets the new take lists and the tape is saved.
-pub(super) fn tracks_changed(m: &mut Model) {
+pub(super) fn tracks_changed(m: &mut Model) -> bool {
+    m.tape.tape.head = m.tape.live.head;
     if let Some(l) = link(m) {
         l.set_tracks(m.tape.tape.snapshot());
     }
@@ -225,16 +257,28 @@ pub(super) fn tracks_changed(m: &mut Model) {
         && let Err(e) = m.tape.tape.save()
     {
         m.status = format!("The tape was not saved: {e}");
+        return false;
     }
+    true
 }
 
-pub(super) fn watch(m: &mut Model) {
+pub(super) fn watch(m: &mut Model, track: usize) {
     let lost = link(m).map_or(0, |l| l.status.lost());
-    m.tape.watch = Some(Watch { level: m.tape.level, lost, edge: None });
+    m.tape.watch = Some(Watch { track, level: m.tape.level, lost, edge: None });
 }
 
 /// Reads what the callback and the writer report.
 pub fn tick(m: &mut Model) {
+    let left = m.host.leftover_notes();
+    if !left.is_empty() {
+        m.tape.live.recording = None;
+        m.tape.live.armed = None;
+        m.tape.live.flushing = false;
+        for n in left {
+            note(m, n);
+        }
+        m.tape.watch = None;
+    }
     let Some(l) = link(m) else { return };
     let st = &l.status;
     let (loop_in, loop_out, looping) = st.loop_points();
@@ -268,8 +312,13 @@ pub fn tick(m: &mut Model) {
     for f in st.take_faults() {
         m.status = format!("Tape audio could not be read and plays as silence: {}", f.message);
     }
-    for n in l.notes() {
+    let notes = l.notes();
+    let any = !notes.is_empty();
+    for n in notes {
         note(m, n);
+    }
+    if any && m.tape.live.recording.is_none() && !m.tape.live.flushing {
+        m.tape.watch = None;
     }
 }
 
@@ -278,14 +327,19 @@ fn note(m: &mut Model, n: WriterNote) {
     match n {
         WriterNote::Committed { track, start, end, chunk, peak, pass, .. } => {
             m.tape.tape.adopt(track, start, end, chunk);
-            tracks_changed(m);
-            if m.tape.tape.folder().is_some() {
+            let saved = tracks_changed(m);
+            let unsaved = (!saved).then(|| m.status.clone());
+            if saved && m.tape.tape.folder().is_some() {
                 let _ = std::fs::remove_file(&pass);
             }
             let t = track + 1;
             let len = clock((end - start) as f64);
             let lost = link(m).map_or(0, |l| l.status.lost());
-            m.status = if peak <= 0.0 && w.is_some_and(|w| w.level <= 0.0) {
+            let edge = w.and_then(|w| w.edge);
+            m.status = if let Some(e) = edge.filter(|_| peak <= 0.0 && end - start < RATE as i64 / 10) {
+                let at = if e == EDGE_END { "end" } else { "start" };
+                format!("Nothing recorded on track {t}: the tape was already at its {at}. Move the head first")
+            } else if peak <= 0.0 && w.is_some_and(|w| w.level <= 0.0) {
                 format!("Track {t} recorded {len} of silence: the record level is 0 (orange encoder)")
             } else if peak <= 0.0 {
                 format!("Track {t} recorded {len} of silence: no key was played and no input reached the tape")
@@ -298,25 +352,31 @@ fn note(m: &mut Model, n: WriterNote) {
             } else {
                 format!("Track {t} recorded {len} at {}", clock(start as f64))
             };
+            if let Some(why) = unsaved {
+                m.status = format!("{}; {why} (the recording is kept for the next start)", m.status);
+            }
             if let Some(w) = m.tape.watch.as_mut() {
                 w.lost = lost;
                 w.edge = None;
             }
         }
         WriterNote::Empty { track } => {
-            m.status = format!(
-                "Nothing recorded on track {}: the tape did not move. PLAY rolls it; with SHIFT then REC, turn blue",
-                track + 1
-            );
+            let t = track + 1;
+            m.status = match w.and_then(|w| w.edge) {
+                Some(e) => {
+                    let at = if e == EDGE_END { "end" } else { "start" };
+                    format!("Nothing recorded on track {t}: the tape was already at its {at}. Move the head first")
+                }
+                None => format!(
+                    "Nothing recorded on track {t}: the tape did not move. PLAY rolls it; with SHIFT then REC, turn blue"
+                ),
+            };
         }
         WriterNote::Failed { track, error, .. } => {
             let text = format!("Track {} was not recorded: {error}", track + 1);
             m.status = text.clone();
             m.tape.failed = Some(text);
         }
-    }
-    if m.tape.live.recording.is_none() {
-        m.tape.watch = None;
     }
 }
 
@@ -388,6 +448,9 @@ pub fn encoders(m: &Model, shift: bool) -> [Encoder; 4] {
 /// mode's next step.
 pub fn coach(m: &Model) -> Option<String> {
     let l = &m.tape.live;
+    if let Some(k) = m.tape.writing_track().filter(|_| l.flushing || l.recording.is_none() && !l.rolling()) {
+        return Some(format!("Storing the recording on track {}; edits on it wait a moment", k + 1));
+    }
     if let Some(k) = l.recording {
         return Some(if l.armed.is_some_and(|a| a.1) || l.state != PLAYING {
             format!("Recording track {} with the reels still: turn blue to move the tape; STOP ends", k + 1)
@@ -396,10 +459,14 @@ pub fn coach(m: &Model) -> Option<String> {
         });
     }
     if l.state == COUNT_IN {
-        return Some(format!("Count-in: recording starts after {} more clicks", l.count));
+        return Some(match l.count {
+            0 => "Count-in: four clicks, then recording starts".into(),
+            n => format!("Count-in: recording starts after {n} more clicks"),
+        });
     }
     if let Some((k, _)) = l.armed {
-        return Some(format!("Track {} armed: PLAY (or Space) starts recording; REC again disarms", k + 1));
+        let over = if super::tape_keys::overdub_note(m, k).is_empty() { "" } else { " (adds to what is there)" };
+        return Some(format!("Track {} armed{over}: PLAY (or Space) starts recording; REC again disarms", k + 1));
     }
     if m.tape.erasing {
         return Some("Erase: press T1-T4 to erase that track (undo brings it back); BACK cancels".into());
@@ -416,16 +483,20 @@ pub fn coach(m: &Model) -> Option<String> {
         format!("REC (or R) arms track {t}, then PLAY (or Space) records what you play")
     } else if l.rolling() {
         "Keys 1 and 2 set loop in and out, 3 loops; 4 breaks, 5 reverses".into()
+    } else if m.tape.head() >= m.tape.last_end() {
+        "The head is past the takes: STOP then << goes to the start, then PLAY to listen".into()
+    } else if m.tape.tape.tracks[t - 1].takes.is_empty() {
+        format!("REC records on track {t}; for another sound press SYNTH or DRUM, then a key 1-8")
     } else {
-        format!("PLAY plays the tape; T1-T4 pick a track; REC records over track {t}")
+        format!("PLAY plays the tape; T1-T4 pick a track; REC adds to track {t}")
     })
 }
 
 /// The tape picture: the takes of each track around the head.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TapeView {
-    /// Takes of each track as fractions of the screen's width.
-    pub lanes: [Vec<(f32, f32)>; 4],
+    /// Takes of each track as fractions of the screen's width, and whether the head is on it.
+    pub lanes: [Vec<(f32, f32, bool)>; 4],
     pub head: f32,
     pub loop_span: Option<(f32, f32, bool)>,
     pub selected: usize,
@@ -433,6 +504,8 @@ pub struct TapeView {
     pub armed: Option<usize>,
     pub left: String,
     pub right: String,
+    /// What the lift buffer holds, in words.
+    pub lifted: String,
 }
 
 pub fn picture(m: &Model) -> TapeView {
@@ -445,7 +518,7 @@ pub fn picture(m: &Model) -> TapeView {
             .takes
             .iter()
             .filter(|tk| (tk.end() as f64) > start && (tk.start as f64) < start + span)
-            .map(|tk| (frac(tk.start as f64).max(0.0), frac(tk.end() as f64).min(1.0)))
+            .map(|tk| (frac(tk.start as f64).max(0.0), frac(tk.end() as f64).min(1.0), tk.contains(t.head())))
             .collect()
     });
     let l = &t.live;
@@ -461,5 +534,22 @@ pub fn picture(m: &Model) -> TapeView {
         armed: l.armed.map(|a| a.0),
         left: clock(start),
         right: clock(start + span),
+        lifted: lifted_words(&t.tape),
     }
+}
+
+/// The lift buffer by where it came from and how long it is.
+pub fn lifted_words(tape: &Tape) -> String {
+    match tape.lifted() {
+        None => "lift buffer empty".into(),
+        Some(l) if l.several_tracks() => format!("lifted: {} tracks, {}", l.tracks().len(), clock(l.len as f64)),
+        Some(l) => format!("lifted: from track {}, {}", l.parts[0].track + 1, clock(l.len as f64)),
+    }
+}
+
+/// Where a touch at `at` (0 to 1 across the picture) is on the tape.
+pub fn touch_position(m: &Model, at: f32) -> f64 {
+    let span = ZOOMS[m.tape.zoom] * RATE as f64;
+    let start = (m.tape.live.head - span / 4.0).max(0.0);
+    (start + at.clamp(0.0, 1.0) as f64 * span).min(m.tape.tape.capacity as f64)
 }

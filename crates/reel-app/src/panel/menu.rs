@@ -36,6 +36,8 @@ pub enum Cmd {
     Slide,
     LoopTake,
     MoveLoop,
+    Tapes,
+    LiftAll,
 }
 
 const TAPE_CONTROLS: [Control; 15] = [
@@ -89,6 +91,8 @@ impl Cmd {
             Cmd::Slide,
             Cmd::LoopTake,
             Cmd::MoveLoop,
+            Cmd::Tapes,
+            Cmd::LiftAll,
         ]);
         v.extend(TAPE_CONTROLS.map(Cmd::Tape));
         v
@@ -240,6 +244,8 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::Slide => m.status = "Hold SHIFT and turn the blue encoder to slide the take under the head".into(),
         Cmd::LoopTake => shifted(m, Control::Sound(2)),
         Cmd::MoveLoop => shifted(m, Control::OctaveUp),
+        Cmd::Tapes => super::browser::open(m),
+        Cmd::LiftAll => shifted(m, Control::Lift),
     }
 }
 
@@ -267,12 +273,22 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     for (i, page) in m.mode.pages().iter().enumerate() {
         out.push((Cmd::Page(i), row(&format!("Work on {page}"), &format!("T{}, or F{}", i + 1, i + 1))));
     }
-    out.push((Cmd::Tape(Control::Lift), row("Lift the take under the head", "LIFT, or 9")));
-    out.push((Cmd::Tape(Control::Drop), row("Drop the lifted take at the head", "DROP, or 0")));
+    let looped = m.tape.live.looping && m.tape.live.loop_in.is_some() && m.tape.live.loop_out.is_some();
+    let lift = if looped { "Lift what is between the loop points" } else { "Lift the take under the head" };
+    out.push((Cmd::Tape(Control::Lift), row(lift, "LIFT, or 9")));
+    let all = if looped {
+        "Lift between the loop points on all tracks"
+    } else {
+        "Lift the takes under the head on all tracks"
+    };
+    out.push((Cmd::LiftAll, row(all, "SHIFT then LIFT")));
+    let what = super::tape::lifted_words(&m.tape.tape);
+    out.push((Cmd::Tape(Control::Drop), row(&format!("Drop at the head ({what})"), "DROP, or 0")));
     out.push((Cmd::Tape(Control::Split), row("Split the take at the head", "SPLIT, or -")));
     out.push((Cmd::Join, row("Join the take with the next one", "SHIFT then SPLIT")));
     out.push((Cmd::Slide, row("Slide the take under the head", "SHIFT and turn blue")));
     out.push((Cmd::TapeErase, row("Erase a track", "SHIFT then TAPE, or Shift+F7")));
+    out.push((Cmd::Tapes, row("Tapes: load, new, rename, erase; style", "MENU only")));
     h(out, "Loop and tricks");
     out.push((Cmd::Tape(Control::Sound(0)), row("Set loop in at the head", "key 1")));
     out.push((Cmd::Tape(Control::Sound(1)), row("Set loop out at the head", "key 2")));

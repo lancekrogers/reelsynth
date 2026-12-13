@@ -59,6 +59,8 @@ pub struct View {
     pub tape: Option<TapeView>,
     pub lights: Vec<(Control, Light)>,
     pub oct_labels: [String; 2],
+    /// A name is being typed: keys type letters instead of playing.
+    pub typing: bool,
 }
 
 impl View {
@@ -120,6 +122,7 @@ impl View {
             } else {
                 ["OCT -".into(), "OCT +".into()]
             },
+            typing: m.tape.naming.is_some(),
         }
     }
 

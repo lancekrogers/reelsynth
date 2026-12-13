@@ -1,6 +1,7 @@
 //! The instrument's surface as a model: state, actions, the coach line, the MENU sheet and the
 //! lists. Nothing here draws or opens a device.
 
+pub mod browser;
 mod coach;
 mod lists;
 mod menu;

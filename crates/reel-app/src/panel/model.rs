@@ -178,6 +178,8 @@ impl Model {
                 self.key_down(key, source, position);
             }
             Action::Row(r) => lists::row(self, r),
+            Action::TapeTouch { lane, at } => tape_keys::touch(self, lane, at),
+            Action::Type(c) => super::browser::typed(self, c),
             Action::Tick(now) => self.tick(now),
         }
     }

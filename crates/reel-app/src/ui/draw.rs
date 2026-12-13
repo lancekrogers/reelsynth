@@ -57,11 +57,15 @@ fn display(pen: &mut Pen, l: &Layout, v: &View) {
         Rect::from_min_max(pos2(head.center().x + 4.0, head.top()), head.max),
     );
     pen.text(left, &v.title, l.unit * 1.05, TEXT, Align2::LEFT_CENTER, 1);
-    let name = if v.selected_sound.is_some() || v.mode.has_sounds() { v.sound_name.clone() } else { String::new() };
+    let name = match &v.tape {
+        Some(t) => t.lifted.clone(),
+        None if v.selected_sound.is_some() || v.mode.has_sounds() => v.sound_name.clone(),
+        None => String::new(),
+    };
     pen.text(right, &name, l.unit * 0.9, DIM, Align2::RIGHT_CENTER, 1);
     let foot_h = l.unit * 2.7;
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_h), inner.max);
-    let pic = Rect::from_min_max(pos2(inner.left(), head.bottom() + 4.0), pos2(inner.right(), foot.top() - 4.0));
+    let pic = l.picture();
     if pic.height() > 20.0 {
         pictures::draw(pen.painter, pic, v);
     }

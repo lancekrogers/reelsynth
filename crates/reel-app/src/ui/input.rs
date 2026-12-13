@@ -23,6 +23,7 @@ enum Grab {
     Control(Control),
     Encoder { i: usize, start: f32, steps: i32, moved: bool },
     List { start: f32, scroll: f32, moved: bool },
+    Lane(usize),
     Nothing,
 }
 
@@ -173,6 +174,7 @@ impl PanelInput {
                     self.modifiers(modifiers, &mut out);
                     self.key(physical_key.unwrap_or(*key), *pressed, *repeat, modifiers, v, &mut out);
                 }
+                Event::Text(t) if v.typing => out.extend(t.chars().map(Action::Type)),
                 Event::WindowFocused(false) => out.extend(self.release_all()),
                 _ => {}
             }
@@ -208,6 +210,9 @@ impl PanelInput {
         } else if let Some(c) = l.control_at(p) {
             out.push(Action::Press(c));
             Grab::Control(c)
+        } else if let Some((lane, at)) = l.lane_at(p).filter(|_| v.tape.is_some() && v.list.is_none()) {
+            out.push(Action::TapeTouch { lane, at });
+            Grab::Lane(lane)
         } else {
             Grab::Nothing
         };
@@ -235,6 +240,11 @@ impl PanelInput {
                     out.push(Action::Turn { encoder: *i, steps: want - *steps });
                     *steps = want;
                 }
+            }
+            Grab::Lane(lane) => {
+                let r = l.picture();
+                let at = ((p.x - r.left()) / r.width().max(1.0)).clamp(0.0, 1.0);
+                out.push(Action::TapeTouch { lane: *lane, at });
             }
             Grab::List { start, scroll, moved } => {
                 let dy = *start - p.y;
@@ -296,6 +306,15 @@ impl PanelInput {
                 out.push(Action::Release(c));
             } else if let Some(src) = self.keys.remove(&key) {
                 out.push(Action::KeyUp { source: src });
+            }
+            return;
+        }
+        if v.typing {
+            match key {
+                Key::Backspace => out.push(Action::Type('\u{8}')),
+                Key::Enter => out.push(Action::Type('\n')),
+                Key::Escape => out.push(Action::Type('\u{1b}')),
+                _ => {}
             }
             return;
         }

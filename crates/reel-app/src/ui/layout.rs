@@ -221,6 +221,24 @@ impl Layout {
             .map(|(k, r, _)| (k, ((p.y - r.top()) / r.height()).clamp(0.0, 1.0)))
     }
 
+    /// Where the display draws its picture (the tape's lanes in tape mode).
+    pub fn picture(&self) -> Rect {
+        let inner = self.display.shrink(8.0);
+        let top = inner.top() + self.unit * 1.5 + 4.0;
+        let bottom = inner.bottom() - self.unit * 2.7 - 4.0;
+        Rect::from_min_max(pos2(inner.left(), top), pos2(inner.right(), bottom.max(top)))
+    }
+
+    /// The tape lane under `p` and how far across the picture it is, 0 to 1.
+    pub fn lane_at(&self, p: Pos2) -> Option<(usize, f32)> {
+        let r = self.picture();
+        if !r.contains(p) || r.height() <= 20.0 {
+            return None;
+        }
+        let lane = (((p.y - r.top()) / r.height()) * 4.0).floor().clamp(0.0, 3.0) as usize;
+        Some((lane, ((p.x - r.left()) / r.width()).clamp(0.0, 1.0)))
+    }
+
     /// Row height of lists.
     pub fn row_height(&self) -> f32 {
         (self.unit * 3.0).max(MIN_TARGET + 4.0)

@@ -3,6 +3,7 @@
 
 use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Sender, Senders};
 use reel_core::{Command, Machine};
+use reel_tape::WriterNote;
 use reel_tape::live::{LiveConfig, LivePanel, Threads, Workers, link};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -35,6 +36,8 @@ pub trait Host {
     fn peak(&mut self) -> f32;
     /// The panel's end of the tape link of the open output.
     fn tape(&self) -> Option<Rc<LivePanel>>;
+    /// What the tape writer finished while the last output closed.
+    fn leftover_notes(&mut self) -> Vec<WriterNote>;
 }
 
 /// Whether a message is on the chosen channel (every channel when none is chosen).
@@ -71,6 +74,7 @@ pub struct DeviceHost {
     seen: Option<rtrb::Consumer<MidiEvent>>,
     live: Option<Rc<LivePanel>>,
     threads: Option<Threads>,
+    leftover: Vec<WriterNote>,
     /// The sound playing, sent again to a newly opened output.
     pub last_sound: Option<Command>,
 }
@@ -127,8 +131,10 @@ impl Host for DeviceHost {
             *slot = None;
         }
         self.output = None;
-        self.live = None;
         self.threads = None;
+        if let Some(l) = self.live.take() {
+            self.leftover.extend(l.notes());
+        }
     }
 
     fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String> {
@@ -182,6 +188,10 @@ impl Host for DeviceHost {
     fn tape(&self) -> Option<Rc<LivePanel>> {
         self.live.clone()
     }
+
+    fn leftover_notes(&mut self) -> Vec<WriterNote> {
+        std::mem::take(&mut self.leftover)
+    }
 }
 
 /// Devices for tests: fixed lists, and an output that renders through the null backend (at
@@ -207,6 +217,7 @@ pub struct Fake {
     /// Output ids that fail to start.
     pub broken: Vec<String>,
     last_sound: Option<Command>,
+    leftover: Vec<WriterNote>,
 }
 
 impl FakeHost {
@@ -307,10 +318,13 @@ impl Host for FakeHost {
         let mut f = self.0.borrow_mut();
         f.backend = None;
         f.senders = None;
-        f.live = None;
+        let live = f.live.take();
         if let Some(mut w) = f.workers.take() {
             while w.pump() {}
             w.writer.close();
+        }
+        if let Some(l) = live {
+            f.leftover.extend(l.notes());
         }
     }
 
@@ -353,5 +367,9 @@ impl Host for FakeHost {
 
     fn tape(&self) -> Option<Rc<LivePanel>> {
         self.0.borrow().live.clone()
+    }
+
+    fn leftover_notes(&mut self) -> Vec<WriterNote> {
+        std::mem::take(&mut self.0.borrow_mut().leftover)
     }
 }

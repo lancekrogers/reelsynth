@@ -198,6 +198,14 @@ pub enum Action {
         position: Option<f32>,
     },
     Row(RowAction),
+    /// A tap or drag on the tape picture: which lane, and how far across, 0 to 1.
+    TapeTouch {
+        lane: usize,
+        at: f32,
+    },
+    /// Text typed while a name is being edited, or Backspace (`\u{8}`), Enter (`\n`) or
+    /// Escape (`\u{1b}`).
+    Type(char),
     /// The clock in seconds.
     Tick(f64),
 }
@@ -220,4 +228,5 @@ pub enum Overlay {
     Menu { sel: usize },
     Choose { what: Chooser, sel: usize },
     Settings { sel: usize },
+    Tapes { sel: usize },
 }

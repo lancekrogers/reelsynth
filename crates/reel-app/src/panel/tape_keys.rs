@@ -96,6 +96,18 @@ fn rec(m: &mut Model, shift: bool) {
         return;
     }
     let l = m.tape.live;
+    if l.flushing {
+        m.status = "The recording is being stored: press REC again in a moment".into();
+        return;
+    }
+    if l.state == COUNT_IN {
+        send(m, TapeCmd::Stop);
+        m.tape.live.state = STOPPED;
+        m.tape.live.armed = None;
+        m.tape.watch_off();
+        m.status = "Count-in cancelled: nothing will record".into();
+        return;
+    }
     if let Some(k) = l.recording {
         send(m, TapeCmd::Arm { track: k, still: false });
         m.tape.live.recording = None;
@@ -115,7 +127,7 @@ fn rec(m: &mut Model, shift: bool) {
     let quiet = if m.tape.level <= 0.0 { "; the record level is 0, so turn the orange encoder up" } else { "" };
     if shift {
         send(m, TapeCmd::Arm { track: t, still: true });
-        watch(m);
+        watch(m, t);
         m.tape.live.recording = Some(t);
         m.tape.live.armed = Some((t, true));
         m.status = format!("Recording track {} with the reels still: turn blue to move the tape{quiet}", t + 1);
@@ -123,9 +135,10 @@ fn rec(m: &mut Model, shift: bool) {
     }
     if l.state == PLAYING {
         send(m, TapeCmd::Arm { track: t, still: false });
-        watch(m);
+        watch(m, t);
         m.tape.live.recording = Some(t);
-        m.status = format!("Recording track {} from {}{quiet}", t + 1, clock(l.head));
+        let over = overdub_note(m, t);
+        m.status = format!("Recording track {} from {}{over}{quiet}", t + 1, clock(l.head));
         return;
     }
     send(m, TapeCmd::Arm { track: t, still: false });
@@ -136,7 +149,8 @@ fn rec(m: &mut Model, shift: bool) {
     }
     m.tape.live.armed = Some((t, false));
     let start = if m.tape.count_in { "after a count-in of four clicks" } else { "at once" };
-    m.status = format!("Track {} armed: PLAY starts recording {start}{quiet}", t + 1);
+    let over = overdub_note(m, t);
+    m.status = format!("Track {} armed: PLAY starts recording {start}{over}{quiet}", t + 1);
 }
 
 fn play(m: &mut Model, shift: bool) {
@@ -155,7 +169,7 @@ fn play(m: &mut Model, shift: bool) {
     let way = if shift { " backwards" } else { "" };
     match l.armed {
         Some((k, false)) if l.state == STOPPED => {
-            watch(m);
+            watch(m, k);
             if m.tape.count_in {
                 m.tape.live.state = COUNT_IN;
                 m.status = format!("Counting in, then recording track {}{way}", k + 1);
@@ -181,18 +195,17 @@ fn stop(m: &mut Model) {
         m.tape.wind_latched = false;
         m.tape.live.state = STOPPED;
         m.tape.live.armed = None;
+        m.tape.live.flushing |= l.recording.is_some();
+        m.tape.live.recording = None;
+        m.tape.stop_latched = true;
         m.status = match m.tape.failed.take() {
             Some(why) => why,
-            None => format!("Stopped at {}", clock(l.head)),
+            None => format!("Stopped at {}; << now goes to the start", clock(l.head)),
         };
         return;
     }
-    m.tape.stop_latched = !m.tape.stop_latched;
-    m.status = if m.tape.stop_latched {
-        "STOP: now << goes to the start, >> to the end of the last take".into()
-    } else {
-        "Stopped".into()
-    };
+    m.tape.stop_latched = true;
+    m.status = "STOP: now << goes to the start, >> to the end of the last take".into();
 }
 
 fn jump(m: &mut Model, end: bool) {
@@ -322,6 +335,10 @@ fn recording_here(m: &mut Model, t: usize) -> bool {
         m.status = format!("Track {} is recording: stop first", t + 1);
         return true;
     }
+    if m.tape.writing_track() == Some(t) {
+        m.status = format!("Track {} is still being stored: try again in a moment", t + 1);
+        return true;
+    }
     false
 }
 
@@ -331,13 +348,36 @@ fn edit(m: &mut Model, c: Control, shift: bool) {
         return;
     }
     let t = track(m);
+    let every =
+        shift && c == Control::Lift || c == Control::Drop && m.tape.tape.lifted().is_some_and(|l| l.several_tracks());
+    if let Some(k) = m.tape.live.recording.filter(|_| every) {
+        m.status = format!("Track {} is recording: stop first", k + 1);
+        return;
+    }
     if recording_here(m, t) {
         return;
     }
     let head = m.tape.head();
     let n = t + 1;
+    let l = m.tape.live;
+    let region = match (l.looping, l.loop_in, l.loop_out) {
+        (true, Some(a), Some(b)) if c == Control::Lift => Some((a, b)),
+        _ => None,
+    };
     let tp = &mut m.tape.tape;
     let (changed, text) = match (c, shift) {
+        (Control::Lift, _) if region.is_some() => {
+            let (a, b) = region.unwrap_or_default();
+            let (tracks, which) =
+                if shift { (vec![0, 1, 2, 3], "all tracks".to_string()) } else { (vec![t], format!("track {n}")) };
+            match tp.lift_region(&tracks, a, b) {
+                true => (
+                    true,
+                    format!("Lifted the loop's {} from {which}; DROP puts it at the head", clock((b - a) as f64)),
+                ),
+                false => (false, format!("Nothing between the loop points on {which} to lift")),
+            }
+        }
         (Control::Lift, false) => {
             let len = tp.tracks[t].index_at(head).map(|k| tp.tracks[t].takes[k].len);
             match len {
@@ -347,14 +387,23 @@ fn edit(m: &mut Model, c: Control, shift: bool) {
                 _ => (false, format!("No take under the head on track {n} to lift")),
             }
         }
-        (Control::Lift, true) => (false, "Lift all (SHIFT then LIFT): in the next step".into()),
+        (Control::Lift, true) => match tp.lift_all(head) {
+            0 => (false, "No take under the head on any track to lift".into()),
+            k => (true, format!("Lifted the takes under the head on {k} tracks; DROP puts them back on their tracks")),
+        },
         (Control::Drop, _) => match tp.drop_at(t, head) {
             Some(end) => {
+                let l = m.tape.tape.lifted();
+                let len = clock(l.map_or(0, |l| l.len) as f64);
+                let (what, onto) = match l.map(|l| l.tracks().len()) {
+                    Some(k) if k > 1 => (format!("the takes of {k} tracks ({len})"), "their own tracks".to_string()),
+                    _ => (format!("the lifted {len}"), format!("track {n}")),
+                };
                 m.tape.live.head = end as f64;
                 if let Some(l) = link(m) {
                     l.seek(end as f64);
                 }
-                (true, format!("Dropped on track {n}; the head moved to its end, {}", clock(end as f64)))
+                (true, format!("Dropped {what} on {onto}; the head moved to its end, {}", clock(end as f64)))
             }
             None if m.tape.tape.lifted().is_none() => {
                 (false, "Nothing lifted yet: LIFT takes the take under the head".into())
@@ -378,8 +427,8 @@ fn edit(m: &mut Model, c: Control, shift: bool) {
 }
 
 fn undo(m: &mut Model, redo: bool) {
-    if m.tape.live.recording.is_some() {
-        m.status = "Undo and redo wait until the recording stops".into();
+    if m.tape.live.recording.is_some() || m.tape.writing() {
+        m.status = "Undo and redo wait until the recording is stopped and stored".into();
         return;
     }
     let name = if redo { m.tape.redo_name() } else { m.tape.undo_name() };
@@ -391,7 +440,11 @@ fn undo(m: &mut Model, redo: bool) {
     if ok {
         tracks_changed(m);
     }
-    m.status = if redo { format!("Done again: {name}") } else { format!("{name} done; Ctrl+Shift+Z redoes it") };
+    m.status = if redo {
+        format!("{} redone; Ctrl+Z undoes it again", name.trim_start_matches("Redo "))
+    } else {
+        format!("{name} done; Ctrl+Shift+Z redoes it")
+    };
 }
 
 /// The encoders in tape mode.
@@ -502,4 +555,29 @@ fn join_before(tp: &mut reel_tape::Tape, t: usize, head: i64) -> bool {
         }
         _ => false,
     }
+}
+
+/// Warns that recording on `t` from the head adds to takes already there.
+pub(super) fn overdub_note(m: &Model, t: usize) -> &'static str {
+    let head = m.tape.head();
+    if m.tape.tape.tracks[t].takes.iter().any(|k| k.end() > head) {
+        "; it adds to the takes already on this track (overdub)"
+    } else {
+        ""
+    }
+}
+
+/// A tap or drag on the tape picture: that lane's track, the head to that place.
+pub(super) fn touch(m: &mut Model, lane: usize, at: f32) {
+    if m.tape.live.recording.is_some() {
+        m.status = "The head stays where it is while recording; STOP first".into();
+        return;
+    }
+    let to = super::tape::touch_position(m, at);
+    m.pages[Mode::Tape.index()] = lane.min(3);
+    if let Some(l) = link(m) {
+        l.seek(to);
+    }
+    m.tape.live.head = to;
+    m.status = format!("Head to {} on track {}", clock(to), lane.min(3) + 1);
 }

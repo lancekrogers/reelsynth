@@ -51,6 +51,18 @@ fn screens() -> Vec<(&'static str, Setup)> {
             press(m, Control::Menu);
         }),
         ("settings", |m| reel_app::panel::run_cmd(m, reel_app::panel::Cmd::Settings)),
+        ("tapes", |m| {
+            press(m, Control::Mode(Mode::Tape));
+            reel_app::panel::run_cmd(m, reel_app::panel::Cmd::Tapes);
+        }),
+        ("tape-naming", |m| {
+            press(m, Control::Mode(Mode::Tape));
+            reel_app::panel::run_cmd(m, reel_app::panel::Cmd::Tapes);
+            reel_app::panel::browser::run(m, reel_app::panel::browser::Item::Rename);
+            for c in "new song".chars() {
+                m.act(Action::Type(c));
+            }
+        }),
         ("played", |m| {
             m.act(Action::KeyDown { key: 4, source: reel_app::panel::Source::Mouse, position: Some(0.5) });
             m.act(Action::Turn { encoder: 0, steps: 12 });

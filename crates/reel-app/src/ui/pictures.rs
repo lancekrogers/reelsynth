@@ -288,7 +288,6 @@ fn mixer(p: &Painter, r: Rect) {
 }
 
 fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
-    let r = r.shrink2(vec2(4.0, 2.0));
     let lane_h = r.height() / 4.0;
     let x = |f: f32| r.left() + f.clamp(0.0, 1.0) * r.width();
     if let Some((a, b, on)) = t.loop_span {
@@ -314,13 +313,17 @@ fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
             Stroke::new(if t.selected == k { 2.0 } else { 1.0 }, edge),
             egui::StrokeKind::Inside,
         );
-        for (a, b) in &t.lanes[k] {
+        for (a, b, under) in &t.lanes[k] {
             let take =
                 Rect::from_min_max(pos2(x(*a), lane.top() + 4.0), pos2(x(*b).max(x(*a) + 2.0), lane.bottom() - 4.0));
-            p.rect_filled(take, 2.0, colour.gamma_multiply(0.7));
+            p.rect_filled(take, 2.0, colour.gamma_multiply(if *under { 1.0 } else { 0.55 }));
+            if *under {
+                p.rect_stroke(take, 2.0, Stroke::new(1.5, TEXT), egui::StrokeKind::Inside);
+            }
         }
     }
     if (0.0..=1.0).contains(&t.head) {
-        line(p, vec![pos2(x(t.head), r.top()), pos2(x(t.head), r.bottom())], 2.0, TEXT);
+        let h = x(t.head).clamp(r.left() + 2.0, r.right() - 2.0);
+        line(p, vec![pos2(h, r.top()), pos2(h, r.bottom())], 2.0, TEXT);
     }
 }

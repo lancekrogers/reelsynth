@@ -1,3 +1,4 @@
+use super::browser;
 use super::menu;
 use super::model::Model;
 use super::params::{effect_label, engine_label, modulator_label};
@@ -46,6 +47,7 @@ pub fn rows(m: &Model) -> Option<(String, Vec<ListRow>)> {
             Some(("Settings".into(), settings_page::rows(m).into_iter().map(|(_, r)| r).collect()))
         }
         Overlay::Choose { what, .. } => Some(chooser_rows(m, what)),
+        Overlay::Tapes { .. } => Some(("Tapes".into(), browser::entries(m).into_iter().map(|(_, r)| r).collect())),
     }
 }
 
@@ -81,12 +83,17 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
 
 pub fn selected(m: &Model) -> Option<usize> {
     match m.overlay? {
-        Overlay::Menu { sel } | Overlay::Settings { sel } | Overlay::Choose { sel, .. } => Some(sel),
+        Overlay::Menu { sel } | Overlay::Settings { sel } | Overlay::Choose { sel, .. } | Overlay::Tapes { sel } => {
+            Some(sel)
+        }
     }
 }
 
 fn set_selected(m: &mut Model, i: usize) {
-    if let Some(Overlay::Menu { sel } | Overlay::Settings { sel } | Overlay::Choose { sel, .. }) = m.overlay.as_mut() {
+    if let Some(
+        Overlay::Menu { sel } | Overlay::Settings { sel } | Overlay::Choose { sel, .. } | Overlay::Tapes { sel },
+    ) = m.overlay.as_mut()
+    {
         *sel = i;
     }
 }
@@ -109,7 +116,10 @@ pub fn toggle_menu(m: &mut Model) {
             Overlay::Menu { .. } => "MENU closed".into(),
             Overlay::Settings { .. } => "Settings closed".into(),
             Overlay::Choose { .. } => "Closed; nothing changed".into(),
+            Overlay::Tapes { .. } => "Tapes closed".into(),
         };
+        m.tape.naming = None;
+        m.tape.erase_tape = None;
         return;
     }
     m.help = false;
@@ -227,7 +237,7 @@ pub fn row(m: &mut Model, action: RowAction) {
             set_selected(m, at as usize);
         }
         RowAction::Tap(i) if i < list.len() && !list[i].heading => {
-            let menu = matches!(m.overlay, Some(Overlay::Menu { .. }));
+            let menu = matches!(m.overlay, Some(Overlay::Menu { .. } | Overlay::Tapes { .. }));
             if menu || i == sel {
                 set_selected(m, i);
                 use_row(m, i, list[i].value);
@@ -257,6 +267,11 @@ fn use_row(m: &mut Model, i: usize, value: bool) {
         Some(Overlay::Settings { .. }) if value => settings_page::change(m, i, 1),
         Some(Overlay::Settings { .. }) => settings_page::activate(m, i),
         Some(Overlay::Choose { .. }) => confirm(m),
+        Some(Overlay::Tapes { .. }) => {
+            if let Some((item, _)) = browser::entries(m).get(i).cloned() {
+                browser::run(m, item);
+            }
+        }
         None => {}
     }
 }
