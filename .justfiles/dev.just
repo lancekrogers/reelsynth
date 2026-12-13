@@ -25,3 +25,7 @@ check:
 # Open the instrument's window (plays through the chosen output)
 run *args:
     cargo run -p reel-app --release -- {{args}}
+
+# What the audio callback costs on this machine, in release mode
+cost:
+    cargo test --release -p reel-audio --test cost -- --ignored --nocapture
