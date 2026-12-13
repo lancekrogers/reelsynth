@@ -16,14 +16,14 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 45 |
-| partial | 26 |
-| later | 101 |
+| done | 55 |
+| partial | 21 |
+| later | 96 |
 | out | 9 |
 | unconfirmed | 11 |
 | **total** | **192** |
 
-Of the `later` rows, 59 are planned in this version, 42 come after it, and 0 are not yet placed.
+Of the `later` rows, 54 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
@@ -189,8 +189,8 @@ Of the `later` rows, 59 are planned in this version, 42 come after it, and 0 are
 | T2 | Stereo tracks stored as 32-bit float | done | `tape_is_stereo_end_to_end`; `chunk_file_is_a_header_then_little_endian_stereo_f32` | The older model's tracks may be mono (unconfirmed) |
 | T3 | Six minutes per track at normal speed | done | `a_six_minute_track_plays_within_the_cache` |  |
 | T4 | Tape sample rate | unconfirmed |  | Chosen: 44.1 kHz, as on the older model |
-| T5 | Up to eight tapes | partial | `eight_tapes_list_create_rename_and_erase`; `saved_tape_loads_into_a_new_instance_identically` | Load is lazy; switch time measured in target-machine work; browser screen in tape work |
-| T6 | Four tape styles: clean, fine, worn, lofi | partial | `styles_are_deterministic_and_clean_is_transparent` | Our own colouring; chooser in tape work |
+| T5 | Up to eight tapes | done | `eight_tapes_list_create_rename_and_erase`; `the_browser_makes_loads_renames_styles_and_erases_tapes` | Load is lazy: a switch measured 0.2 ms on the development Mac; the target machine is measured in target-machine work |
+| T6 | Four tape styles: clean, fine, worn, lofi | done | `styles_are_deterministic_and_clean_is_transparent`; `the_browser_makes_loads_renames_styles_and_erases_tapes` | Our own colouring; a style changes playback only, never the takes or their audio |
 | T7 | Tape speed changes any time, also while recording; slower tape loses top end | done | `record_at_one_play_at_two_is_octave_up_and_half_duration`; `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `half_speed_and_a_speed_change_match_the_offline_tape`; `speed_and_reverse_from_the_panel` | How the device makes slow tape duller is unconfirmed; chosen: band-limited writing and reading |
 | T8 | Speed range, shifted speed steps, speed shown in percent | unconfirmed |  | Chosen: 25 % to 400 %, a quarter semitone a step; SHIFT steps 25, 50, 66.7, 74.9, 100, 133.5, 149.8, 200, 400 % |
 | T9 | Record: pick a track, set the level, arm and play | done | `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them`; `rec_arms_in_words_and_count_in_clicks_before_recording` | REC arms, PLAY starts (no hold needed); the armed state is in words |
@@ -200,14 +200,14 @@ Of the `later` rows, 59 are planned in this version, 42 come after it, and 0 are
 | T13 | Jump to the start or to the end of the last take | done | `rewind_forward_and_jumps` | STOP held or tapped first; also Home and End |
 | T14 | Reverse play | done | `reverse_plays_the_same_frames_backwards`; `speed_and_reverse_from_the_panel` |  |
 | T15 | Record with the reels still, moving the tape by hand; pitch follows the motion | done | `scrubbing_moves_the_head_by_the_turn_and_records_only_what_it_crosses`; `reels_still_recording_follows_the_blue_encoder_and_slide_stops_at_a_neighbour` |  |
-| T16 | Takes drawn on the tracks; scrub the head | partial | `scrubbing_moves_the_head_by_the_turn_and_records_only_what_it_crosses`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Takes drawn as blocks on four lanes; take names in sequence 02 |
+| T16 | Takes drawn on the tracks; scrub the head | done | `tapping_a_lane_picks_the_track_and_moves_the_head`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Takes drawn as blocks on four lanes, the take under the head outlined; a tap on a lane moves the head |
 | T17 | Slide a take until it meets the next one | done | `reels_still_recording_follows_the_blue_encoder_and_slide_stops_at_a_neighbour` |  |
-| T18 | Lift: take a take off the tape into the lift buffer | partial | `lift_then_drop_at_same_place_round_trips_sample_exact` | Buffer shown by name in tape work |
+| T18 | Lift: take a take off the tape into the lift buffer | done | `a_single_track_buffer_drops_onto_the_chosen_track_and_again_after_it`; `record_four_tracks_fix_one_change_speed_and_loop` | The lift buffer is named on screen with its track and length |
 | T19 | Drop: paste the lifted take at the head; dropping again pastes the next copy after it | done | `drop_elsewhere_shifts_the_audio_exactly_and_repeated_drop_advances`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
 | T20 | Split a take | done | `split_then_join_is_identity`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
 | T21 | Join a take with its neighbour | done | `split_then_join_is_identity`; `join_across_a_gap_renders_the_same_audio`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
-| T22 | Lift all four tracks | later |  | Tape work |
-| T23 | Lift the region between the loop points | later |  | Tape work |
+| T22 | Lift all four tracks | done | `lift_all_keeps_the_takes_in_place_relative_to_each_other`; `lift_all_region_lift_and_drop_back_on_their_tracks` | DROP puts each take back on its own track |
+| T23 | Lift the region between the loop points | done | `region_lift_cuts_at_the_points_and_drops_back_exactly`; `lift_all_region_lift_and_drop_back_on_their_tracks` | LIFT with the loop on lifts between the points; SHIFT then LIFT does it on all tracks |
 | T24 | Undo of tape changes | done | `undo_restores_after_record_overdub_and_edits`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | Named: Undo k/n: what |
 | T25 | Redo | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
 | T26 | Keys for undo and redo | unconfirmed |  | Chosen: MENU rows naming the step, Ctrl or Cmd+Z, Ctrl or Cmd+Shift+Z |
@@ -222,7 +222,7 @@ Of the `later` rows, 59 are planned in this version, 42 come after it, and 0 are
 | T35 | Store a sound on tape as data; bounce four tracks into a sampler | later |  | After the first version: sounds are kept as files here, so a sound stored on tape as data adds nothing; bouncing what is heard into a sampler is the resample source (T36) |
 | T36 | Resample everything heard onto a track | later |  | Sound-design work (resample source) |
 | T37 | Erase a whole track | done | `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE, then T1-T4; undoable here |
-| T38 | Tape browser: load, new, erase, rename | partial | `eight_tapes_list_create_rename_and_erase`; `creating_over_an_existing_tape_is_refused` | Screen in tape work |
+| T38 | Tape browser: load, new, erase, rename | done | `eight_tapes_list_create_rename_and_erase`; `the_browser_makes_loads_renames_styles_and_erases_tapes`; `the_browser_waits_while_a_recording_is_written` | MENU, then Tapes; rename by typing; erase asks with a second tap |
 | T39 | Bar markers with beat match; a bar is four beats of four steps | later |  | Sound-design work |
 
 ## Mixer and master
@@ -282,9 +282,9 @@ Of the `later` rows, 59 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| U1 | The lift buffer is shown and named | later |  | Tape work |
-| U2 | A warning before a pass overdubs material | later |  | Tape work |
-| U3 | The armed state blinks with plain text | later |  | Tape work |
+| U1 | The lift buffer is shown and named | done | `lift_all_region_lift_and_drop_back_on_their_tracks`; `record_four_tracks_fix_one_change_speed_and_loop` |  |
+| U2 | A warning before a pass overdubs material | done | `an_overdub_is_announced_before_it_starts` |  |
+| U3 | The armed state blinks with plain text | done | `rec_arms_in_words_and_count_in_clicks_before_recording`; `record_four_tracks_fix_one_change_speed_and_loop` | Armed in words on the coach line and the readout; the lane outline turns amber |
 | U4 | Shifted functions revealed while SHIFT is held; an on-screen SHIFT latch | done | `shift_works_held_and_as_tap_then_tap`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Held SHIFT shows the shifted row; tapped SHIFT latches and lights |
 | U5 | Parameter names and values always shown | done | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Each encoder shows its name and value, the shifted value beneath |
 | U6 | Rename a sound in the app; saved state shown | partial | `file_names_stay_in_the_folder_and_never_collide`; `revert_restores_the_last_save_and_load` | Rename and a changed flag in the model; the panel saves and reverts; renaming on the panel and a changed mark still to place |

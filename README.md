@@ -13,8 +13,8 @@ stereo mixdown.
 The panel plays: a window with the four modes, the screen, four encoders, SHIFT, sound keys,
 help, MENU and an on-screen keyboard, at any size from a phone-shaped 400x800 to a desktop. It
 plays the three engines through the chosen sound output, from the on-screen keys, the computer
-keyboard or a MIDI keyboard. The tape is built and tested but not yet on the panel; effects,
-modulators and the mixer show their screens and say which version brings them.
+keyboard or a MIDI keyboard, and records it onto the tape. Effects, modulators and the mixer
+show their screens and say which version brings them.
 
 - **First run**: a line at the top always says the next useful press. With no working output it
   leads to MENU, then Settings, where outputs, MIDI inputs and sound inputs are listed with the
@@ -26,6 +26,14 @@ modulators and the mixer show their screens and say which version brings them.
   Encoders turn by dragging up or down, the mouse wheel, or the key pairs C/V, B/N, M/comma and
   period/slash. SHIFT works held, or tapped and then the next control. MIDI CC 46 to 49 move the
   four encoders.
+- **Recording**: TAPE, then T1-T4 pick a track, REC arms it (said in words), PLAY counts in four
+  clicks and records what you play; STOP ends it. A recording that would add to takes already on
+  the track says so before it starts, and one that holds nothing says why. LIFT, DROP and SPLIT
+  edit the take under the head (SHIFT then LIFT lifts all four tracks; with the loop on, LIFT
+  takes what is between the loop points); MENU names each undo step ("Undo 3/7: drop on track
+  2"), and Ctrl or Cmd+Z undoes. Keys 1-5 set the loop, break and reverse; the violet encoder
+  sets the speed. MENU, then Tapes, loads, makes, renames and erases tapes and picks the style.
+  A tap on the tape picture picks that track and moves the head there.
 
 - **Engines**: FM (four operators, four routings), String (a plucked or bowed waveguide) and
   Phase (phase distortion), each with four parameters, an ADSR envelope and eight voices. FM
