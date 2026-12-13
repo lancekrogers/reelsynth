@@ -14,7 +14,32 @@ Each walk writes its pictures into its own folder, `<dir>/walk-*`. That folder a
 `steps.tsv`, which lists each step with the hint and the status shown at that moment.
 
 The walks run on a simulated sound output, inputs and MIDI keyboard. They open no device and no
-window.
+window. They run in the hardware layout (the private build's default) and, in the build for sale
+(`just test-release`), in the studio look. In the hardware layout keys carry icons instead of
+words, so a step may name a key the panel shows as its icon; holding help shows every key's name.
+
+## The presses beside the hardware's guide
+
+Each walk was checked against the hardware's own guide. Where the guide's press exists here it
+is the same press; what the app adds sits beside it and moves no key.
+
+| Task | The hardware's press | Here |
+| --- | --- | --- |
+| Settings | SHIFT then the output key (COM) | the same; also MENU, then Settings |
+| Mixdowns | the output key | the same; also MENU, then Mixdowns |
+| Pick a track, record | T1-T4; REC held and PLAY records at once; SHIFT then REC arms, and PLAY then counts in | T1-T4; REC (held or tapped) or SHIFT then REC arms, and PLAY starts: after a count-in while the count-in is on (MENU), at once when it is off |
+| Undo, redo a tape edit | TAPE held with << or >> | the same, or TAPE tapped in tape mode, then << or >>; also MENU, Ctrl or Cmd+Z |
+| Tape browser | SHIFT then TAPE | the same; also MENU, then Tapes |
+| Erase a track | in the tape browser | MENU, then "Erase a track" |
+| Engine, effect, modulator chooser | SHIFT then T1, T3, T4 | the same |
+| Tempo | the metronome key; presses tap | the same |
+| Sequencer | the sequencer key; SHIFT for its chooser | the same |
+| Sampling | the input key (microphone) | the same; SHIFT then it lists WAV files (on the hardware it opens the input screen) |
+| Help | the help key; SHIFT then help opens the built-in guide | the help key; SHIFT then help opens MENU, as does the square key beside the volume knob |
+| Jump between beat markers | SHIFT with << or >> | not here: SHIFT with << or >> moves the loop |
+| Tape grid resolution | SHIFT then STOP | not here |
+| Merge drop | SHIFT then DROP | not here (later) |
+| Volume | the volume knob | the volume knob, or [ and ]; mixdowns are made before it |
 
 ## 1. First run: choose an output, play, add a MIDI keyboard
 
@@ -90,13 +115,13 @@ loads the file. A file that cannot be read is listed and says why.
 
 Test: `walk_tape.rs` `record_four_tracks_fix_one_change_speed_and_loop`. Pictures: `walk-tape`.
 
-1. Press TAPE. T1 arms track 1.
+1. Press TAPE. T1 picks track 1 and REC arms it.
 2. Press PLAY. The count-in sounds, then recording starts: play keys.
 3. Press STOP: the take is stored. Press << to go back to the start and listen.
 4. Do the same for tracks 2, 3 and 4, each with a different sound.
 5. Slow the tape down.
 6. Lift a take with LIFT and put it back with DROP.
-7. Use MENU to undo, then redo.
+7. Use MENU to undo, then redo (on the panel: TAPE, then << to undo and >> to redo).
 8. Set loop in and loop out on keys 1 and 2, then switch the loop on with key 3.
 
 Proven: what the tape plays matches what an offline render of the same edits gives, sample for
@@ -121,7 +146,7 @@ Test: `walk_mix.rs` `mix_four_tracks`. Pictures: `walk-mix`.
 
 1. Press MIXER, then PLAY. Each strip shows its level moving and the name of the sound recorded
    on its track.
-2. The blue, green, violet and orange encoders set the levels of tracks 1 to 4. SHIFT pans.
+2. The four encoders, left to right, set the levels of tracks 1 to 4. SHIFT pans.
    SHIFT with T1 to T4 mutes a track.
 3. T2 is the EQ (raise the high band), T3 the master effect, and T4 the master out with the
    drive.
@@ -134,7 +159,8 @@ Proven: each change is measured in the output.
 Test: `walk_export.rs` `master_and_export`. Pictures: `walk-export`.
 
 1. In MIXER, set track 2 down, switch on the master effect and raise the drive.
-2. Press MENU, then "Mixdowns: record what you hear, play, export". Press Record.
+2. Press MENU, then "Mixdowns: record what you hear, play, export" (the output key opens the
+   same list). Press Record.
 3. Press TAPE, then PLAY, and play to the end. Press STOP.
 4. Back in Mixdowns, press "Stop recording": the mixdown is stored. Play it back.
 5. Press Record again: it asks before recording over, and starts on No.

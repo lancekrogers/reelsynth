@@ -14,10 +14,10 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 
 | Status | Rows |
 | --- | --- |
-| done | 134 |
+| done | 135 |
 | later | 47 |
 | out | 11 |
-| **total** | **192** |
+| **total** | **193** |
 
 ## Modes and sounds
 
@@ -31,7 +31,7 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 | M6 | In mixer mode the four keys open mixer, EQ, master effect and master out | done | `each_screen_names_its_four_encoders`; `mix_four_tracks` | T1 mixer, T2 EQ, T3 master effect, T4 master out |
 | M7 | A tuner for an external sound | later |  | After the first version: input processing is out |
 | M8 | Revert a sound to its last saved version | done | `revert_restores_the_last_save_and_load`; `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `play_a_sound_and_change_it` | SHIFT then SYNTH or DRUM, Shift+F5/F6, or the MENU |
-| M9 | Erase a track, confirmed first | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE asks which track; the erase can be undone here (the newer model has undo; accepted as ease) |
+| M9 | Erase a track, confirmed first | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | MENU, then "Erase a track" asks which track; the erase can be undone here (the newer model has undo; accepted as ease). SHIFT then TAPE opens the tape browser, as on the hardware |
 | M10 | A signal path screen | done | `the_sound_path_names_every_level_at_zero`; `mix_four_tracks` | SHIFT then MIXER, or MENU 'Show the sound path' |
 | M11 | Randomise the loaded sound | done | `randomise_stays_in_range_and_keeps_envelope_and_play`; `every_menu_task_runs_and_leaves_a_status` | A MENU row; the key the hardware uses for it is DROP here, which tape mode needs |
 | M12 | Change only the engine, keeping envelope, effect and modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `play_a_sound_and_change_it` | SHIFT then T1 opens the engine chooser |
@@ -44,9 +44,9 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | done | `every_touch_target_is_at_least_44_points`; `every_screen_renders_at_three_sizes_and_its_text_fits`; `master_and_export` | Every group is on the panel except volume, which is the computer's, and the output key, whose tasks are MENU rows |
-| H2 | Keyboard size | done | `the_strip_shows_seven_to_fifteen_white_keys_and_octaves_shift_four_each_way`; `computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers`; `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders` | On-screen keys (7 to 15 white keys by window width), computer keyboard rows and a MIDI keyboard, with octave shift over nine octaves |
-| H3 | Octave shift with the arrow keys in synth and drum mode | done | `computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers`; `list_keys_move_change_and_choose` | OCT - and OCT + on the panel, Z and X or Left and Right on a computer keyboard, nine octaves |
+| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | done | `every_touch_target_is_at_least_44_points`; `every_screen_renders_at_three_sizes_and_its_text_fits`; `the_volume_knob_turns_what_is_heard_by_every_gesture_and_leaves_the_mix_alone`; `shift_and_the_output_key_open_settings` | The private build's hardware layout puts every group where the hardware has it on a 17 by 6 grid: the volume knob turns what reaches the speakers (mixdowns are made before it), the output key opens the mixdowns and with SHIFT the settings. The square key beside the knob, which the guide does not name, opens MENU here. The studio look (the build for sale) keeps its own arrangement and has no knob or output key |
+| H2 | Keyboard size | done | `the_keyboard_starts_on_f_as_on_the_hardware`; `the_strip_shows_seven_to_fifteen_white_keys_and_octaves_shift_four_each_way`; `computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers`; `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders` | The hardware layout has the hardware's 14 white keys from F to E with round black keys between; the studio look shows 7 to 15 white keys by window width; computer keyboard rows and a MIDI keyboard, with octave shift over nine octaves |
+| H3 | Octave shift with the arrow keys in synth and drum mode | done | `computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers`; `list_keys_move_change_and_choose`; `the_number_row_with_alt_follows_the_panel_row` | The arrow keys on the panel (OCT - and OCT + in the studio look), Z and X or Left and Right on a computer keyboard, nine octaves. With Alt (Option), the number row is the panel's row of keys from the left: 1-4 the modes, 5-8 T1-T4, 9 the sequencer; Up and Down are LIFT and DROP, [ and ] the volume, \ the output key |
 | H4 | Holding help while playing shows the note name | done | `the_display_names_the_last_note_and_its_velocity_with_help_held_too`; `play_a_sound_and_change_it` | The display always shows the last note and its velocity, help or not; help shows the job of each encoder |
 | H5 | Audio in and out and MIDI through the computer's devices | done | `a_chosen_output_persists_and_a_missing_one_is_shown_never_replaced`; `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`; `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders`; `sample_a_sound_and_play_it_on_keys` | Output, MIDI in and out and sound input through the computer's devices, chosen by stable id; the input opens only while sampling |
 | H6 | Bluetooth MIDI | later |  | After the first version |
@@ -187,13 +187,13 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 | T6 | Four tape styles: clean, fine, worn, lofi | done | `styles_are_deterministic_and_clean_is_transparent`; `the_browser_makes_loads_renames_styles_and_erases_tapes` | Our own colouring; a style changes playback only, never the takes or their audio |
 | T7 | Tape speed changes any time, also while recording; slower tape loses top end | done | `record_at_one_play_at_two_is_octave_up_and_half_duration`; `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `half_speed_and_a_speed_change_match_the_offline_tape`; `speed_and_reverse_from_the_panel` | How the device makes slow tape duller is unconfirmed; chosen: band-limited writing and reading |
 | T8 | Speed range, shifted speed steps, speed shown in percent | done | `speed_runs_from_a_quarter_to_four_times_and_shift_steps_through_the_named_speeds`; `speed_and_reverse_from_the_panel` | 25 % to 400 %, a quarter semitone a step; SHIFT steps 25, 50, 66.7, 74.9, 100, 133.5, 149.8, 200, 400 % |
-| T9 | Record: pick a track, set the level, arm and play | done | `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them`; `rec_arms_in_words_and_count_in_clicks_before_recording` | REC arms, PLAY starts (no hold needed); the armed state is in words |
+| T9 | Record: pick a track, set the level, arm and play | done | `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them`; `rec_arms_in_words_and_count_in_clicks_before_recording`; `shift_and_tape_open_the_tapes_and_shift_and_rec_arms` | REC (held or tapped) or SHIFT then REC arms, PLAY starts; the armed state is in words. On the hardware REC held with PLAY records at once and only SHIFT then REC counts in; here the count-in follows its MENU setting either way |
 | T10 | Count-in when recording starts | done | `rec_arms_in_words_and_count_in_clicks_before_recording`; `run_a_sequencer_and_record_it_to_tape` | Four clicks at the tempo set |
 | T11 | Recording always overdubs | done | `overdub_sums_with_what_is_on_tape`; `record_overdub_and_a_second_track_match_the_offline_tape` |  |
 | T12 | Rewind and fast-forward | done | `rewind_forward_and_jumps` | Held, or tapped to keep winding |
 | T13 | Jump to the start or to the end of the last take | done | `rewind_forward_and_jumps` | STOP held or tapped first; also Home and End |
 | T14 | Reverse play | done | `reverse_plays_the_same_frames_backwards`; `speed_and_reverse_from_the_panel` |  |
-| T15 | Record with the reels still, moving the tape by hand; pitch follows the motion | done | `scrubbing_moves_the_head_by_the_turn_and_records_only_what_it_crosses`; `reels_still_recording_follows_the_blue_encoder_and_slide_stops_at_a_neighbour` |  |
+| T15 | Record with the reels still, moving the tape by hand; pitch follows the motion | done | `scrubbing_moves_the_head_by_the_turn_and_records_only_what_it_crosses`; `reels_still_recording_follows_the_blue_encoder_and_slide_stops_at_a_neighbour` | A MENU row; SHIFT then REC arms, as on the hardware |
 | T16 | Takes drawn on the tracks; scrub the head | done | `tapping_a_lane_picks_the_track_and_moves_the_head`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Takes drawn as blocks on four lanes, the take under the head outlined; a tap on a lane moves the head |
 | T17 | Slide a take until it meets the next one | done | `reels_still_recording_follows_the_blue_encoder_and_slide_stops_at_a_neighbour` |  |
 | T18 | Lift: take a take off the tape into the lift buffer | done | `a_single_track_buffer_drops_onto_the_chosen_track_and_again_after_it`; `record_four_tracks_fix_one_change_speed_and_loop` | The lift buffer is named on screen with its track and length |
@@ -204,7 +204,7 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 | T23 | Lift the region between the loop points | done | `region_lift_cuts_at_the_points_and_drops_back_exactly`; `lift_all_region_lift_and_drop_back_on_their_tracks` | LIFT with the loop on lifts between the points; SHIFT then LIFT does it on all tracks |
 | T24 | Undo of tape changes | done | `undo_restores_after_record_overdub_and_edits`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | Named: Undo k/n: what |
 | T25 | Redo | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
-| T26 | Keys for undo and redo | done | `ctrl_or_cmd_z_undoes_and_with_shift_redoes`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel`; `undo_then_redo_is_sample_identical` | MENU rows naming the step, Ctrl or Cmd+Z, Ctrl or Cmd+Shift+Z |
+| T26 | Keys for undo and redo | done | `ctrl_or_cmd_z_undoes_and_with_shift_redoes`; `tape_held_on_the_keyboard_with_the_arrows_undoes_from_any_mode`; `tape_tapped_then_the_arrows_undo_and_redo_with_one_pointer`; `undo_then_redo_is_sample_identical` | TAPE held with << or >>, as on the hardware, or TAPE tapped in tape mode then the arrows (TAPE lights until another key); MENU rows naming the step, Ctrl or Cmd+Z, Ctrl or Cmd+Shift+Z |
 | T27 | Drop that merges into the take under it | later |  | After the first version: keys unconfirmed |
 | T28 | Jump between beat markers | later |  | After the first version: keys unconfirmed |
 | T29 | Loop in, loop out, loop on and off, loop the current take | done | `loops_wrap_on_the_frame_both_ways_with_no_misses`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` |  |
@@ -215,8 +215,8 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 | T34 | Two encoder memories recalled while held, blended when both are held | later |  | After the first version |
 | T35 | Store a sound on tape as data; bounce four tracks into a sampler | later |  | After the first version: sounds are kept as files here, so a sound stored on tape as data adds nothing; bouncing what is heard into a sampler is the resample source (T36) |
 | T36 | Resample everything heard onto a track | later |  | After the first version: the output can be sampled into a sampler; bouncing everything heard onto a tape track is not built (a mixdown records it instead) |
-| T37 | Erase a whole track | done | `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE, then T1-T4; undoable here |
-| T38 | Tape browser: load, new, erase, rename | done | `eight_tapes_list_create_rename_and_erase`; `the_browser_makes_loads_renames_styles_and_erases_tapes`; `the_browser_waits_while_a_recording_is_written` | MENU, then Tapes; rename by typing; erase asks with a second tap |
+| T37 | Erase a whole track | done | `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | MENU, then "Erase a track", then T1-T4; undoable here |
+| T38 | Tape browser: load, new, erase, rename | done | `eight_tapes_list_create_rename_and_erase`; `the_browser_makes_loads_renames_styles_and_erases_tapes`; `shift_and_tape_open_the_tapes_and_shift_and_rec_arms` | SHIFT then TAPE, as on the hardware, or MENU, then Tapes; rename by typing; erase asks with a second tap |
 | T39 | Bar markers with beat match; a bar is four beats of four steps | done | `bars_are_marked_on_the_tape_when_the_tempo_follows_it` | Bar lines over the tape while the tempo follows it; a bar is four beats of four steps |
 
 ## Mixer and master
@@ -236,7 +236,7 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| O1 | Mixdown: start, stop, prepare another; two six-minute recordings kept | done | `master_and_export`; `a_mixdown_stops_at_its_longest_and_plays_back` | MENU, then Mixdowns; recording over a kept one asks |
+| O1 | Mixdown: start, stop, prepare another; two six-minute recordings kept | done | `master_and_export`; `a_mixdown_stops_at_its_longest_and_plays_back`; `a_mixdown_is_made_before_the_volume` | The output key, as on the hardware, or MENU, then Mixdowns; recording over a kept one asks |
 | O2 | A mixdown includes EQ, master effect and drive | done | `a_recorded_mixdown_equals_the_offline_one`; `master_and_export` | Within -90 dB of the offline render |
 | O3 | Export the four tracks as separate files | done | `master_and_export` | Four WAV files, 32-bit float |
 | O4 | Transmit the mix by radio | out |  | No radio (H7) |
@@ -290,3 +290,4 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 | U12 | Waveform with slice markers | done | `make_a_drum_kit` | The drum sampler draws its recording with the chosen key's in and out in the encoders' colours, other keys' slices faint |
 | U13 | A screen and keys sized for the computer | done | `every_touch_target_is_at_least_44_points`; `menu_rows_fit_and_are_tall_enough_at_every_size` | Targets of at least 44 points at 1280x800, 800x480 and 400x800 (black keys excepted, decisions) |
 | U14 | Normal file dialogs | done | `master_and_export` | An export dialog in the panel (works by touch): folders, name, never overwrites, full path shown |
+| U15 | A panel that looks and works like the hardware's, with the ease kept beside it | done | `the_private_build_keeps_the_hardware_look_and_its_words`; `the_look_is_chosen_in_settings_and_kept`; `every_touch_target_is_at_least_44_points`; `tape_tapped_then_the_arrows_undo_and_redo_with_one_pointer` | The private build opens in the hardware layout: light keys with drawn icons on the hardware's grid, the speaker, the volume knob, the four colour encoders on square tiles, the display with reels, tracks and loop marks. The coach line and status sit above the panel; help shows every key's name; tap-then-tap stands in for every held pair. Settings switch to the studio look and the choice is kept; the build for sale has the studio look only (`no_listed_name_is_in_the_app_s_binary`) |
