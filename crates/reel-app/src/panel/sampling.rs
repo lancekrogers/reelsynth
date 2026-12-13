@@ -7,7 +7,8 @@ use super::params::{centre, state};
 use super::screens::Encoder;
 use super::types::{Hue, Mode, Overlay};
 use reel_core::{Command, Stamp};
-use reel_dsp::sample::{DRUM_SECONDS, SYNTH_SECONDS, Sample};
+use reel_dsp::sample::{DRUM_SECONDS, SYNTH_SECONDS, Sample, hits};
+use reel_dsp::sampler::{DrumSlice, SLICES};
 use reel_dsp::{Frame, Kind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -30,9 +31,9 @@ pub struct Sampling {
     raw_peak: f32,
     pub meter: f32,
     scratch: Vec<Frame>,
-    /// The folder the file list shows, and its WAV files and folders.
+    /// The folder the file list shows, and its WAV files and folders with their sizes.
     pub folder: Option<PathBuf>,
-    pub files: Vec<(PathBuf, bool)>,
+    pub files: Vec<(PathBuf, bool, String)>,
     previewing: Option<PathBuf>,
     /// The key or finger holding a take.
     pub holder: Option<super::types::Source>,
@@ -59,7 +60,7 @@ fn max_seconds(kind: Kind) -> f32 {
 
 /// Opens the sampling screen. A sound that is not a sampler becomes one (the synth sampler in
 /// synth mode, the drum sampler in drum mode); MENU's undo brings the old sound back.
-pub fn open(m: &mut Model) {
+pub fn open(m: &mut Model, source: usize) {
     if !m.mode.has_sounds() {
         m.mode = m.sound_mode;
     }
@@ -68,6 +69,8 @@ pub fn open(m: &mut Model) {
         let kind = if m.sound_mode == Mode::Drum { Kind::Drums } else { Kind::Sampler };
         let slot = m.bank().selected();
         let _ = m.bank_mut().swap_engine(slot, kind);
+        let name = if kind == Kind::Drums { "drum kit" } else { "sampler" };
+        m.bank_mut().edit(|s| s.name = name.into());
         note = format!("Sound {} is now a {}. ", slot + 1, super::params::engine_label(kind).to_lowercase());
         m.send_sound();
         m.changed();
@@ -76,7 +79,7 @@ pub fn open(m: &mut Model) {
     m.help = false;
     m.pages[m.mode.index()] = 0;
     m.sampling = Some(Sampling {
-        source: 0,
+        source: source.min(2),
         threshold: 0.0,
         gain: 0.5,
         open: Err(String::new()),
@@ -252,9 +255,9 @@ fn finish(m: &mut Model) {
             m.host.close_input();
             m.host.set_tapping(false);
             m.status = match kind {
-                Kind::Drums => format!(
-                    "Recorded {seconds:.2} s. Tap a key, set its in (green) and out (violet), then tap it to hear"
-                ),
+                Kind::Drums => {
+                    format!("Recorded {seconds:.2} s: each hit is on its own key from the left; tap them to hear")
+                }
                 _ => format!("Recorded {seconds:.2} s: play the keys; the encoders trim it"),
             };
         }
@@ -273,12 +276,21 @@ fn keep(m: &mut Model, sample: Sample) -> Result<(), String> {
         .ok_or("too many samples with this time")?;
     reel_dsp::wav::write_float(&folder.join(&name), &sample.frames, sample.rate as u32)
         .map_err(|e| format!("writing {name}: {e}"))?;
-    m.samples.insert(name.clone(), Arc::new(sample));
     let kind = m.sound().engine;
+    let len = sample.len();
+    let hits = if kind == Kind::Drums { hits(&sample.frames, sample.rate, SLICES) } else { Vec::new() };
+    m.samples.insert(name.clone(), Arc::new(sample));
     m.bank_mut().edit(|s| {
         s.sample = Some(name);
         if kind == Kind::Sampler {
             s.params = reel_core::default_params(Kind::Sampler);
+        }
+        if kind == Kind::Drums {
+            s.slices = [DrumSlice::default(); SLICES];
+            for (sl, (a, b)) in s.slices.iter_mut().zip(&hits) {
+                sl.start = DrumSlice::at(*a, len);
+                sl.end = DrumSlice::at(*b, len);
+            }
         }
     });
     m.slice = 0;
@@ -311,6 +323,13 @@ pub fn encoders(m: &Model) -> Option<[Encoder; 4]> {
             ..e(3, "longest", format!("{:.0} s", max_seconds(kind)), 0.0, "the longest take this sampler keeps")
         },
     ])
+}
+
+/// The settings changed the sound input: sampling from it reopens.
+pub fn input_changed(m: &mut Model) {
+    if m.sampling.as_ref().is_some_and(|s| s.source == 0) {
+        open_source(m);
+    }
 }
 
 /// Switches the source and opens it.
@@ -357,13 +376,17 @@ fn list_files(m: &mut Model, folder: Option<PathBuf>) {
         .or_else(|| m.settings.get("samples.folder").map(PathBuf::from).filter(|p| p.is_dir()))
         .or_else(|| super::sampler::folder(m));
     let Some(folder) = folder else { return };
-    let mut files: Vec<(PathBuf, bool)> = std::fs::read_dir(&folder)
+    let mut files: Vec<(PathBuf, bool, String)> = std::fs::read_dir(&folder)
         .map(|d| {
             d.filter_map(Result::ok)
                 .map(|e| (e.path(), e.path().is_dir()))
                 .filter(|(p, dir)| {
                     let name = p.file_name().and_then(|n| n.to_str()).unwrap_or(".");
                     !name.starts_with('.') && (*dir || name.to_ascii_lowercase().ends_with(".wav"))
+                })
+                .map(|(p, dir)| {
+                    let detail = if dir { "folder".to_string() } else { size(&p) };
+                    (p, dir, detail)
                 })
                 .collect()
         })
@@ -383,8 +406,8 @@ pub fn file_rows(m: &Model) -> Vec<ListRow> {
     let name = |p: &Path| p.file_name().and_then(|n| n.to_str()).unwrap_or("?").to_string();
     let mut rows = vec![ListRow::heading(&format!("In {}", name(folder)))];
     rows.push(ListRow { label: "Up one folder".into(), detail: "..".into(), ..ListRow::default() });
-    for (p, dir) in &s.files {
-        let detail = if *dir { "folder".to_string() } else { size(p) };
+    for (p, dir, detail) in &s.files {
+        let detail = detail.clone();
         let mark = s.previewing.as_deref() == Some(p.as_path());
         rows.push(ListRow { label: name(p), detail, mark, choice: !dir, ..ListRow::default() });
     }
@@ -408,7 +431,7 @@ pub fn file_row(m: &mut Model, i: usize) {
         list_files(m, up);
         return;
     }
-    let Some((path, dir)) = s.files.get(i.wrapping_sub(2)).cloned() else { return };
+    let Some((path, dir, _)) = s.files.get(i.wrapping_sub(2)).cloned() else { return };
     if dir {
         stop_preview(m);
         list_files(m, Some(path));

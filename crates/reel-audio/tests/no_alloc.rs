@@ -213,3 +213,70 @@ fn recording_the_keys_into_the_tape_allocates_nothing_in_the_callback() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(heard > 0.01, "the recorded note was not played back ({heard})");
 }
+
+#[test]
+fn samplers_allocate_nothing_when_played_sliced_swapped_or_tapped() {
+    use reel_dsp::Kind;
+    use reel_dsp::sample::Sample;
+    use reel_dsp::sampler::{DrumSlice, SliceMode};
+    use std::sync::Arc;
+    let take = |freq: f32, frames: usize| {
+        let f = (0..frames).map(|i| [(i as f32 * freq).sin() * 0.5; 2]).collect();
+        Some(Arc::new(Sample::new(f, 48_000.0)))
+    };
+    let (_panel, audio, _workers) = link(LiveConfig::default());
+    let (mut samples, feed) = reel_core::samples::sample_link(48_000);
+    let machine = Machine::new(48_000.0, audio).with_samples(feed);
+    let (mut tx, mut backend) = NullBackend::new(machine, 2, 48_000);
+    let mut out = vec![0.0f32; 600 * 2];
+    let mut sampler = Sounds::default().synth.slot(0).sound.clone_params();
+    sampler.engine = Kind::Sampler;
+    sampler.params = [0.0, 0.2, 0.8, 1.0];
+    sampler.engine_shifted = [0.0, 0.5, 0.5, 0.5];
+    let mut drums = sampler;
+    drums.engine = Kind::Drums;
+    drums.params = [0.5; 4];
+    let next = [take(0.03, 48_000), take(0.05, 20_000), take(0.02, 30_000), take(0.04, 48_000)];
+    samples.set_tapping(true);
+    for s in &next[..2] {
+        assert!(samples.send(s.clone()));
+    }
+    let (peak, n) = counted(|| {
+        let mut peak = 0.0f32;
+        for (k, voice) in [sampler, drums].into_iter().enumerate() {
+            tx.ui.send(sound_cmd_of(&voice));
+            for j in 0..6u8 {
+                let slice = DrumSlice {
+                    start: 0.1 * j as f32,
+                    end: 0.1 * j as f32 + 0.2,
+                    mode: SliceMode::ALL[j as usize % 3],
+                    reverse: j % 2 == 1,
+                    ..DrumSlice::default()
+                };
+                tx.ui.send(Command::Slice(j, slice));
+                tx.ui.send(Command::NoteOn { note: 60 + j, velocity: 1.0 });
+                tx.ui.send(Command::Preview(j == 3 && k == 1));
+                backend.pull_into(&mut out);
+                tx.ui.send(Command::NoteOff { note: 60 + j });
+                backend.pull_into(&mut out);
+                peak = out.iter().fold(peak, |p, x| p.max(x.abs()));
+            }
+        }
+        peak
+    });
+    assert_eq!(n, 0, "allocations in the callback");
+    assert!(peak > 0.01 && peak.is_finite(), "{peak}");
+    for s in &next[2..] {
+        assert!(samples.send(s.clone()));
+    }
+    tx.ui.send(Command::NoteOn { note: 62, velocity: 1.0 });
+    let (_, n) = counted(|| {
+        for _ in 0..8 {
+            backend.pull_into(&mut out);
+        }
+    });
+    assert_eq!(n, 0, "a new recording swapped in while notes sound allocates and frees nothing in the callback");
+    let mut tapped = Vec::new();
+    samples.read_tap(&mut tapped);
+    assert!(!tapped.is_empty(), "the output reaches the resampling tap");
+}

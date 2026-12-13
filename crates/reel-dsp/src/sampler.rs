@@ -15,7 +15,7 @@ pub const ROOT: u8 = 60;
 pub const SAMPLER_GAIN: f32 = 0.5;
 /// Slices of the drum sampler, on keys from `FIRST_DRUM_KEY` upward, repeating every octave pair.
 pub const SLICES: usize = 24;
-pub const FIRST_DRUM_KEY: u8 = 48;
+pub const FIRST_DRUM_KEY: u8 = 60;
 /// The most a slice is tuned up or down, in semitones.
 pub const SLICE_TUNE: f32 = 24.0;
 /// The most the synth sampler's fine tune moves, in cents.

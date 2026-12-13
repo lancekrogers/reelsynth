@@ -172,6 +172,13 @@ pub fn sync(m: &mut Model) {
     }
 }
 
+/// The key on the strip now that plays slice `k`, such as `D4`.
+pub fn key_name(m: &Model, k: usize) -> String {
+    let base = m.base_note().clamp(0, 127);
+    let up = (k as i32 - slice_of(base as u8) as i32).rem_euclid(SLICES as i32);
+    super::model::note_name(base + up)
+}
+
 /// A key pressed on a drum sampler selects its slice.
 pub fn key(m: &mut Model, note: u8) {
     if m.sound().engine == Kind::Drums {
@@ -187,7 +194,7 @@ pub fn lift_drop(m: &mut Model, lift: bool) -> bool {
     let k = m.slice;
     if lift {
         m.clip = Some(m.sound().slices[k]);
-        m.status = format!("Slice of key {} lifted: pick another key, then DROP", k + 1);
+        m.status = format!("Slice of {} lifted: tap another key, then DROP", key_name(m, k));
         return true;
     }
     let Some(clip) = m.clip else {
@@ -195,7 +202,7 @@ pub fn lift_drop(m: &mut Model, lift: bool) -> bool {
         return true;
     };
     m.bank_mut().edit(|s| s.slices[k] = clip);
-    m.status = format!("Slice dropped onto key {}", k + 1);
+    m.status = format!("Slice dropped onto {}: tap it to hear it", key_name(m, k));
     m.send_sound();
     m.changed();
     true
@@ -235,9 +242,16 @@ pub fn coach(m: &Model) -> Option<String> {
     if s.engine == Kind::Drums {
         let k = m.slice;
         if !slice_set(s, k) {
-            return Some(format!("Key {} has no slice: turn green for its in and violet for its out", k + 1));
+            let name = key_name(m, k);
+            return Some(match m.clip {
+                Some(_) => format!("{name} has no slice: DROP puts the lifted one here, or turn green and violet"),
+                None => format!("{name} has no slice: turn green for its in and violet for its out"),
+            });
         }
-        return Some(format!("Editing key {}: tap a key to pick its slice; LIFT then DROP copies a slice", k + 1));
+        return Some(format!("Editing {}: tap a key to pick its slice; LIFT then DROP copies a slice", key_name(m, k)));
     }
-    None
+    Some(match m.zoom {
+        Some(_) => "Zoomed in: turns move the point finely; tap the encoder again to see it all".into(),
+        None => "Play the keys to hear it; turn an encoder to trim, tap it to zoom in".into(),
+    })
 }

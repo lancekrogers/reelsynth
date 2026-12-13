@@ -100,7 +100,14 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     out.push((Row::Takeover, value("MIDI knobs meet a value by", m.takeover().name().into())));
     out.push((Row::Heading, ListRow::heading("Sound input (for sampling)")));
     let input = s.get("input.device");
-    device_rows(&mut out, &m.devices.inputs, input, s.get("input.label"), ("System default", ""), Row::Input);
+    device_rows(
+        &mut out,
+        &m.devices.inputs,
+        input,
+        s.get("input.label"),
+        ("None", "SAMPLE can still record the output"),
+        Row::Input,
+    );
     out.push((Row::InputChannels, value("Input channels", channels(m))));
     for p in &m.devices.problems {
         out.push((
@@ -195,7 +202,11 @@ pub fn activate(m: &mut Model, i: usize) {
             m.settings.set("input.device", id.as_deref());
             m.settings.set("input.label", id.as_ref().map(|_| r.label.as_str()));
             m.settings.set("input.first", Some("1"));
-            m.status = format!("Sound input: {} (sampling arrives in a later version)", r.label);
+            m.status = match id {
+                Some(_) => format!("Sound input: {}; SAMPLE records from it", r.label),
+                None => "No sound input: SAMPLE can still record the output or load a file".into(),
+            };
+            super::sampling::input_changed(m);
         }
         Row::Refresh => {
             m.devices = m.host.list();
@@ -235,6 +246,7 @@ pub fn change(m: &mut Model, i: usize, d: i32) {
             let first = 2 * step(pairs, at) + 1;
             m.settings.set("input.first", Some(&first.to_string()));
             m.status = format!("Input channels {}", channels(m));
+            super::sampling::input_changed(m);
         }
         Row::MidiChannel => {
             let at = midi_channel(m).map_or(0, |c| c as i64 + 1);

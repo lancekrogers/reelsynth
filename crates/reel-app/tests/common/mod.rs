@@ -207,7 +207,9 @@ impl Walk {
         let events = match press {
             Press::Control(Control::Menu) if self.p.model.overlay.is_some() => click(l.sheet_close.center()),
             Press::Control(c) => click(l.controls().into_iter().find(|(k, _)| *k == c).unwrap().1.center()),
-            Press::Encoder(i, steps) => drag(l.encoders[i].center(), steps as f32 * reel_app::ui::DRAG_STEP + 1.0),
+            Press::Encoder(i, steps) => {
+                drag(l.encoders[i].center(), steps as f32 * reel_app::ui::DRAG_STEP + steps.signum() as f32)
+            }
             Press::Key(k) => click(l.keys().into_iter().find(|(n, _, _)| *n == k).unwrap().1.center()),
             Press::Row(label) => {
                 let v = reel_app::panel::View::of(&self.p.model);

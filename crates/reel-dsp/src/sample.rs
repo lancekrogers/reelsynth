@@ -57,3 +57,34 @@ impl Sample {
         self
     }
 }
+
+/// Where the hits of a drum take start and end, in frames, at most `most` of them; each runs
+/// to the next. A hit is a jump to well above the level just before it.
+pub fn hits(frames: &[Frame], rate: f32, most: usize) -> Vec<(usize, usize)> {
+    let block = ((rate * 0.002) as usize).max(1);
+    let level = |f: &Frame| f[0].abs().max(f[1].abs());
+    let env: Vec<f32> = frames.chunks(block).map(|c| c.iter().map(level).fold(0.0, f32::max)).collect();
+    let top = env.iter().copied().fold(0.0, f32::max);
+    if top <= 0.0 {
+        return Vec::new();
+    }
+    let threshold = top * 0.1;
+    let (look, apart) = (15, 25);
+    let mut starts: Vec<usize> = Vec::new();
+    let mut last: Option<usize> = None;
+    for (i, e) in env.iter().enumerate() {
+        let before = env[i.saturating_sub(look)..i].iter().copied().fold(f32::MAX, f32::min);
+        let before = if before == f32::MAX { 0.0 } else { before };
+        if *e >= threshold && *e >= 3.0 * before && last.is_none_or(|l| i - l >= apart) {
+            let a = i * block;
+            let b = (a + block).min(frames.len());
+            starts.push((a..b).find(|k| level(&frames[*k]) >= threshold * 0.25).unwrap_or(a));
+            last = Some(i);
+            if starts.len() == most {
+                break;
+            }
+        }
+    }
+    let ends = starts.iter().skip(1).copied().chain([frames.len()]);
+    starts.iter().copied().zip(ends).collect()
+}

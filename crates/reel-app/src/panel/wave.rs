@@ -78,8 +78,8 @@ pub fn of(m: &Model) -> Option<WaveView> {
             .filter(|i| *i != k && super::sampler::slice_set(s, *i))
             .map(|i| (s.slices[i].start, s.slices[i].end))
             .collect();
-        let label =
-            format!("key {}: {}", k + 1, if super::sampler::slice_set(s, k) { sl.mode.name() } else { "empty" });
+        let state = if super::sampler::slice_set(s, k) { sl.mode.name() } else { "empty" };
+        let label = format!("{}: {state}", super::sampler::key_name(m, k));
         (vec![(sl.start, Hue::Green), (sl.end, Hue::Violet)], Some((sl.start, sl.end)), others, label)
     } else {
         let p = s.params;

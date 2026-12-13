@@ -73,7 +73,8 @@ impl Pen<'_> {
 
     pub fn button(&mut self, r: Rect, label: &str, fill: Color32, text: Color32, unit: f32) {
         self.painter.rect_filled(r, CornerRadius::same(6), fill);
-        self.text(r.shrink(3.0), label, unit, text, Align2::CENTER_CENTER, 2);
+        let rows = if label.contains(' ') { 2 } else { 1 };
+        self.text(r.shrink(2.0), label, unit, text, Align2::CENTER_CENTER, rows);
     }
 
     pub fn frame(&self, r: Rect, fill: Color32, edge: Color32) {

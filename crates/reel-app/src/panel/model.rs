@@ -258,12 +258,7 @@ impl Model {
             Control::Back => self.back(),
             Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}
             Control::Sample if self.sampling.is_some() => super::sampling::close(self),
-            Control::Sample => {
-                super::sampling::open(self);
-                if shift {
-                    super::sampling::choose_source(self, 2);
-                }
-            }
+            Control::Sample => super::sampling::open(self, if shift { 2 } else { 0 }),
             Control::Tempo | Control::Seq => self.status = format!("{} comes with the sequencers", c.label()),
             Control::Rec
             | Control::Play
@@ -500,7 +495,8 @@ impl Model {
             tape_keys::turn(self, i, steps, shift);
             return;
         }
-        let fine = self.shift() && screens::row_for(self.mode, self.page(), self.sound(), self.slice).shifted.is_none();
+        let fine = self.shift() && screens::row_for(self.mode, self.page(), self.sound(), self.slice).shifted.is_none()
+            || self.zoom.is_some() && self.page() == 0 && self.sound().engine.samples();
         if self.shift_held {
             self.shift_used = true;
         }
@@ -552,6 +548,7 @@ impl Model {
                 s.holder = Some(source);
             }
             if mute {
+                self.held.push((source, note));
                 return;
             }
         }

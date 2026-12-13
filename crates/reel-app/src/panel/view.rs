@@ -85,7 +85,11 @@ impl View {
         View {
             coach: coach::line(m),
             status: m.status.clone(),
-            title: screens::title(m.mode, page, &s, shift),
+            title: if m.sampling.is_some() && m.overlay.is_none() {
+                format!("Sampling into the {}", super::params::engine_label(s.engine).to_lowercase())
+            } else {
+                screens::title(m.mode, page, &s, shift)
+            },
             sound_name: format!(
                 "{} {}: {}{}",
                 m.sound_mode.label(),
@@ -177,9 +181,13 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         (Control::Stop, if t.stop_latched { Light::Armed } else { Light::Off }),
     ];
     let tape_mode = m.mode == Mode::Tape;
+    let slices = m.mode.has_sounds() && m.page() == 0 && m.sound().engine == reel_dsp::Kind::Drums;
     for c in [Control::Lift, Control::Drop, Control::Split] {
-        v.push((c, if tape_mode { Light::Off } else { Light::Dim }));
+        v.push((c, if tape_mode || slices && c != Control::Split { Light::Off } else { Light::Dim }));
     }
+    v.push((Control::Sample, on(m.sampling.is_some())));
+    v.push((Control::Tempo, Light::Dim));
+    v.push((Control::Seq, Light::Dim));
     if tape_mode {
         v.push((Control::Sound(2), on(l.looping)));
         v.push((Control::Sound(3), if t.brk_latched { Light::Armed } else { on(l.brk) }));

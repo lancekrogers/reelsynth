@@ -27,7 +27,7 @@ pub fn line(m: &Model) -> String {
             return "SHIFT on: encoders set play mode; T1 swaps the engine; SHIFT ends".into();
         }
         if m.mode.has_sounds() {
-            return "SHIFT on: T1 swaps the engine, T3 effect, T4 modulator, 1-8 load".into();
+            return "SHIFT on: T1 engine, T3 effect, T4 modulator, 1-8 load, SAMPLE a file".into();
         }
         return "SHIFT is latched: the next key does its shifted job".into();
     }

@@ -46,6 +46,9 @@ impl Render for Machine {
     type Command = Command;
 
     fn apply(&mut self, cmd: Command) {
+        if let Some(feed) = &mut self.samples {
+            feed.poll(&mut self.instrument);
+        }
         match cmd {
             Command::Tape(c) => self.tape.apply(c),
             c => self.instrument.apply(c),

@@ -39,14 +39,23 @@ pub fn draw(p: &Painter, r: Rect, w: &WaveView, unit: f32) {
         let h = v.sqrt() * wave.height() * 0.48;
         p.line_segment([pos2(px, mid - h.max(0.5)), pos2(px, mid + h.max(0.5))], Stroke::new(1.5, col));
     }
-    for (f, h) in &w.markers {
+    let flag = (wave.height() / 6.0).clamp(6.0, 12.0);
+    for (i, (f, h)) in w.markers.iter().enumerate() {
         if shown(*f) {
             let mx = x(*f);
-            p.line_segment([pos2(mx, wave.top()), pos2(mx, wave.bottom())], Stroke::new(2.5, hue(*h)));
-            p.rect_filled(Rect::from_center_size(pos2(mx, wave.top() + 5.0), vec2(10.0, 10.0)), 2.0, hue(*h));
+            p.line_segment([pos2(mx, wave.top()), pos2(mx, wave.bottom())], Stroke::new(2.0, hue(*h)));
+            let y = wave.top() + flag * (0.5 + 1.1 * i as f32);
+            let side = if *f > w.window.0 + 0.5 * span { -0.5 } else { 0.5 };
+            let at = pos2(mx + side * flag, y);
+            p.rect_filled(Rect::from_center_size(at, vec2(flag, flag)), 2.0, hue(*h));
         }
     }
-    p.text(pos2(wave.left() + 4.0, wave.bottom() - 2.0), Align2::LEFT_BOTTOM, &w.label, font, TEXT);
+    if !w.label.is_empty() {
+        let galley = p.layout_no_wrap(w.label.clone(), font, TEXT);
+        let at = pos2(wave.left() + 4.0, wave.bottom() - galley.size().y - 2.0);
+        p.rect_filled(Rect::from_min_size(at, galley.size()).expand(2.0), 3.0, super::paint::SCREEN);
+        p.galley(at, galley, TEXT);
+    }
     if let (Some(m), Some((level, threshold, recording))) = (meter, w.meter) {
         p.rect_filled(m, 3.0, KEY);
         let y = |v: f32| m.bottom() - v.clamp(0.0, 1.0).sqrt() * m.height();

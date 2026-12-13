@@ -197,6 +197,12 @@ impl Sound {
         for v in s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params) {
             *v = rng.unit();
         }
+        if s.engine == Kind::Sampler {
+            let start = 0.3 * rng.unit();
+            let loop_in = start + (1.0 - start) * 0.5 * rng.unit();
+            let loop_out = loop_in + (1.0 - loop_in) * (0.3 + 0.7 * rng.unit());
+            s.params = [start, loop_in, loop_out, loop_out.max(1.0 - 0.3 * rng.unit())];
+        }
         s
     }
 }

@@ -138,8 +138,8 @@ fn a_slice_plays_exactly_its_frames_once() {
     let sample = ramp(20_000);
     let slice = DrumSlice { start: 0.15, end: 0.35, ..DrumSlice::default() };
     let mut d = drums(&[(1, slice)]);
-    d.note_on(49, 1.0, sample.len());
-    d.note_off(49);
+    d.note_on(61, 1.0, sample.len());
+    d.note_off(61);
     let out = run(&mut d, &sample, 6_000);
     assert_eq!(&out[..4_000], &sample.frames[3_000..7_000], "sample-exact at unity");
     assert!(out[4_000..].iter().all(|f| *f == [0.0; 2]), "and nothing after its out point");
@@ -151,20 +151,20 @@ fn play_modes_loop_while_held_or_run_to_the_end() {
     let sample = ramp(20_000);
     let base = DrumSlice { start: 0.05, end: 0.1, ..DrumSlice::default() };
     let mut d = drums(&[(0, DrumSlice { mode: SliceMode::Loop, ..base })]);
-    d.note_on(48, 1.0, sample.len());
+    d.note_on(60, 1.0, sample.len());
     let out = run(&mut d, &sample, 3_500);
     assert_eq!(out[2_500], sample.frames[1_500], "looped back to the in point");
-    d.note_off(48);
+    d.note_off(60);
     run(&mut d, &sample, 200);
     assert_eq!(d.active_voices(), 0, "a loop stops shortly after its key is let go");
 
     let mut d = drums(&[(0, DrumSlice { mode: SliceMode::ToEnd, ..base })]);
-    d.note_on(48, 1.0, sample.len());
+    d.note_on(60, 1.0, sample.len());
     let out = run(&mut d, &sample, 20_000);
     assert_eq!(out[18_000], sample.frames[19_000], "to the end of the recording");
 
     let mut d = drums(&[(0, DrumSlice { reverse: true, ..base })]);
-    d.note_on(48, 1.0, sample.len());
+    d.note_on(60, 1.0, sample.len());
     let out = run(&mut d, &sample, 1_500);
     assert_eq!(out[0], sample.frames[1_999]);
     assert_eq!(out[999], sample.frames[1_000]);
@@ -173,12 +173,12 @@ fn play_modes_loop_while_held_or_run_to_the_end() {
 
 #[test]
 fn keys_past_the_last_slice_wrap_and_a_slice_can_be_tuned() {
-    assert_eq!(reel_dsp::sampler::slice_of(72), 0);
-    assert_eq!(reel_dsp::sampler::slice_of(47), 23);
+    assert_eq!(reel_dsp::sampler::slice_of(84), 0);
+    assert_eq!(reel_dsp::sampler::slice_of(59), 23);
     let sample = sine(441.0, 1.0);
     let slice = DrumSlice { start: 0.0, end: 1.0, semis: 12.0, ..DrumSlice::default() };
     let mut d = drums(&[(0, slice)]);
-    d.note_on(72, 1.0, sample.len());
+    d.note_on(84, 1.0, sample.len());
     let out = run(&mut d, &sample, 20_000);
     let f = peak_freq(&left(&out[1000..19_000]), 800.0, 1000.0, SR as f64);
     assert!(cents(f, 882.0).abs() < 1.0, "{f}");
@@ -197,12 +197,12 @@ fn the_shaper_is_exact_when_neutral_and_raises_the_onset_when_turned_up() {
     let slice = DrumSlice { start: 0.0, end: 1.0, ..DrumSlice::default() };
     let mut d = drums(&[(0, slice)]);
     d.set_shaper([0.5, 0.5, 0.5, 0.5]);
-    d.note_on(48, 1.0, sample.len());
+    d.note_on(60, 1.0, sample.len());
     let neutral = run(&mut d, &sample, 44_100);
     assert_eq!(neutral, sample.frames);
     let mut d = drums(&[(0, slice)]);
     d.set_shaper([1.0, 0.5, 0.0, 0.3]);
-    d.note_on(48, 1.0, sample.len());
+    d.note_on(60, 1.0, sample.len());
     let shaped = run(&mut d, &sample, 44_100);
     let level = |x: &[Frame], a: usize, b: usize| x[a..b].iter().map(|f| f[0].abs()).fold(0.0f32, f32::max);
     assert!(level(&shaped, 0, 100) > 1.5 * level(&neutral, 0, 100), "the onset is louder");
@@ -235,4 +235,22 @@ fn a_sample_at_another_rate_keeps_its_pitch_and_length() {
     assert!((s.len() as i64 - 48_000).abs() <= 1);
     let f = peak_freq(&left(&s.frames[1000..40_000]), 900.0, 1100.0, 48_000.0);
     assert!(cents(f, 1000.0).abs() < 1.0, "{f}");
+}
+
+#[test]
+fn a_drum_take_is_cut_at_its_hits() {
+    let mut take = vec![[0.0f32; 2]; 48_000];
+    let at = [1_000usize, 13_000, 20_000, 36_000];
+    for (k, a) in at.iter().enumerate() {
+        for i in 0..8_000.min(48_000 - a) {
+            let x = (0.9 - 0.2 * k as f32) * (-(i as f32) / 900.0).exp() * ((i as f32) * 0.2).sin().signum();
+            take[a + i] = [x, x];
+        }
+    }
+    let hits = reel_dsp::sample::hits(&take, 48_000.0, 24);
+    let starts: Vec<usize> = hits.iter().map(|h| h.0).collect();
+    assert_eq!(starts, at.to_vec());
+    assert_eq!(hits[3].1, 48_000);
+    assert_eq!(hits[0].1, 13_000);
+    assert!(reel_dsp::sample::hits(&[[0.0; 2]; 100], 48_000.0, 24).is_empty());
 }
