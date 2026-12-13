@@ -74,6 +74,9 @@ pub fn timing_text(i: &reel_audio::OutputInfo, t: &reel_audio::Timing) -> String
     let budget = i
         .buffer_frames
         .map_or(String::new(), |b| format!("{:.1} ms a buffer; ", b as f64 * 1e3 / i.sample_rate.max(1) as f64));
+    if t.callbacks == 0 {
+        return format!("{budget}nothing played yet");
+    }
     format!(
         "{budget}longest callback {:.2} ms; {} late of {}; {} stream errors; priority {}",
         t.longest_ms,

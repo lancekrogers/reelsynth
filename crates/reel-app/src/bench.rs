@@ -25,6 +25,8 @@ pub const USAGE: &str = "usage: reel-bench <command> [options]
   device   play the dense session silently through an output and report its timing
            [--output ID] [--buffer FRAMES] [--seconds S]   (needs the guard)
   icons    write the app icon's PNGs into DIR
+  listen   render each effect, modulator, both samplers and a mixdown as WAVs into DIR,
+           with what to listen for in each; no device
 
 `list` and `device` open real devices: they run only with --i-am-at-the-machine.";
 
@@ -342,16 +344,18 @@ pub enum Job {
     List,
     Device { opts: OutputOptions, seconds: f64 },
     Icons(std::path::PathBuf),
+    Listen(std::path::PathBuf),
     Help,
 }
 
 pub fn parse(args: &[String]) -> Result<Job, String> {
     let mut it = args.iter();
     let cmd = it.next().map(String::as_str).unwrap_or("help");
-    if cmd == "icons" {
+    if cmd == "icons" || cmd == "listen" {
         return match (it.next(), it.next()) {
-            (Some(dir), None) => Ok(Job::Icons(dir.into())),
-            _ => Err("icons needs one folder".into()),
+            (Some(dir), None) if cmd == "icons" => Ok(Job::Icons(dir.into())),
+            (Some(dir), None) => Ok(Job::Listen(dir.into())),
+            _ => Err(format!("{cmd} needs one folder")),
         };
     }
     let (mut rate, mut seconds, mut blocks, mut guard) = (48_000u32, None, Vec::new(), false);

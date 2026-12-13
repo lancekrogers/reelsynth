@@ -197,9 +197,11 @@ fn settings_show_how_the_output_keeps_time() {
     let tmp = TempDir::new("timing");
     let host = FakeHost::with(lists());
     let mut p = open(&tmp, &host);
+    settings_page::open(&mut p.model);
+    let before = settings_page::rows(&p.model).into_iter().find(|(_, l)| l.label == "Timing").expect("a timing row");
+    assert!(before.1.detail.ends_with("nothing played yet"), "{}", before.1.detail);
     host.render(4096);
     let m = &mut p.model;
-    settings_page::open(m);
     let row = settings_page::rows(m).into_iter().find(|(_, l)| l.label == "Timing").expect("a timing row");
     let d = row.1.detail;
     assert!(d.contains("ms a buffer") && d.contains("longest callback") && d.contains("late of"), "{d}");
