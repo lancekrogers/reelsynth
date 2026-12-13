@@ -63,6 +63,8 @@ fn changed(m: &mut Model) {
     let t = m.tempo.clone();
     t.store(&mut m.settings);
     send(m);
+    let beats = super::tape::beats(m);
+    super::tape::send(m, reel_tape::TapeCmd::CountIn { beats, bpm: m.tempo.bpm as f32 });
     m.changed();
 }
 
@@ -163,7 +165,8 @@ pub fn turn(m: &mut Model, i: usize, steps: i32, fine: bool) {
     match i {
         0 if m.tempo.midi_clock => {
             m.send(Command::Seq(SeqCmd::Nudge(steps.signum() as i8)));
-            m.status = format!("Nudged one clock {}", if steps < 0 { "earlier" } else { "later" });
+            let way = if steps < 0 { "back: the next notes come later" } else { "ahead: the next notes come sooner" };
+            m.status = format!("Nudged one clock {way}");
             return;
         }
         0 => {

@@ -119,6 +119,8 @@ fn the_key_played_transposes_and_c4_plays_as_entered() {
     let next: Vec<u8> = ons(&mut m, &mut rx, 3 * STEP, 256).into_iter().map(|(_, n)| n).collect();
     assert_eq!(next, vec![60, 63, 67], "the newest key held moves it");
     m.apply(Command::NoteOff { note: 60 });
+    let mut buf = vec![0.0; 64 * 2];
+    m.render(&mut buf, 2);
     assert!(!m.sequencer().playing(), "let go without hold, it stops");
 }
 
@@ -208,7 +210,7 @@ fn midi_clock_moves_the_steps_within_one_block() {
     start(&mut m, note_loop(&[60, 62]), 60);
     let mut buf = vec![0.0; 1_000 * 2];
     let mut steps_at = Vec::new();
-    for pulse in 0..37 {
+    for pulse in 0..60 {
         m.render(&mut buf, 2);
         while let Ok(msg) = rx.pop() {
             if msg[0] == 0x90 {
@@ -222,7 +224,7 @@ fn midi_clock_moves_the_steps_within_one_block() {
             }
         }
     }
-    assert_eq!(steps_at, vec![0, 6, 12, 18, 24, 30, 36], "six clocks to a sixteenth, at the clock");
+    assert_eq!(steps_at, vec![1, 7, 13, 19, 25, 31, 37, 43, 49, 55], "the first clock starts it; six to a sixteenth");
     m.render(&mut buf, 2);
     let bpm = m.seq_shared().bpm();
     assert!((bpm - 120.0).abs() < 0.5, "the clock's tempo is measured: {bpm}");
@@ -233,8 +235,8 @@ fn midi_clock_moves_the_steps_within_one_block() {
         std::iter::from_fn(|| rx.pop().ok()).any(|x| x[0] == 0x90)
     };
     m.apply(Command::Seq(SeqCmd::Nudge(-3)));
-    assert!(!on_after(&mut m, &mut rx, 5), "nudged back half a step, the next note waits");
-    assert!(on_after(&mut m, &mut rx, 3), "and comes three clocks later");
+    assert!(!on_after(&mut m, &mut rx, 3), "due on the next clock, nudged back three it waits");
+    assert!(on_after(&mut m, &mut rx, 1), "and comes three clocks later");
 }
 
 #[test]
@@ -275,4 +277,41 @@ fn a_key_held_across_the_sequencer_turning_on_or_off_never_hangs() {
     m.render(&mut out, 2);
     m.render(&mut out, 2);
     assert_eq!(m.instrument().active_voices(), 0, "nothing left sounding");
+}
+
+#[test]
+fn the_clock_tempo_is_right_when_several_clocks_share_a_block() {
+    for (frames_per_clock, block, bpm) in
+        [(500.0, 1024, 240.0), (1000.0, 1024, 120.0), (500.0, 2048, 240.0), (937.5, 256, 128.0)]
+    {
+        let (mut m, _rx) = machine();
+        m.apply(Command::Seq(SeqCmd::Tempo { bpm: 90.0, follows_tape: false, midi_clock: true, metronome: 0.0 }));
+        let mut buf = vec![0.0; block * 2];
+        let mut due = 0.0f64;
+        let mut at = 0usize;
+        while at < 4 * 48_000 {
+            while due < (at + block) as f64 {
+                m.apply(Command::Seq(SeqCmd::Pulse));
+                due += frames_per_clock;
+            }
+            m.render(&mut buf, 2);
+            at += block;
+        }
+        let got = m.seq_shared().bpm();
+        assert!((got - bpm).abs() < bpm * 0.03, "{bpm} BPM in blocks of {block}: shown {got}");
+    }
+}
+
+#[test]
+fn sliding_to_another_key_moves_the_sequence_without_restarting_it() {
+    let (mut m, mut rx) = machine();
+    m.apply(Command::Seq(SeqCmd::Phrase(note_loop(&[60, 62, 64, 65]))));
+    m.apply(Command::Seq(SeqCmd::Arm(true)));
+    m.apply(Command::NoteOn { note: 60, velocity: 1.0 });
+    let first: Vec<u8> = ons(&mut m, &mut rx, 2 * STEP - 1, 1).into_iter().map(|(_, n)| n).collect();
+    assert_eq!(first, vec![60, 62]);
+    m.apply(Command::NoteOff { note: 60 });
+    m.apply(Command::NoteOn { note: 67, velocity: 1.0 });
+    let next: Vec<u8> = ons(&mut m, &mut rx, 2 * STEP, 1).into_iter().map(|(_, n)| n).collect();
+    assert_eq!(next, vec![71, 72], "it goes on from the third note, a fifth up");
 }

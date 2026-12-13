@@ -41,7 +41,7 @@ pub struct Model {
     pub octave: i32,
     pub shift_held: bool,
     pub shift_latched: bool,
-    shift_used: bool,
+    pub(super) shift_used: bool,
     latched_at_press: bool,
     pub help: bool,
     help_pressed: Option<f64>,
@@ -215,6 +215,9 @@ impl Model {
             Action::Type(c) => super::naming::typed(self, c),
             Action::Tick(now) => self.tick(now),
         }
+        if self.overlay.is_some() {
+            super::sequencer::end_entry(self);
+        }
     }
 
     fn press(&mut self, c: Control) {
@@ -222,7 +225,6 @@ impl Model {
             self.shift_held = true;
             self.shift_used = false;
             self.latched_at_press = self.shift_latched;
-            super::sequencer::shift(self, true, false);
             return;
         }
         if self.naming.is_some() {
@@ -261,7 +263,8 @@ impl Model {
                 tape_keys::trick(self, i.min(7), shift)
             }
             Control::Sound(i) => self.sound_key_down(i.min(7), shift),
-            Control::OctaveDown | Control::OctaveUp if super::sequencer::arrow(self, c == Control::OctaveUp) => {}
+            Control::OctaveDown | Control::OctaveUp if super::sequencer::arrow(self, c == Control::OctaveUp, shift) => {
+            }
             Control::OctaveDown if self.mode == Mode::Tape => tape_keys::arrow(self, -1, shift),
             Control::OctaveUp if self.mode == Mode::Tape => tape_keys::arrow(self, 1, shift),
             Control::OctaveDown => self.octave_by(-1),
@@ -297,9 +300,8 @@ impl Model {
 
     fn release(&mut self, c: Control) {
         match c {
-            Control::Shift if self.shift_held && self.seq.entering => {
+            Control::Shift if self.shift_held && super::sequencer::shift_released(self, self.shift_used) => {
                 self.shift_held = false;
-                super::sequencer::shift(self, false, !self.shift_used);
             }
             Control::Shift if self.shift_held => {
                 self.shift_held = false;
@@ -357,6 +359,7 @@ impl Model {
         if m.has_sounds() && self.sound_mode != m {
             self.sound_mode = m;
             self.send_sound();
+            super::sequencer::send_phrase(self);
         }
         self.status = match m {
             Mode::Synth | Mode::Drum => format!("{} mode: {}; keys 1-8 pick a sound", m.label(), self.sound().name),
@@ -581,9 +584,7 @@ impl Model {
             return;
         }
         let note = (self.base_note() + key).clamp(0, 127) as u8;
-        if self.seq.entering && self.shift_held {
-            self.shift_used = true;
-        }
+        super::sequencer::start_entry(self, self.shift());
         super::sampler::key(self, note);
         if self.sampling.as_ref().is_some_and(|s| s.holder.is_none()) {
             let mute = super::sampling::key_down(self);
@@ -636,6 +637,7 @@ impl Model {
             self.send(Command::NoteOff { note });
         }
         self.shift_held = false;
+        super::sequencer::end_entry(self);
         tape_keys::release_all(self);
         if let Some(s) = self.sampling.as_mut().filter(|s| s.holder.is_some()) {
             s.holder = None;
@@ -666,6 +668,7 @@ impl Model {
         match e {
             MidiEvent::NoteOff { note, .. } if self.seq.entering => super::sequencer::entered(self, note),
             MidiEvent::NoteOn { note, velocity, .. } => {
+                super::sequencer::start_entry(self, self.shift());
                 self.played = true;
                 self.last_note = Some((note, velocity as f32 / 127.0));
                 self.status = match &self.audio {

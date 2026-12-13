@@ -7,9 +7,11 @@ use reel_dsp::Frame;
 pub const SLOWEST_BPM: f64 = 20.0;
 pub const FASTEST_BPM: f64 = 400.0;
 const DEFAULT_BPM: f64 = 120.0;
-/// Clock pulses averaged for the tempo shown when following MIDI clock.
+/// The fewest clock pulses the tempo shown is measured over when following MIDI clock.
 const PULSES_AVERAGED: f64 = 24.0;
 const CLICK_SECONDS: f32 = 0.03;
+/// The shortest span of clocks the tempo is measured over.
+const WINDOW_SECONDS: f64 = 1.0;
 const BEATS_PER_BAR: u64 = 4;
 
 pub struct Clock {
@@ -20,10 +22,13 @@ pub struct Clock {
     pub metronome: f32,
     /// Steps still owed to a nudge back.
     debt: f64,
-    /// Frames since the last clock pulse, and the average frames between pulses.
+    /// Frames since the last clock pulse, and the frames between pulses measured over a window
+    /// of clocks (several often arrive in one block, so single gaps say little).
     since_pulse: f64,
     per_pulse: f64,
-    intervals: f64,
+    /// Clocks counted in the window and the frames they span; negative before the first clock.
+    window_frames: f64,
+    window_pulses: f64,
     /// Steps since the beat count started.
     steps: f64,
     running: bool,
@@ -41,7 +46,8 @@ impl Clock {
             debt: 0.0,
             since_pulse: 0.0,
             per_pulse: 0.0,
-            intervals: 0.0,
+            window_frames: 0.0,
+            window_pulses: -1.0,
             steps: 0.0,
             running: false,
             click: Click::new(rate),
@@ -68,13 +74,20 @@ impl Clock {
 
     /// A clock pulse arrived: the steps it moves.
     pub fn pulse(&mut self) -> f64 {
-        if self.since_pulse > 0.0 && self.since_pulse < self.rate {
-            self.intervals = (self.intervals + 1.0).min(PULSES_AVERAGED);
-            self.per_pulse += (self.since_pulse - self.per_pulse) / self.intervals;
+        if self.since_pulse >= self.rate || self.window_pulses < 0.0 {
+            self.window_frames = 0.0;
+            self.window_pulses = 0.0;
         } else {
-            self.intervals = 0.0;
+            self.window_frames += self.since_pulse;
+            self.window_pulses += 1.0;
         }
         self.since_pulse = 0.0;
+        if self.window_pulses >= PULSES_AVERAGED && self.window_frames >= self.rate * WINDOW_SECONDS {
+            let gap = self.window_frames / self.window_pulses;
+            self.per_pulse = if self.per_pulse == 0.0 { gap } else { 0.5 * (self.per_pulse + gap) };
+            self.window_frames = 0.0;
+            self.window_pulses = 0.0;
+        }
         self.pay(1.0 / PULSES_PER_STEP)
     }
 
@@ -91,6 +104,10 @@ impl Clock {
         } else {
             self.pay(steps)
         }
+    }
+
+    pub fn clear_nudge(&mut self) {
+        self.debt = 0.0;
     }
 
     /// What is left of `steps` once any nudge back is paid.

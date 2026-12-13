@@ -121,7 +121,12 @@ pub fn press(m: &mut Model, shift: bool) {
 
 /// The sequencer chosen from its chooser: on, with its screen.
 pub fn choose(m: &mut Model, kind: SeqKind) {
-    edit(m, |p| p.kind = kind);
+    edit(m, |p| {
+        p.kind = kind;
+        if !directions(kind).contains(&p.direction) {
+            p.direction = Direction::Forward;
+        }
+    });
     set_on(m, true);
     m.status = match (kind, phrase(m).has_notes()) {
         (_, true) => format!("{}: press a key to play it from that key", capital(kind_name(kind))),
@@ -138,6 +143,7 @@ pub const CHOICES: [(SeqKind, &str); 2] = [
 
 /// Closes the sequencer's screen and the tempo screen; the sequencer keeps playing.
 pub fn close_screens(m: &mut Model) {
+    end_entry(m);
     m.tempo.screen = false;
     m.seq.screen = false;
 }
@@ -165,31 +171,40 @@ fn capital(s: &str) -> String {
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
 
-/// SHIFT on the sequencer screen enters notes while held; a tap keeps it entering until the
-/// next tap. True when SHIFT was taken here.
-pub fn shift(m: &mut Model, down: bool, tapped: bool) -> bool {
-    if !(m.seq.on && m.seq.screen && m.overlay.is_none()) {
-        return false;
-    }
-    if down {
-        if !m.seq.entering {
-            m.seq.entering = true;
-            m.seq.fresh = phrase(m).kind == SeqKind::NoteLoop;
-            m.send(Command::Seq(SeqCmd::Entry(true)));
-        }
+/// A key (or OCT key) played on the sequencer screen with SHIFT held starts entering notes
+/// until SHIFT is let go; with SHIFT tapped first, until the next tap. True when entering.
+pub fn start_entry(m: &mut Model, shift: bool) -> bool {
+    if m.seq.entering {
+        m.shift_used |= m.shift_held;
         return true;
     }
-    if tapped {
-        m.seq.entry_latched = !m.seq.entry_latched;
-        if !m.seq.entry_latched {
-            stop_entry(m);
-        } else {
-            m.status = "Entering notes: play keys; SHIFT again ends".into();
-        }
-    } else if !m.seq.entry_latched {
+    if !(m.seq.on && m.seq.screen && m.overlay.is_none() && shift) {
+        return false;
+    }
+    m.seq.entering = true;
+    m.seq.entry_latched = !m.shift_held;
+    m.shift_latched = false;
+    m.shift_used = true;
+    m.seq.fresh = phrase(m).kind == SeqKind::NoteLoop;
+    m.send(Command::Seq(SeqCmd::Entry(true)));
+    true
+}
+
+/// SHIFT let go while entering: entry made while it was held ends, and a tap ends entry
+/// started after a tap. True when SHIFT was taken here.
+pub fn shift_released(m: &mut Model, used: bool) -> bool {
+    if !m.seq.entering || m.seq.entry_latched && used {
+        return false;
+    }
+    stop_entry(m);
+    true
+}
+
+/// Ends entering notes, if it is going on.
+pub fn end_entry(m: &mut Model) {
+    if m.seq.entering {
         stop_entry(m);
     }
-    true
 }
 
 fn stop_entry(m: &mut Model) {
@@ -244,8 +259,8 @@ fn put(step: &mut [u8; CHORD], note: u8) {
 
 /// The octave keys while entering: up adds a rest (or moves the cursor on), down takes the last
 /// note away (or empties the step at the cursor). True when taken.
-pub fn arrow(m: &mut Model, up: bool) -> bool {
-    if !m.seq.entering {
+pub fn arrow(m: &mut Model, up: bool, shift: bool) -> bool {
+    if !start_entry(m, shift) {
         return false;
     }
     m.seq.fresh = false;
@@ -290,7 +305,7 @@ pub fn grid_tap(m: &mut Model, i: usize) {
         if !set {
             p.steps[i][0] = note;
         }
-        if i >= p.length as usize {
+        if !set && i >= p.length as usize {
             p.length = (i + 1) as u8;
         }
     });
@@ -341,7 +356,13 @@ pub fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
             SeqKind::NoteLoop => TRIGGERS[p.trigger as usize % TRIGGERS.len()].1 as usize,
             SeqKind::Steps => p.length.max(1) as usize,
         };
-        let rotate = e(0, "rotate", format!("{}", p.rotate), p.rotate as f32 / n.max(2) as f32, "where it starts");
+        let rotate = e(
+            0,
+            "rotate",
+            format!("{}", p.rotate),
+            p.rotate as f32 / n.max(2) as f32,
+            "where it starts, for the notes and the trigger rhythm",
+        );
         let cursor = match p.kind {
             SeqKind::Steps => e(
                 1,
@@ -389,17 +410,21 @@ pub fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
     let d = steps.signum();
     let kind = phrase(m).kind;
     match (shift, i, kind) {
-        (true, 0, _) => edit(m, |p| p.rotate = (p.rotate as i32 + d).clamp(0, STEPS as i32 - 1) as u8),
+        (true, 0, _) => edit(m, |p| p.rotate = (p.rotate as i32 + steps).clamp(0, STEPS as i32 - 1) as u8),
         (true, 1, SeqKind::Steps) => {
-            m.seq.cursor = (m.seq.cursor as i32 + d).clamp(0, STEPS as i32 - 1) as usize;
+            let last = phrase(m).length.max(1) as i32 - 1;
+            m.seq.cursor = (m.seq.cursor as i32 + steps).clamp(0, last) as usize;
         }
         (true, ..) => {}
         (false, 0, _) => edit(m, |p| p.hold = d > 0),
         (false, 1, _) => edit(m, |p| p.swing = (p.swing + steps as f32 * 0.04).clamp(0.0, 1.0)),
         (false, 2, SeqKind::NoteLoop) => {
-            edit(m, |p| p.trigger = (p.trigger as i32 + d).clamp(0, TRIGGERS.len() as i32 - 1) as u8)
+            edit(m, |p| p.trigger = (p.trigger as i32 + steps).clamp(0, TRIGGERS.len() as i32 - 1) as u8)
         }
-        (false, 2, SeqKind::Steps) => edit(m, |p| p.length = (p.length as i32 + d).clamp(1, STEPS as i32) as u8),
+        (false, 2, SeqKind::Steps) => {
+            edit(m, |p| p.length = (p.length as i32 + steps).clamp(1, STEPS as i32) as u8);
+            m.seq.cursor = m.seq.cursor.min(phrase(m).length.max(1) as usize - 1);
+        }
         (false, _, _) => {
             let dirs = directions(kind);
             let at = dirs.iter().position(|x| *x == phrase(m).direction).unwrap_or(0) as i32;
@@ -423,6 +448,7 @@ pub fn coach(m: &Model) -> Option<String> {
             "Play keys to enter notes; OCT + adds a rest, OCT - takes the last away".into()
         }
         _ if m.seq.entering => "Play keys to put notes at the cursor; OCT + moves on, OCT - empties".into(),
+        _ if m.shift() => "SHIFT on: play keys to enter notes (OCT + a rest); SHIFT again cancels".into(),
         _ if !p.has_notes() && p.kind == SeqKind::Steps => {
             "Tap the grid to set steps, or hold SHIFT and play keys; SEQ turns it off".into()
         }

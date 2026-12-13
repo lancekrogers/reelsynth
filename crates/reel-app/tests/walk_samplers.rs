@@ -467,3 +467,26 @@ fn zooming_a_drum_slice_shows_the_point_its_encoder_moves() {
     assert!(w.window.0 <= out_point && out_point <= w.window.1, "{:?} holds {out_point}", w.window);
     assert!(w.window.1 - w.window.0 < 0.2);
 }
+
+#[test]
+fn a_preview_with_no_output_says_so_and_a_second_tap_still_loads() {
+    let tmp = TempDir::new("preview-no-output");
+    let host = FakeHost::with(lists());
+    host.0.borrow_mut().broken = vec!["fake:speakers".into(), "fake:usb-out".into()];
+    let folder = tmp.0.join("my sounds");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("bell.wav"), pcm16(&sine(660.0, 0.5, 44_100), 44_100)).unwrap();
+    let mut p = open(&tmp, &host);
+    let m = &mut p.model;
+    assert!(m.audio.is_err());
+    m.settings.set("samples.folder", Some(folder.to_str().unwrap()));
+    press(m, Control::Shift);
+    press(m, Control::Sample);
+    let row =
+        reel_app::panel::View::of(m).list.unwrap().rows.iter().position(|r| r.label.contains("bell.wav")).unwrap();
+    m.act(Action::Row(reel_app::panel::RowAction::Tap(row)));
+    assert!(m.status.contains("bell.wav cannot be heard"), "{}", m.status);
+    m.act(Action::Row(reel_app::panel::RowAction::Tap(row)));
+    assert!(m.status.contains("Loaded"), "{}", m.status);
+    assert!(m.sound().sample.is_some(), "the file is the sound's recording now");
+}

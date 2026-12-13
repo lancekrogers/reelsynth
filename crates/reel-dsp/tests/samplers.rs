@@ -288,3 +288,15 @@ fn a_short_loop_holds_even_at_the_top_of_the_keyboard() {
     run(&mut d, &sample, 20_000);
     assert_eq!(d.active_voices(), 1);
 }
+
+#[test]
+fn a_float_wav_with_infinities_and_nan_reads_as_silence_there() {
+    let dir = std::env::temp_dir().join(format!("reelsynth-wav-nan-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("bad.wav");
+    let frames = [[0.5, -0.5], [f32::NAN, f32::INFINITY], [f32::NEG_INFINITY, 9.0], [0.25, 0.25]];
+    reel_dsp::wav::write_float(&path, &frames, 48_000).unwrap();
+    let got = reel_dsp::wav::read(&std::fs::read(&path).unwrap()).unwrap().frames;
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(got, vec![[0.5, -0.5], [0.0, 0.0], [0.0, 4.0], [0.25, 0.25]]);
+}

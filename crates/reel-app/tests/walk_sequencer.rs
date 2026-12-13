@@ -70,15 +70,15 @@ fn run_a_sequencer_and_record_it_to_tape() {
     assert!(w.coach().contains("Hold SHIFT (or tap it) and play keys"), "{}", w.coach());
 
     w.step("tap-shift", "tap it", Press::Control(Control::Shift));
-    assert!(w.shows("entering notes"), "the title says notes are being entered");
     let phrase: [Option<i32>; 8] = [Some(0), Some(2), Some(4), Some(7), None, Some(9), Some(7), Some(4)];
     for (i, n) in phrase.iter().enumerate() {
         match n {
-            Some(k) => w.step(&format!("enter-{i}"), "Play keys to enter notes", Press::Events(click(key_at(&w, *k)))),
+            Some(k) => w.step(&format!("enter-{i}"), "keys to enter notes", Press::Events(click(key_at(&w, *k)))),
             None => w.step(&format!("rest-{i}"), "OCT + adds a rest", Press::Control(Control::OctaveUp)),
         }
     }
     assert!(w.shows("REST"), "OCT + is labelled for what it does now");
+    assert!(w.shows("entering notes"), "the title says notes are being entered");
     w.step("end-entry", "SHIFT", Press::Control(Control::Shift));
     let p = reel_app::panel::sequencer::phrase(&w.p.model).to_owned();
     assert_eq!(&p.notes[..p.count as usize], &[60, 62, 64, 67, 255, 69, 67, 64]);

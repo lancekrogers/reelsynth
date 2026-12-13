@@ -183,6 +183,10 @@ pub struct Sequencer {
     sounding_n: usize,
     rng: u32,
     shared: Option<Arc<SeqShared>>,
+    /// Steps move only with MIDI clock: the first note waits for the first clock.
+    clocked: bool,
+    /// Every key was let go; it stops at the next block unless a key comes first (a slide).
+    stop_pending: bool,
 }
 
 impl Default for Sequencer {
@@ -210,11 +214,29 @@ impl Sequencer {
             sounding_n: 0,
             rng: 0x2545_f491,
             shared: None,
+            clocked: false,
+            stop_pending: false,
         }
     }
 
     pub fn share(&mut self, shared: Arc<SeqShared>) {
         self.shared = Some(shared);
+    }
+
+    /// Started on MIDI clock and waiting for the clock that plays its first note.
+    pub fn waiting(&self) -> bool {
+        self.playing && self.clocked && self.next == 0
+    }
+
+    pub fn set_clocked(&mut self, on: bool) {
+        self.clocked = on;
+    }
+
+    /// Ends a stop left pending by the last key let go.
+    pub fn settle(&mut self, out: &mut impl FnMut(Command)) {
+        if std::mem::take(&mut self.stop_pending) {
+            self.stop(out);
+        }
     }
 
     pub fn playing(&self) -> bool {
@@ -270,7 +292,10 @@ impl Sequencer {
         self.next = 0;
         self.backwards = false;
         self.index = self.first_index();
-        self.fire(out);
+        self.stop_pending = false;
+        if !self.clocked {
+            self.fire(out);
+        }
     }
 
     fn first_index(&self) -> usize {
@@ -291,6 +316,7 @@ impl Sequencer {
 
     pub fn stop(&mut self, out: &mut impl FnMut(Command)) {
         self.playing = false;
+        self.stop_pending = false;
         self.latched = false;
         self.release_all(out);
         if let Some(s) = &self.shared {
@@ -326,6 +352,7 @@ impl Sequencer {
                 self.held_n += 1;
             }
             self.root = note;
+            self.stop_pending = false;
             if !self.playing {
                 self.begin(out);
             }
@@ -338,7 +365,7 @@ impl Sequencer {
         if self.held_n > 0 {
             self.root = self.held[self.held_n - 1];
         } else if self.playing && !self.latched && !self.phrase.hold {
-            self.stop(out);
+            self.stop_pending = true;
         }
     }
 

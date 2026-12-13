@@ -95,6 +95,7 @@ impl Machine {
             SeqCmd::Start(root) => seq.start_latched(root, out),
             SeqCmd::Stop => seq.stop(out),
             SeqCmd::Tempo { bpm, follows_tape, midi_clock, metronome } => {
+                seq.set_clocked(midi_clock);
                 if bpm.is_finite() {
                     self.clock.bpm = bpm.clamp(crate::clock::SLOWEST_BPM, crate::clock::FASTEST_BPM);
                 }
@@ -103,7 +104,9 @@ impl Machine {
                 self.clock.metronome = if metronome.is_finite() { metronome.clamp(0.0, 1.0) } else { 0.0 };
             }
             SeqCmd::Pulse if self.clock.midi_clock => {
+                let waiting = seq.waiting();
                 let steps = self.clock.pulse();
+                let steps = if waiting { 0.0 } else { steps };
                 seq.advance(steps, out);
                 self.clock.count(steps);
             }
@@ -111,6 +114,7 @@ impl Machine {
             SeqCmd::ClockStart if self.clock.midi_clock => {
                 seq.restart(out);
                 self.clock.restart();
+                self.clock.clear_nudge();
             }
             SeqCmd::ClockStop if self.clock.midi_clock => seq.stop(out),
             SeqCmd::ClockStart | SeqCmd::ClockStop | SeqCmd::ClockContinue => {}
@@ -156,6 +160,8 @@ impl Machine {
     }
 
     fn follow_running(&mut self) {
+        let (seq, inst, midi) = (&mut self.seq, &mut self.instrument, &mut self.midi_out);
+        seq.settle(&mut |c| emit(inst, midi, c));
         let playing = self.seq.playing();
         if playing && !self.seq_was_playing {
             self.clock.restart();

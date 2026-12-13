@@ -40,11 +40,64 @@ fn notes_go_in_while_shift_is_held_and_octave_keys_add_rests_and_delete() {
 
     m.act(Action::Press(Control::Shift));
     m.act(Action::Release(Control::Shift));
-    assert!(m.seq.entering, "a tap on SHIFT keeps entering");
+    assert!(m.shift_latched && !m.seq.entering, "a tap on SHIFT latches it as anywhere else");
     key(m, 2);
-    assert_eq!(phrase(m).count, 1, "a new entry starts a new sequence");
+    assert!(m.seq.entering, "then a key starts entering, which stays on");
+    key(m, 5);
+    assert_eq!(phrase(m).count, 2, "a new entry starts a new sequence");
     press(m, Control::Shift);
-    assert!(!m.seq.entering, "a second tap ends it");
+    assert!(!m.seq.entering && !m.shift_latched, "a second tap ends it");
+
+    m.act(Action::Press(Control::Shift));
+    m.act(Action::Turn { encoder: 0, steps: 2 });
+    m.act(Action::Release(Control::Shift));
+    assert_eq!(phrase(m).rotate, 2, "SHIFT and an encoder reach the shifted row");
+    press(m, Control::Shift);
+    press(m, Control::Seq);
+    assert!(m.overlay.is_some() && m.seq.on, "SHIFT then SEQ opens the chooser");
+    press(m, Control::Back);
+}
+
+#[test]
+fn entering_notes_ends_whenever_the_screen_goes_away() {
+    let tmp = TempDir::new("seq-entry-ends");
+    let host = FakeHost::with(lists());
+    let mut p = open(&tmp, &host);
+    let m = &mut p.model;
+    start_loop(m);
+    press(m, Control::Shift);
+    for k in [0, 4, 7] {
+        key(m, k);
+    }
+    press(m, Control::Shift);
+    let three = phrase(m).count;
+    let ways: [fn(&mut reel_app::panel::Model); 4] = [
+        |m| press(m, Control::Menu),
+        |m| m.release_all(),
+        |m| press(m, Control::Mode(Mode::Tape)),
+        |m| press(m, Control::Tempo),
+    ];
+    for (i, end) in ways.into_iter().enumerate() {
+        press(m, Control::Mode(Mode::Synth));
+        if !m.seq.screen {
+            press(m, Control::Seq);
+        }
+        m.overlay = None;
+        press(m, Control::Shift);
+        press(m, Control::OctaveUp);
+        assert!(m.seq.entering && m.seq.entry_latched, "way {i}");
+        end(m);
+        assert!(!m.seq.entering, "way {i} ends entry");
+        m.overlay = None;
+        let n = phrase(m).count;
+        assert_eq!(n as usize, three as usize + i + 1, "way {i}: the rest went in");
+        press(m, Control::OctaveDown);
+        assert_eq!(phrase(m).count, n, "way {i}: after it ended, OCT - no longer deletes");
+    }
+    press(m, Control::Mode(Mode::Tape));
+    let octave = m.tape.live.head;
+    press(m, Control::OctaveUp);
+    assert!(m.seq.phrases[0].count == three + 4 && m.tape.live.head >= octave, "OCT keys in tape mode are the tape's");
 }
 
 #[test]
@@ -151,7 +204,7 @@ fn midi_clock_from_the_keyboard_drives_the_sequencer_and_stays_out_of_the_panel(
     clock(1);
     let shared = m.seq.shared.clone().unwrap();
     assert_eq!(shared.at(), Some(0));
-    clock(5);
+    clock(6);
     assert_eq!(shared.at(), Some(1), "six clocks move one sixteenth");
     let bpm = shared.bpm();
     assert!((bpm - 120.0).abs() < 0.5, "1000 frames a clock is 120 BPM: {bpm}");
@@ -181,4 +234,31 @@ fn notes_reach_a_midi_output_only_once_one_is_chosen() {
     m.act(Action::KeyUp { source: Source::Mouse });
     host.render(256);
     assert_eq!(host.0.borrow().midi_sent, vec![[0x90, 64, 127], [0x80, 64, 0]]);
+}
+
+#[test]
+fn the_mode_s_own_sequence_and_the_tempo_reach_the_callback() {
+    use reel_core::Command;
+    use reel_core::seq::SeqCmd;
+    let tmp = TempDir::new("seq-mode-switch");
+    let host = FakeHost::with(lists());
+    let mut p = open(&tmp, &host);
+    let m = &mut p.model;
+    start_loop(m);
+    press(m, Control::Shift);
+    key(m, 0);
+    press(m, Control::Shift);
+    host.0.borrow_mut().sent.clear();
+    press(m, Control::Mode(Mode::Drum));
+    let sent = std::mem::take(&mut host.0.borrow_mut().sent);
+    let drum = m.seq.phrases[1];
+    assert!(sent.contains(&Command::Seq(SeqCmd::Phrase(drum))), "drum mode's sequence is sent");
+    press(m, Control::Tempo);
+    m.act(Action::Turn { encoder: 0, steps: -30 });
+    let sent = std::mem::take(&mut host.0.borrow_mut().sent);
+    let count_in = sent.iter().rev().find_map(|c| match c {
+        Command::Tape(reel_tape::TapeCmd::CountIn { bpm, .. }) => Some(*bpm),
+        _ => None,
+    });
+    assert_eq!(count_in, Some(90.0), "the count-in follows the tempo");
 }

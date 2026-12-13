@@ -118,7 +118,6 @@ pub struct DeviceHost {
     rate: Option<u32>,
     shared: Option<Arc<SeqShared>>,
     midi_out: Option<reel_audio::MidiOut>,
-    midi_out_id: Option<String>,
     midi_from: Option<rtrb::Consumer<[u8; 3]>>,
 }
 
@@ -164,9 +163,6 @@ impl Host for DeviceHost {
         };
         self.shared = Some(shared);
         self.midi_from = Some(from);
-        if let Some(id) = self.midi_out_id.clone() {
-            let _ = self.open_midi_out(&id);
-        }
         samples.send(self.last_sample.clone());
         self.samples = Some(samples);
         self.rate = Some(output.info.sample_rate);
@@ -281,21 +277,29 @@ impl Host for DeviceHost {
     }
 
     fn open_midi_out(&mut self, id: &str) -> Result<String, String> {
-        self.midi_out = None;
-        self.midi_out_id = Some(id.to_string());
-        let Some(mut from) = self.midi_from.take() else {
+        if let Some(out) = self.midi_out.take() {
+            self.midi_from = out.close().or(self.midi_from.take());
+        }
+        let Some(from) = self.midi_from.take() else {
             return Err("it opens with the sound output".into());
         };
-        while from.pop().is_ok() {}
-        let out = reel_audio::open_midi_output(id, from)?;
-        let label = out.label.clone();
-        self.midi_out = Some(out);
-        Ok(label)
+        match reel_audio::open_midi_output(id, from) {
+            Ok(out) => {
+                let label = out.label.clone();
+                self.midi_out = Some(out);
+                Ok(label)
+            }
+            Err((why, from)) => {
+                self.midi_from = Some(from);
+                Err(why)
+            }
+        }
     }
 
     fn close_midi_out(&mut self) {
-        self.midi_out = None;
-        self.midi_out_id = None;
+        if let Some(out) = self.midi_out.take() {
+            self.midi_from = out.close().or(self.midi_from.take());
+        }
     }
 
     fn input_trouble(&mut self) -> Option<String> {
