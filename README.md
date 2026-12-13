@@ -54,6 +54,17 @@ tape. The mixer shows its screen and says which version brings it.
   puts each hit of a take on its own key, with pitch, in, out, play mode (once, loop, to the
   end), direction and level per key. LIFT then DROP copies a key's slice. Recordings are kept
   as WAV files beside the sounds.
+- **Sequencers and tempo**: SEQ the first time lists the two sequencers (SHIFT then SEQ, or
+  MENU, lists them later). The note loop holds up to 128 notes, entered while SHIFT is held or
+  after a tap on it (OCT + adds a rest, OCT - takes the last away); any key then plays it,
+  transposed from C4, with hold, swing, a trigger rhythm with rotate, and forward, reverse or
+  random order. The step grid has sixteen steps of up to four notes, set by tapping the grid,
+  with length, rotate and back-and-forth order. Notes land on their exact sample. TEMPO opens
+  the tempo screen: the blue encoder sets BPM (SHIFT first for tenths) and each further TEMPO
+  press is a tap; the tempo can follow the tape's speed (bars are then drawn on the tape) or a
+  MIDI clock (nudged a clock at a time); the metronome clicks while the tape or a sequencer
+  plays and is never recorded. Played and sequenced notes can also go to a MIDI output chosen
+  in Settings, off by default.
 - **Tape**: four stereo tracks of six minutes at 44.1 kHz, 32-bit float. Recording always adds
   to what is there. Speed can change while recording or playing; reading is band-limited, so a
   fast tape does not alias and a slow one loses top end the way tape does. Takes can be lifted,
@@ -70,8 +81,8 @@ test that proves it.
 | --- | --- |
 | `reel-dsp` | engines, samplers, envelope, voices, oversampling, effects, modulator shapes, signal measurements, WAV reading and writing |
 | `reel-tape` | tape, takes and edits, varispeed reading and writing, styles, the demos tool |
-| `reel-core` | sound model, modulation, the instrument the audio callback runs; sequencers and mixer to come |
-| `reel-audio` | audio output and sound input by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser |
+| `reel-core` | sound model, modulation, sequencers and the clock, the instrument the audio callback runs; mixer to come |
+| `reel-audio` | audio output and sound input by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser and MIDI output |
 | `reel-app` | the panel model, window, drawing and input, offscreen renderer, settings and session files |
 
 ## Build and test

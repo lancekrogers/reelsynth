@@ -16,14 +16,14 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 82 |
-| partial | 16 |
-| later | 75 |
+| done | 95 |
+| partial | 15 |
+| later | 63 |
 | out | 9 |
 | unconfirmed | 10 |
 | **total** | **192** |
 
-Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are not yet placed.
+Of the `later` rows, 21 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
@@ -50,7 +50,7 @@ Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | partial | `every_touch_target_is_at_least_44_points`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Mode keys, screen, T1-T4, four encoders, SHIFT, sound keys, octave keys, help, MENU and keyboard; tape keys, transport, tempo and sequencer key come with their features |
+| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | partial | `every_touch_target_is_at_least_44_points`; `every_screen_renders_at_three_sizes_and_its_text_fits` | All groups but volume and the output key, which come with the mixer (mix-and-output work) |
 | H2 | Keyboard size | unconfirmed |  | Chosen: on-screen keys (7 to 15 white keys by window width), computer keyboard rows and a MIDI keyboard, with octave shift over nine octaves |
 | H3 | Octave shift with the arrow keys in synth and drum mode | done | `computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers`; `list_keys_move_change_and_choose` | OCT - and OCT + on the panel, Z and X or Left and Right on a computer keyboard, nine octaves |
 | H4 | Holding help while playing shows the note name | partial | `play_a_sound_and_change_it` | The display always shows the last note and velocity; help shows the job of each encoder |
@@ -156,10 +156,10 @@ Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| Q1 | A sequencer per mode stores notes and plays the current sound | later |  | Sound-design work |
-| Q2 | Sequencer chooser | later |  | Sound-design work, visible rather than behind a key |
-| Q3 | Note-loop sequencer: up to 128 notes, transposed by the key played | later |  | Sound-design work |
-| Q4 | Sixteen-step sequencer that can be latched to keep playing | later |  | Sound-design work |
+| Q1 | A sequencer per mode stores notes and plays the current sound | done | `a_step_holds_a_chord`; `the_sequences_and_tempo_come_back_after_a_restart`; `run_a_sequencer_and_record_it_to_tape` | Synth and drum mode each keep a note loop and a step grid of notes, kept with the session; they play the sound selected |
+| Q2 | Sequencer chooser | done | `run_a_sequencer_and_record_it_to_tape` | The first SEQ with nothing entered opens the chooser; SHIFT then SEQ, or MENU 'Sequencer: note loop or step grid', opens it any time |
+| Q3 | Note-loop sequencer: up to 128 notes, transposed by the key played | done | `notes_land_on_their_frames_at_120_bpm`; `the_key_played_transposes_and_c4_plays_as_entered`; `swing_delays_every_second_sixteenth`; `directions_and_triggers_order_the_notes`; `notes_go_in_while_shift_is_held_and_octave_keys_add_rests_and_delete`; `run_a_sequencer_and_record_it_to_tape` | Notes go in while SHIFT is held or after a tap on it; OCT + adds a rest, OCT - takes the last away; hold, swing, trigger with rotate, forward, reverse and random |
+| Q4 | Sixteen-step sequencer that can be latched to keep playing | done | `a_step_holds_a_chord`; `directions_and_triggers_order_the_notes`; `hold_keeps_it_playing_after_the_key_is_let_go`; `run_a_sequencer_and_record_it_to_tape` | Sixteen steps of up to four notes; tap the grid, or SHIFT and keys at the cursor; length, rotate, swing, forward, reverse, back and forth; hold keeps it playing |
 | Q5 | Physics sequencer: notes bounce in a spinning container | later |  | After the first version: other sequencer types |
 | Q6 | Two-layer performance sequencer | later |  | After the first version: other sequencer types |
 | Q7 | Drawing sequencer | later |  | After the first version: other sequencer types |
@@ -171,14 +171,14 @@ Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| C1 | Tempo drives sequencers, synced modulators and the tape | later |  | Sound-design work |
-| C2 | Set tempo by encoder or tapping; shifted fine | later |  | Sound-design work |
-| C3 | Free mode: tempo and tape speed independent | later |  | Sound-design work |
-| C4 | Beat-matched tape: tempo tied to tape speed, bar markers on the tape | later |  | Sound-design work |
-| C5 | Follow MIDI clock; nudge by one clock | later |  | Sound-design work |
+| C1 | Tempo drives sequencers, synced modulators and the tape | done | `notes_land_on_their_frames_at_120_bpm`; `following_the_tape_moves_the_tempo_with_its_speed`; `rec_arms_in_words_and_count_in_clicks_before_recording` | One tempo for the sequencers, tempo-following effects and modulators and the count-in |
+| C2 | Set tempo by encoder or tapping; shifted fine | done | `run_a_sequencer_and_record_it_to_tape` | TEMPO opens the tempo screen; the blue encoder sets whole BPM, SHIFT first sets tenths; each further TEMPO press is a tap (the last five taps count) |
+| C3 | Free mode: tempo and tape speed independent | done | `notes_land_on_their_frames_at_120_bpm` | Free is the default: tape speed leaves the tempo alone |
+| C4 | Beat-matched tape: tempo tied to tape speed, bar markers on the tape | done | `following_the_tape_moves_the_tempo_with_its_speed`; `bars_are_marked_on_the_tape_when_the_tempo_follows_it` | The violet encoder on the tempo screen ties the tempo to the tape's speed; bar lines then show on the tape |
+| C5 | Follow MIDI clock; nudge by one clock | done | `midi_clock_moves_the_steps_within_one_block`; `midi_clock_from_the_keyboard_drives_the_sequencer_and_stays_out_of_the_panel`; `clock_start_continue_and_stop_are_their_own_messages` | The green encoder follows the clock of the MIDI keyboard chosen in Settings; the blue encoder then nudges one clock; start restarts and stop stops the sequencer |
 | C6 | Click sync: clock on the left channel, audio on the right | later |  | After the first version: sync modes beyond MIDI clock |
 | C7 | Double-rate click for modular gear | later |  | After the first version: sync modes beyond MIDI clock |
-| C8 | Metronome | later |  | Sound-design work |
+| C8 | Metronome | done | `the_metronome_clicks_on_each_beat_and_only_when_on` | The orange encoder on the tempo screen; it clicks while the tape or a sequencer plays, heard but never recorded |
 | C9 | Bluetooth MIDI clock | later |  | After the first version |
 
 ## Tape
@@ -194,7 +194,7 @@ Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are
 | T7 | Tape speed changes any time, also while recording; slower tape loses top end | done | `record_at_one_play_at_two_is_octave_up_and_half_duration`; `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `half_speed_and_a_speed_change_match_the_offline_tape`; `speed_and_reverse_from_the_panel` | How the device makes slow tape duller is unconfirmed; chosen: band-limited writing and reading |
 | T8 | Speed range, shifted speed steps, speed shown in percent | unconfirmed |  | Chosen: 25 % to 400 %, a quarter semitone a step; SHIFT steps 25, 50, 66.7, 74.9, 100, 133.5, 149.8, 200, 400 % |
 | T9 | Record: pick a track, set the level, arm and play | done | `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them`; `rec_arms_in_words_and_count_in_clicks_before_recording` | REC arms, PLAY starts (no hold needed); the armed state is in words |
-| T10 | Count-in when recording starts | partial | `rec_arms_in_words_and_count_in_clicks_before_recording` | Four clicks at 120 BPM until tempo arrives in sound-design work |
+| T10 | Count-in when recording starts | done | `rec_arms_in_words_and_count_in_clicks_before_recording`; `run_a_sequencer_and_record_it_to_tape` | Four clicks at the tempo set |
 | T11 | Recording always overdubs | done | `overdub_sums_with_what_is_on_tape`; `record_overdub_and_a_second_track_match_the_offline_tape` |  |
 | T12 | Rewind and fast-forward | done | `rewind_forward_and_jumps` | Held, or tapped to keep winding |
 | T13 | Jump to the start or to the end of the last take | done | `rewind_forward_and_jumps` | STOP held or tapped first; also Home and End |
@@ -214,7 +214,7 @@ Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are
 | T27 | Drop that merges into the take under it | later |  | After the first version: keys unconfirmed |
 | T28 | Jump between beat markers | later |  | After the first version: keys unconfirmed |
 | T29 | Loop in, loop out, loop on and off, loop the current take | done | `loops_wrap_on_the_frame_both_ways_with_no_misses`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` |  |
-| T30 | Move the loop; step a bar when stopped | partial | `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` | Moving the loop done; stepping a bar needs bars (sound-design work) |
+| T30 | Move the loop; step a bar when stopped | partial | `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` | Moving the loop done; bars are drawn now, stepping the head by a bar is not built yet |
 | T31 | Break: the tape stops while the loop keeps time silently | done | `break_mutes_the_tape_within_five_milliseconds_and_keeps_it_moving`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` | Held, or tapped to stay on |
 | T32 | Reverse as a performance key | done | `speed_and_reverse_from_the_panel` | Held, or tapped to stay on |
 | T33 | Tempo-locked repeat | later |  | After the first version |
@@ -223,7 +223,7 @@ Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are
 | T36 | Resample everything heard onto a track | later |  | Sound-design work (resample source) |
 | T37 | Erase a whole track | done | `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE, then T1-T4; undoable here |
 | T38 | Tape browser: load, new, erase, rename | done | `eight_tapes_list_create_rename_and_erase`; `the_browser_makes_loads_renames_styles_and_erases_tapes`; `the_browser_waits_while_a_recording_is_written` | MENU, then Tapes; rename by typing; erase asks with a second tap |
-| T39 | Bar markers with beat match; a bar is four beats of four steps | later |  | Sound-design work |
+| T39 | Bar markers with beat match; a bar is four beats of four steps | done | `bars_are_marked_on_the_tape_when_the_tempo_follows_it` | Bar lines over the tape while the tempo follows it; a bar is four beats of four steps |
 
 ## Mixer and master
 
@@ -254,14 +254,14 @@ Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
 | N1 | Play from a MIDI keyboard on a chosen channel | done | `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders`; `a_chosen_midi_channel_ignores_the_others`; `note_on_with_velocity_zero_is_a_note_off` | Every channel by default, or one chosen on the settings page |
-| N2 | MIDI out of played and sequenced notes | later |  | Sound-design work (tempo and clock task): played and sequenced notes to a chosen MIDI output, off by default |
+| N2 | MIDI out of played and sequenced notes | done | `notes_reach_a_midi_output_only_once_one_is_chosen`; `sequencers_clock_and_click_allocate_nothing` | Played and sequenced notes go to the MIDI output chosen in Settings, off by default |
 | N3 | Controller mode | later |  | After the first version |
 | N4 | Show the files to a computer | out |  | The files are on the computer already (F1) |
 | N5 | Charging setting | out |  | Hardware |
 | N6 | Control-surface mappings for music software | out |  | Outside an instrument app |
 | N7 | Bluetooth MIDI and a list of MIDI devices | partial | `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard` | The computer's MIDI inputs listed and chosen by stable id; Bluetooth after the first version |
 | N8 | Keyboard velocity and detuning settings | partial | `settings_rows_change_with_left_and_right`; `a_touch_without_pressure_plays_loud_and_position_mode_reads_height` | Computer-key velocity and touch velocity on the settings page; detuning not placed |
-| N9 | MIDI channel, clock and note filters, song position | partial | `a_chosen_midi_channel_ignores_the_others` | Channel on the settings page; clock and song position in sound-design work; note filters not placed |
+| N9 | MIDI channel, clock and note filters, song position | partial | `a_chosen_midi_channel_ignores_the_others`; `midi_clock_from_the_keyboard_drives_the_sequencer_and_stays_out_of_the_panel` | Channel on the settings page; clock is followed when the tempo screen says so; song position and note filters not built |
 | N10 | MIDI monitor | later |  | After the first version |
 | N11 | MIDI controllers for engine, envelope, effect, modulator and master-effect parameters, and one to pick synth or drum | later |  | Mix-and-output work (mixer task): CC 50-53 envelope, 54-57 effect, 58-61 modulator, 70-73 master effect, 93 synth or drum; 46-49 stay the four encoders |
 | N12 | Other MIDI controller numbers | unconfirmed |  | Chosen: none beyond N11 |
