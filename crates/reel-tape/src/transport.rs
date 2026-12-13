@@ -46,7 +46,8 @@ pub enum TapeCmd {
         still: bool,
     },
     Track(usize),
-    /// Level of what is played into the tape (and heard), 0 to 1.
+    /// Level of what is played into the tape, 0 to 1; heard at that level while a track is
+    /// armed or recording.
     Level(f32),
     /// Speed setting, `MIN_SPEED` to `MAX_SPEED`.
     Speed(f64),
@@ -267,8 +268,23 @@ impl Transport {
 
     fn locate(&mut self, p: f64) {
         if p.is_finite() {
-            self.head = p.clamp(0.0, self.deck.capacity.max(0) as f64);
+            self.jump(p);
             self.scrub = 0.0;
+        }
+    }
+
+    /// Moves the head at once. A recording in progress ends where the head was and goes on
+    /// as a new pass from where it lands, so audio never lands at the old place.
+    fn jump(&mut self, to: f64) {
+        let to = to.clamp(0.0, self.deck.capacity.max(0) as f64);
+        match self.recording {
+            Some(track) if !self.flushing => {
+                self.flushing = true;
+                self.finish_flush(usize::MAX);
+                self.head = to;
+                self.start_recording(track);
+            }
+            _ => self.head = to,
         }
     }
 
@@ -341,7 +357,7 @@ impl Transport {
         if let (true, Some(a), Some(b)) = (self.looping, self.loop_in, self.loop_out)
             && (self.head < a as f64 || self.head >= b as f64)
         {
-            self.head = a as f64;
+            self.jump(a as f64);
         }
     }
 
@@ -352,7 +368,7 @@ impl Transport {
         self.loop_in = Some(a + d);
         self.loop_out = Some(b + d);
         if self.looping {
-            self.head = (self.head + d as f64).clamp(0.0, cap as f64);
+            self.jump(self.head + d as f64);
         }
     }
 
@@ -491,6 +507,8 @@ impl Transport {
             *r = [x[0] * level, x[1] * level];
             self.peak = self.peak.max(r[0].abs()).max(r[1].abs());
         }
+        let monitor =
+            if self.recording.is_some() || self.armed.is_some() || self.state == COUNT_IN { level } else { 1.0 };
         let moving = self.speeds[..n].iter().any(|s| *s != 0.0);
         let mut i = 0;
         while i < n {
@@ -537,8 +555,8 @@ impl Transport {
             let g = self.gain as f32;
             let c = self.count_click() as f32;
             let t = self.tape[k];
-            let x = self.rec_in[k];
-            *o = [t[0] * g + x[0] + c, t[1] * g + x[1] + c];
+            let x = input[k];
+            *o = [t[0] * g + x[0] * monitor + c, t[1] * g + x[1] * monitor + c];
         }
         self.report(n);
     }

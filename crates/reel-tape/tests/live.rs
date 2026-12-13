@@ -371,3 +371,44 @@ fn threads_record_and_commit_without_pumping() {
     drop(panel);
     drop(threads);
 }
+
+#[test]
+fn moving_the_head_while_recording_starts_a_new_pass_where_it_lands() {
+    let dir = TempDir::new("live-jump");
+    let mut r = Rig::new(disk_tape(&dir), RATE as f32);
+    r.seek(100_000.0);
+    r.cmd(TapeCmd::Arm { track: 0, still: false });
+    r.cmd(TapeCmd::Play { reverse: false });
+    r.run(&vec![[0.25, 0.25]; 8192]);
+    r.cmd(TapeCmd::LoopSet { start: 10_000, end: 30_000 });
+    r.run(&vec![[0.25, 0.25]; 8192]);
+    r.cmd(TapeCmd::Locate(60_000.0));
+    r.run(&vec![[0.25, 0.25]; 4096]);
+    r.cmd(TapeCmd::Stop);
+    let notes = r.settle();
+    let ranges: Vec<(i64, i64)> = notes
+        .iter()
+        .filter_map(|n| match n {
+            WriterNote::Committed { start, end, .. } => Some((*start, *end)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ranges.len(), 3, "{notes:?}");
+    assert!(ranges[0].0 >= 100_000 - 64 && ranges[0].1 <= 100_000 + 8192 + 64, "{ranges:?}");
+    assert!(ranges[1].0 >= 10_000 - 64 && ranges[1].1 <= 18_192 + 64, "{ranges:?}");
+    assert!(ranges[2].0 >= 60_000 - 64 && ranges[2].1 <= 64_096 + 64, "{ranges:?}");
+    assert_eq!(r.tape.frame_at(0, 100_000 + 9000), [0.0, 0.0], "nothing landed past the old head");
+    assert!(r.tape.frame_at(0, 12_000)[0] > 0.2);
+}
+
+#[test]
+fn record_level_sets_what_is_heard_only_while_recording() {
+    let dir = TempDir::new("live-level");
+    let mut r = Rig::new(disk_tape(&dir), RATE as f32);
+    r.cmd(TapeCmd::Level(0.0));
+    let heard = r.run(&vec![[0.5, 0.5]; 512]);
+    assert_eq!(heard[300], [0.5, 0.5], "the keys are heard at full level when nothing is armed");
+    r.cmd(TapeCmd::Arm { track: 0, still: false });
+    let armed = r.run(&vec![[0.5, 0.5]; 512]);
+    assert_eq!(armed[300], [0.0, 0.0], "armed: heard at the record level");
+}
