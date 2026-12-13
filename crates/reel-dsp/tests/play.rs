@@ -234,13 +234,27 @@ fn volume_scales_the_output_exactly() {
 
 #[test]
 fn a_bent_string_sounds_like_the_note_it_reaches() {
-    for (i, s) in demo_settings(Kind::String).iter().enumerate().filter(|(i, _)| *i != 2) {
-        let plain = run(&mut synth(Kind::String, s.params, s.env, Play::default()), 0.8, &[(0.0, Act::On(71))]);
+    for s in demo_settings(Kind::String) {
+        let plain = run(&mut synth(Kind::String, s.params, s.env, Play::default()), 3.0, &[(0.0, Act::On(71))]);
         let mut sy = synth(Kind::String, s.params, s.env, Play::default());
-        let bent = run(&mut sy, 0.8, &[(0.0, Act::On(69)), (0.1, Act::Bend(1.0))]);
-        let a = pitch(&plain, 0.25, 0.75, hz(70.5), hz(71.5));
-        let b = pitch(&bent, 0.25, 0.75, hz(70.5), hz(71.5));
-        assert!(cents(b, a).abs() < 1.0, "{} ({i}): bent {:.2} cents from the note", s.label, cents(b, a));
+        let bent = run(&mut sy, 3.0, &[(0.0, Act::On(69)), (0.1, Act::Bend(1.0))]);
+        let f1 = hz(71.0);
+        let f2 = f1 * 2f64.powf(s.params[2] as f64 * 20.0 / 1200.0);
+        let mid = if f2 > f1 + 0.5 { (f1 + f2) / 2.0 } else { f1 + 3.0 };
+        let mut bands = vec![(f1 - 3.0, mid)];
+        if f2 > f1 + 0.5 {
+            bands.push((mid, f2 + 3.0));
+        }
+        for (lo, hi) in bands {
+            let a = peak_freq(&plain[at(0.5)..at(2.9)], lo, hi, SRD);
+            let b = peak_freq(&bent[at(0.5)..at(2.9)], lo, hi, SRD);
+            assert!(
+                cents(b, a).abs() < 1.0,
+                "{} {lo:.1}-{hi:.1} Hz: bent {:.2} cents from the note",
+                s.label,
+                cents(b, a)
+            );
+        }
     }
 }
 
@@ -290,5 +304,23 @@ fn bending_above_the_top_note_stays_finite_and_quiet() {
                 peak(&x)
             );
         }
+    }
+}
+
+#[test]
+fn unison_glides_every_voice() {
+    let play = Play { mode: PlayMode::Unison, portamento: 0.2, spread: 20.0, ..Play::default() };
+    let mut sy = synth(Kind::Fm, demo_settings(Kind::Fm)[0].params, HOLD, play);
+    run(&mut sy, 0.4, &[(0.0, Act::On(57)), (0.3, Act::On(69))]);
+    for k in 0..8 {
+        let want = 63.0 + 0.2 * (k as f64 / 7.0 - 0.5);
+        let got = sy.voice_pitch(k).unwrap();
+        assert!((got - want).abs() < 0.15, "voice {k} at {got:.3} halfway, want {want:.3}");
+    }
+    let mut rest = vec![0.0; at(0.15)];
+    sy.render(&mut rest);
+    for k in 0..8 {
+        let want = 69.0 + 0.2 * (k as f64 / 7.0 - 0.5);
+        assert!((sy.voice_pitch(k).unwrap() - want).abs() < 1e-9, "voice {k} did not arrive");
     }
 }

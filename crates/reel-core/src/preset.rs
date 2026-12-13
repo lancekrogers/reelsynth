@@ -1,4 +1,4 @@
-use crate::sound::{EffectKind, ModKind, Module, Sound, clean_name, engine_from_id, engine_id};
+use crate::sound::{EffectKind, MAX_TIME, ModKind, Module, Sound, clean_name, engine_from_id, engine_id};
 use reel_dsp::{Env, Play, PlayMode};
 use reel_tape::store::atomic_write;
 use std::fmt;
@@ -56,8 +56,10 @@ fn module_line<K>(key: &str, id: &str, m: &Module<K>) -> String {
     format!("{key} {id} {} {} {} {} {}", if m.on { "on" } else { "off" }, p[0], p[1], p[2], p[3])
 }
 
-/// The text of a sound file.
+/// The text of a sound file. Values out of range are written clamped, so every file written
+/// can be read back.
 pub fn to_text(s: &Sound) -> String {
+    let s = &s.clamped();
     let name: String = s.name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let p = s.params.map(num);
     let e = s.env;
@@ -159,7 +161,7 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
                 1 => s.engine = engine_from_id(rest).ok_or_else(|| format!("unknown engine `{rest}`"))?,
                 2 => s.params = floats::<4>(&words, 0.0, 1.0)?,
                 3 => {
-                    let [attack, decay, sustain, release] = floats::<4>(&words, 0.0, 60.0)?;
+                    let [attack, decay, sustain, release] = floats::<4>(&words, 0.0, MAX_TIME)?;
                     if sustain > 1.0 {
                         return Err("sustain above 1".into());
                     }
@@ -259,7 +261,7 @@ impl Presets {
             .collect();
         let path = (1..)
             .map(|k| if k == 1 { format!("{stem}.{EXTENSION}") } else { format!("{stem}-{k}.{EXTENSION}") })
-            .find(|f| !taken.contains(&f.to_lowercase()))
+            .find(|f| !taken.contains(&f.to_lowercase()) && !self.dir.join(f).exists())
             .map(|f| self.dir.join(f))
             .ok_or(PresetError::BadName)?;
         self.write(&path, sound)?;

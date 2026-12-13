@@ -144,6 +144,36 @@ fn save_and_load_round_trip_exactly() {
 }
 
 #[test]
+fn whatever_a_slot_holds_saves_to_a_file_that_loads_back() {
+    let dir = TempDir::new("clamp");
+    let presets = Presets::open(dir.path()).unwrap();
+    let mut bank = Bank::synth();
+    bank.edit(|s| {
+        s.params = [1.5, -0.2, f32::NAN, f32::INFINITY];
+        s.env.attack = 100.0;
+        s.env.sustain = 2.0;
+        s.env.release = -1.0;
+        s.effect.params[0] = 7.0;
+        s.modulator.params[3] = -3.0;
+        s.play.volume = 3.0;
+        s.play.portamento = -1.0;
+        s.play.bend_range = f32::NAN;
+        s.name = "\n".into();
+    });
+    let path = bank.save(0, &presets, Some("wild"), NOON).unwrap();
+    let back = presets.load(&path).unwrap();
+    assert_eq!(&back, bank.sound());
+    assert!(!bank.slot(0).changed());
+    assert_eq!(back.params, [1.0, 0.0, 0.0, 0.0]);
+    assert_eq!((back.env.attack, back.env.sustain, back.env.release), (reel_core::MAX_TIME, 1.0, 0.0));
+    let mut odd = bank.sound().clone();
+    odd.name = " ".into();
+    odd.params[0] = 9.0;
+    let p = presets.save_new(&odd).unwrap();
+    assert_eq!(presets.load(&p).unwrap().name, "untitled");
+}
+
+#[test]
 fn unknown_lines_are_kept_when_the_file_is_written_again() {
     let dir = TempDir::new("unknown");
     let presets = Presets::open(dir.path()).unwrap();

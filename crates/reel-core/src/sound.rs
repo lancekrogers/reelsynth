@@ -1,6 +1,8 @@
 use reel_dsp::{Env, Kind, Params, Play, Synth};
 
 pub const NAME_LIMIT: usize = 40;
+/// Longest envelope stage in seconds.
+pub const MAX_TIME: f32 = 60.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectKind {
@@ -103,6 +105,26 @@ impl Sound {
     /// Replaces the engine and its four values, keeping envelope, effect, modulator and play mode.
     pub fn with_engine(&self, engine: Kind) -> Sound {
         Sound { engine, params: default_params(engine), ..self.clone() }
+    }
+
+    /// The same sound with every value inside the range a sound file holds: values 0 to 1,
+    /// envelope times 0 to `MAX_TIME` seconds, play settings in range, and a clean name.
+    pub fn clamped(&self) -> Sound {
+        let unit = |x: f32| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.0 };
+        let time = |x: f32| if x.is_finite() { x.clamp(0.0, MAX_TIME) } else { 0.0 };
+        let mut s = self.clone();
+        s.name = clean_name(&s.name).unwrap_or_else(|| "untitled".into());
+        for v in s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params) {
+            *v = unit(*v);
+        }
+        s.env = Env {
+            attack: time(s.env.attack),
+            decay: time(s.env.decay),
+            sustain: unit(s.env.sustain),
+            release: time(s.env.release),
+        };
+        s.play = s.play.clamped();
+        s
     }
 
     /// Gives the engine, effect and modulator values new random values in their ranges. The

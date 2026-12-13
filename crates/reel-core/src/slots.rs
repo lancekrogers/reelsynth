@@ -151,7 +151,7 @@ impl Bank {
         now: Stamp,
     ) -> Result<PathBuf, PresetError> {
         let slot = self.get(i)?;
-        let mut sound = slot.sound.clone();
+        let mut sound = slot.sound.clamped();
         sound.name = match name {
             Some(n) => clean_name(n).ok_or(PresetError::BadName)?,
             None => now.name(),
