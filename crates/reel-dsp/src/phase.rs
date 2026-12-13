@@ -1,0 +1,57 @@
+use crate::{Params, note_hz};
+use std::f64::consts::{PI, TAU};
+
+const FILTER_TIME: f64 = 0.35;
+const MAX_RESONANCE: f64 = 12.0;
+
+pub struct PhaseVoice {
+    phase: f64,
+    inc: f64,
+    t: f64,
+    dt: f64,
+}
+
+fn single_knee(ph: f64, d: f64) -> f64 {
+    if ph < d { 0.5 * ph / d } else { 0.5 + 0.5 * (ph - d) / (1.0 - d) }
+}
+
+fn double_knee(ph: f64, d: f64) -> f64 {
+    let half = d.min(0.5);
+    if ph < 0.5 {
+        if ph < half { 0.5 * ph / half } else { 0.5 }
+    } else {
+        let q = ph - 0.5;
+        if q < half { 0.5 + 0.5 * q / half } else { 1.0 }
+    }
+}
+
+impl PhaseVoice {
+    pub fn new(note: u8, _p: &Params, sr: f32) -> Self {
+        let f0 = note_hz(note as f32) as f64;
+        PhaseVoice { phase: 0.0, inc: f0 / sr as f64, t: 0.0, dt: 1.0 / sr as f64 }
+    }
+
+    /// Distortion actually applied at time `t`.
+    pub fn effective_amount(p: &Params, t: f64) -> f64 {
+        let amount = p[1].clamp(0.0, 1.0) as f64;
+        let close = p[2].clamp(0.0, 1.0) as f64;
+        amount * (1.0 - close * (1.0 - (-t / FILTER_TIME).exp()))
+    }
+
+    pub fn tick(&mut self, p: &Params) -> f32 {
+        let amt = Self::effective_amount(p, self.t);
+        let d = 0.5 - 0.49 * amt;
+        let shape = p[0].clamp(0.0, 1.0) as f64;
+        let tilt = p[3].clamp(0.0, 1.0) as f64;
+        let ph = self.phase;
+        let saw = (TAU * single_knee(ph, d)).cos();
+        let square = (TAU * double_knee(ph, d)).cos();
+        let wave = (1.0 - shape) * saw + shape * square;
+        let r = 1.0 + MAX_RESONANCE * amt;
+        let res = (PI * ph).sin() * (TAU * r * ph).cos();
+        let out = (1.0 - tilt) * wave + tilt * res;
+        self.phase = (self.phase + self.inc).fract();
+        self.t += self.dt;
+        out as f32
+    }
+}

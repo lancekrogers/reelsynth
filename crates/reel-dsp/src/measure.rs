@@ -1,0 +1,69 @@
+//! Measurements shared by tests and the demos tool.
+
+use crate::analysis::{error_db, filter_decimate, lowpass_fir};
+use crate::{Env, Event, Kind, Params, SR, render_with, seconds};
+
+const REFERENCE_FACTOR: usize = 16;
+
+/// Aliasing of one held note at the given oversampling, in dB relative to the signal from
+/// 0.2 to 0.9 s. The reference is rendered at 16 times the rate and decimated with a long
+/// FIR; both are low-passed at 20 kHz with a 127-tap FIR before the difference is taken.
+/// About -100 dB is the method's own floor.
+pub fn aliasing_db(kind: Kind, params: Params, env: Env, note: u8, oversample: usize) -> f64 {
+    aliasing_in_band_db(kind, params, env, note, oversample, 20_000.0, 127)
+}
+
+/// As [`aliasing_db`], with the final low-pass at `band_hz` and `taps` long.
+pub fn aliasing_in_band_db(
+    kind: Kind,
+    params: Params,
+    env: Env,
+    note: u8,
+    oversample: usize,
+    band_hz: f64,
+    taps: usize,
+) -> f64 {
+    let ev = [Event::on(0, note, 1.0)];
+    let direct = render_with(kind, params, env, &ev, seconds(1.0, SR), SR, oversample);
+    let high = REFERENCE_FACTOR as f32 * SR;
+    let over = render_with(kind, params, env, &ev, seconds(1.0, high), high, 1);
+    let rate = REFERENCE_FACTOR as f64 * SR as f64;
+    let reference = filter_decimate(&over, &lowpass_fir(20_000.0 / rate, 4095), REFERENCE_FACTOR);
+    let h = lowpass_fir(band_hz / SR as f64, taps);
+    let a = filter_decimate(&direct, &h, 1);
+    let b = filter_decimate(&reference, &h, 1);
+    let (from, to) = (seconds(0.2, SR), seconds(0.9, SR));
+    error_db(&a[from..to], &b[from..to])
+}
+
+/// The demo settings the owner approved, by engine.
+pub struct Setting {
+    pub label: &'static str,
+    pub params: Params,
+    pub env: Env,
+}
+
+pub fn demo_settings(kind: Kind) -> Vec<Setting> {
+    let e = |attack, decay, sustain, release| Env { attack, decay, sustain, release };
+    let s = |label, params, env| Setting { label, params, env };
+    match kind {
+        Kind::Fm => vec![
+            s("soft_sine", [0.25, 0.15, 0.0, 0.0], e(0.005, 0.8, 0.5, 0.4)),
+            s("bell_pair", [0.6, 0.25, 0.0, 0.3], e(0.002, 1.5, 0.0, 1.0)),
+            s("brass_stack", [0.55, 0.15, 0.3, 0.2], e(0.04, 0.4, 0.7, 0.2)),
+            s("metal_branch", [0.9, 0.55, 0.6, 0.6], e(0.002, 0.6, 0.2, 0.5)),
+        ],
+        Kind::String => vec![
+            s("bright_pluck", [0.8, 0.0, 0.0, 0.0], e(0.001, 0.1, 1.0, 0.3)),
+            s("dull_nylon", [0.25, 0.1, 0.0, 0.3], e(0.001, 0.1, 1.0, 0.3)),
+            s("double_detuned", [0.7, 0.2, 0.6, 0.0], e(0.001, 0.1, 1.0, 0.4)),
+            s("bowed_sine", [0.9, 0.9, 0.2, 0.9], e(0.08, 0.1, 1.0, 0.5)),
+        ],
+        Kind::Phase => vec![
+            s("soft", [0.0, 0.2, 0.0, 0.0], e(0.01, 0.4, 0.6, 0.3)),
+            s("saw_bright", [0.0, 0.85, 0.0, 0.0], e(0.005, 0.4, 0.7, 0.3)),
+            s("square_closing", [1.0, 0.9, 0.8, 0.0], e(0.005, 0.6, 0.6, 0.3)),
+            s("resonant", [0.3, 0.7, 0.5, 0.8], e(0.005, 0.5, 0.5, 0.3)),
+        ],
+    }
+}
