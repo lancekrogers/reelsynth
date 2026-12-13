@@ -412,3 +412,80 @@ fn record_level_sets_what_is_heard_only_while_recording() {
     let armed = r.run(&vec![[0.5, 0.5]; 512]);
     assert_eq!(armed[300], [0.0, 0.0], "armed: heard at the record level");
 }
+
+/// Runs the threads at the pace of a 48 kHz device with 256-frame buffers: three tracks play
+/// while a fourth records, then measures the callback's time per block, the ring's high-water
+/// mark and how long the writer takes from STOP to the stored chunk.
+#[test]
+fn measured_at_device_pace_with_threads() {
+    use std::time::{Duration, Instant};
+    let dir = TempDir::new("live-measure");
+    let mut tape = disk_tape(&dir);
+    for t in 0..3 {
+        tape.record(t, 0.0, &phrase(20 + t as u32, 2.0), |_| 1.0, WriteModel::Resampled);
+    }
+    let (panel, audio, w) = reel_tape::live::link(Default::default());
+    let mut tr = reel_tape::Transport::new(48_000.0, audio);
+    panel.set_tape(tape.shared_store(), tape.snapshot(), tape.capacity, tape.folder().map(|p| p.to_path_buf()));
+    let threads = w.spawn().unwrap();
+    let block = 256;
+    let period = Duration::from_secs_f64(block as f64 / 48_000.0);
+    let input = phrase(30, 2.0);
+    let mut out = vec![[0.0f32; 2]; block];
+    let mut times = Vec::new();
+    let mut run = |tr: &mut reel_tape::Transport, blocks: usize, input: Option<&[Frame]>, times: &mut Vec<f64>| {
+        for k in 0..blocks {
+            let due = Instant::now() + period;
+            let i = match input {
+                Some(v) => &v[(k * block) % (v.len() - block)..][..block],
+                None => &[[0.0f32; 2]; 256][..],
+            };
+            let t0 = Instant::now();
+            tr.process(i, &mut out);
+            times.push(t0.elapsed().as_secs_f64());
+            while Instant::now() < due {
+                std::thread::yield_now();
+            }
+        }
+    };
+    tr.apply(TapeCmd::CountIn { beats: 0, bpm: 120.0 });
+    run(&mut tr, 40, None, &mut times);
+    tr.apply(TapeCmd::Arm { track: 3, still: false });
+    tr.apply(TapeCmd::Play { reverse: false });
+    run(&mut tr, 280, Some(&input), &mut times);
+    tr.apply(TapeCmd::Stop);
+    let stopped = Instant::now();
+    let mut commit = None;
+    for _ in 0..400 {
+        run(&mut tr, 1, None, &mut times);
+        if panel.notes().iter().any(|n| matches!(n, WriterNote::Committed { .. })) {
+            commit = Some(stopped.elapsed());
+            break;
+        }
+    }
+    let commit = commit.expect("the pass was stored");
+    let st = &panel.status;
+    times.sort_by(f64::total_cmp);
+    let mean = times.iter().sum::<f64>() / times.len() as f64;
+    let p99 = times[times.len() * 99 / 100];
+    let max = times[times.len() - 1];
+    let budget = period.as_secs_f64();
+    println!(
+        "callback per 256-frame block: mean {:.1} us ({:.2}% of a core), p99 {:.1} us, max {:.1} us; \
+         ring high-water {} of {} frames; STOP to stored chunk {:.0} ms; misses {}; lost {}",
+        mean * 1e6,
+        100.0 * mean / budget,
+        p99 * 1e6,
+        max * 1e6,
+        st.ring_high(),
+        2 * 4 * RATE,
+        commit.as_secs_f64() * 1e3,
+        st.misses(),
+        st.lost()
+    );
+    assert_eq!(st.lost(), 0);
+    assert_eq!(st.misses(), 0);
+    assert!(commit < Duration::from_secs(2));
+    drop(panel);
+    drop(threads);
+}

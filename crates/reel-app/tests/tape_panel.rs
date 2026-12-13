@@ -353,6 +353,21 @@ fn speed_and_reverse_from_the_panel() {
     b.pull(0.3);
     assert!(b.head() < end - 0.18 * SR, "SHIFT then PLAY plays backwards at the speed set: {}", b.head());
     b.press(Control::Stop);
+    b.press(Control::ToStart);
+    b.pull(0.05);
+    b.press(Control::Play);
+    b.pull(0.3);
+    let before = b.head();
+    b.press(Control::Sound(4));
+    assert!(b.m.status.contains("stays on"), "{}", b.m.status);
+    b.pull(0.1);
+    assert!(b.head() < before, "the reverse key runs the tape backwards: {} then {}", before, b.head());
+    b.press(Control::Sound(4));
+    b.pull(0.1);
+    let after = b.head();
+    b.pull(0.1);
+    assert!(b.head() > after, "tapping it again plays forwards");
+    b.press(Control::Stop);
 }
 
 #[test]

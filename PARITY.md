@@ -16,14 +16,14 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 28 |
-| partial | 33 |
-| later | 111 |
+| done | 45 |
+| partial | 26 |
+| later | 101 |
 | out | 9 |
 | unconfirmed | 11 |
 | **total** | **192** |
 
-Of the `later` rows, 69 are planned in this version, 42 come after it, and 0 are not yet placed.
+Of the `later` rows, 59 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
@@ -191,37 +191,37 @@ Of the `later` rows, 69 are planned in this version, 42 come after it, and 0 are
 | T4 | Tape sample rate | unconfirmed |  | Chosen: 44.1 kHz, as on the older model |
 | T5 | Up to eight tapes | partial | `eight_tapes_list_create_rename_and_erase`; `saved_tape_loads_into_a_new_instance_identically` | Load is lazy; switch time measured in target-machine work; browser screen in tape work |
 | T6 | Four tape styles: clean, fine, worn, lofi | partial | `styles_are_deterministic_and_clean_is_transparent` | Our own colouring; chooser in tape work |
-| T7 | Tape speed changes any time, also while recording; slower tape loses top end | partial | `record_at_one_play_at_two_is_octave_up_and_half_duration`; `record_at_two_play_at_one_is_octave_down_and_double_duration`; `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `slow_record_band_limits_like_tape`; `fast_read_band_limits_with_sinc`; `slow_writes_leave_no_fold` | How the device makes slow tape duller is unconfirmed; chosen: band-limited writing and reading; real time in tape work |
-| T8 | Speed range, shifted speed steps, speed shown in percent | unconfirmed |  | Not chosen yet: decided with the speed control in tape work |
-| T9 | Record: pick a track, set the level, arm and play | later |  | Tape work |
-| T10 | Count-in when recording starts | later |  | Tape work |
-| T11 | Recording always overdubs | partial | `overdub_sums_with_what_is_on_tape` | Transport in tape work |
-| T12 | Rewind and fast-forward | later |  | Tape work |
-| T13 | Jump to the start or to the end of the last take | later |  | Tape work |
-| T14 | Reverse play | partial | `reverse_play_reads_frames_backwards_sample_exact`; `record_in_reverse_then_play_forward_reverses_the_material` | Transport in tape work |
-| T15 | Record with the reels still, moving the tape by hand; pitch follows the motion | partial | `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `a_write_below_the_slowest_band_limited_speed_still_works` | Varying-speed writes proven; the control in tape work |
-| T16 | Takes drawn on the tracks; scrub the head | later |  | Tape work |
-| T17 | Slide a take until it meets the next one | later |  | Tape work |
+| T7 | Tape speed changes any time, also while recording; slower tape loses top end | done | `record_at_one_play_at_two_is_octave_up_and_half_duration`; `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `half_speed_and_a_speed_change_match_the_offline_tape`; `speed_and_reverse_from_the_panel` | How the device makes slow tape duller is unconfirmed; chosen: band-limited writing and reading |
+| T8 | Speed range, shifted speed steps, speed shown in percent | unconfirmed |  | Chosen: 25 % to 400 %, a quarter semitone a step; SHIFT steps 25, 50, 66.7, 74.9, 100, 133.5, 149.8, 200, 400 % |
+| T9 | Record: pick a track, set the level, arm and play | done | `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them`; `rec_arms_in_words_and_count_in_clicks_before_recording` | REC arms, PLAY starts (no hold needed); the armed state is in words |
+| T10 | Count-in when recording starts | partial | `rec_arms_in_words_and_count_in_clicks_before_recording` | Four clicks at 120 BPM until tempo arrives in sound-design work |
+| T11 | Recording always overdubs | done | `overdub_sums_with_what_is_on_tape`; `record_overdub_and_a_second_track_match_the_offline_tape` |  |
+| T12 | Rewind and fast-forward | done | `rewind_forward_and_jumps` | Held, or tapped to keep winding |
+| T13 | Jump to the start or to the end of the last take | done | `rewind_forward_and_jumps` | STOP held or tapped first; also Home and End |
+| T14 | Reverse play | done | `reverse_plays_the_same_frames_backwards`; `speed_and_reverse_from_the_panel` |  |
+| T15 | Record with the reels still, moving the tape by hand; pitch follows the motion | done | `scrubbing_moves_the_head_by_the_turn_and_records_only_what_it_crosses`; `reels_still_recording_follows_the_blue_encoder_and_slide_stops_at_a_neighbour` |  |
+| T16 | Takes drawn on the tracks; scrub the head | partial | `scrubbing_moves_the_head_by_the_turn_and_records_only_what_it_crosses`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Takes drawn as blocks on four lanes; take names in sequence 02 |
+| T17 | Slide a take until it meets the next one | done | `reels_still_recording_follows_the_blue_encoder_and_slide_stops_at_a_neighbour` |  |
 | T18 | Lift: take a take off the tape into the lift buffer | partial | `lift_then_drop_at_same_place_round_trips_sample_exact` | Buffer shown by name in tape work |
-| T19 | Drop: paste the lifted take at the head; dropping again pastes the next copy after it | partial | `drop_elsewhere_shifts_the_audio_exactly_and_repeated_drop_advances` | Keys in tape work |
-| T20 | Split a take | partial | `split_then_join_is_identity` | Keys in tape work |
-| T21 | Join a take with its neighbour | partial | `split_then_join_is_identity`; `join_across_a_gap_renders_the_same_audio` | Keys in tape work |
+| T19 | Drop: paste the lifted take at the head; dropping again pastes the next copy after it | done | `drop_elsewhere_shifts_the_audio_exactly_and_repeated_drop_advances`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
+| T20 | Split a take | done | `split_then_join_is_identity`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
+| T21 | Join a take with its neighbour | done | `split_then_join_is_identity`; `join_across_a_gap_renders_the_same_audio`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
 | T22 | Lift all four tracks | later |  | Tape work |
 | T23 | Lift the region between the loop points | later |  | Tape work |
-| T24 | Undo of tape changes | partial | `undo_restores_after_record_overdub_and_edits`; `undo_then_redo_is_sample_identical`; `depth_is_capped_at_sixty_four_oldest_first`; `overdubs_keep_history_within_the_byte_cap` | Keys in tape work |
-| T25 | Redo | partial | `undo_then_redo_is_sample_identical`; `a_change_after_undo_clears_redo_and_frees_its_audio` | Keys in tape work |
-| T26 | Keys for undo and redo | unconfirmed |  | Not chosen yet: decided with the tape keys in tape work |
+| T24 | Undo of tape changes | done | `undo_restores_after_record_overdub_and_edits`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | Named: Undo k/n: what |
+| T25 | Redo | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
+| T26 | Keys for undo and redo | unconfirmed |  | Chosen: MENU rows naming the step, Ctrl or Cmd+Z, Ctrl or Cmd+Shift+Z |
 | T27 | Drop that merges into the take under it | later |  | After the first version: keys unconfirmed |
 | T28 | Jump between beat markers | later |  | After the first version: keys unconfirmed |
-| T29 | Loop in, loop out, loop on and off, loop the current take | later |  | Tape work |
-| T30 | Move the loop; step a bar when stopped | later |  | Tape work |
-| T31 | Break: the tape stops while the loop keeps time silently | later |  | Tape work |
-| T32 | Reverse as a performance key | later |  | Tape work |
+| T29 | Loop in, loop out, loop on and off, loop the current take | done | `loops_wrap_on_the_frame_both_ways_with_no_misses`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` |  |
+| T30 | Move the loop; step a bar when stopped | partial | `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` | Moving the loop done; stepping a bar needs bars (sound-design work) |
+| T31 | Break: the tape stops while the loop keeps time silently | done | `break_mutes_the_tape_within_five_milliseconds_and_keeps_it_moving`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` | Held, or tapped to stay on |
+| T32 | Reverse as a performance key | done | `speed_and_reverse_from_the_panel` | Held, or tapped to stay on |
 | T33 | Tempo-locked repeat | later |  | After the first version |
 | T34 | Two encoder memories recalled while held, blended when both are held | later |  | After the first version |
 | T35 | Store a sound on tape as data; bounce four tracks into a sampler | later |  | After the first version: sounds are kept as files here, so a sound stored on tape as data adds nothing; bouncing what is heard into a sampler is the resample source (T36) |
 | T36 | Resample everything heard onto a track | later |  | Sound-design work (resample source) |
-| T37 | Erase a whole track | partial | `undo_then_redo_is_sample_identical` | Same as M9; undoable here |
+| T37 | Erase a whole track | done | `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE, then T1-T4; undoable here |
 | T38 | Tape browser: load, new, erase, rename | partial | `eight_tapes_list_create_rename_and_erase`; `creating_over_an_existing_tape_is_refused` | Screen in tape work |
 | T39 | Bar markers with beat match; a bar is four beats of four steps | later |  | Sound-design work |
 
