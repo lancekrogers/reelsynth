@@ -45,6 +45,15 @@ tape. The mixer shows its screen and says which version brings it.
   envelope or effect value in one of four shapes), Tremolo (pitch and level, five shapes, with a
   fade-in) and Velocity (key velocity to a value and to the level). A modulator's SHIFT row sets
   its shape, its clock (free or the tempo) and whether it restarts with each note.
+- **Samplers**: SAMPLE opens sampling; hold a key to record, let go to stop. The source is the
+  sound input chosen in Settings (by its id; a missing one is reported, never replaced), the
+  output itself, or a WAV file (SHIFT then SAMPLE lists them: one tap plays a file, a second
+  loads it). A take that records nothing says why: no input chosen, a level of zero, or nothing
+  above the threshold. The sampler plays a recording of up to 20 s across the keys with start,
+  loop and end points (a tap on a point's encoder zooms in); the drum sampler keeps 12 s and
+  puts each hit of a take on its own key, with pitch, in, out, play mode (once, loop, to the
+  end), direction and level per key. LIFT then DROP copies a key's slice. Recordings are kept
+  as WAV files beside the sounds.
 - **Tape**: four stereo tracks of six minutes at 44.1 kHz, 32-bit float. Recording always adds
   to what is there. Speed can change while recording or playing; reading is band-limited, so a
   fast tape does not alias and a slow one loses top end the way tape does. Takes can be lifted,
@@ -59,10 +68,10 @@ test that proves it.
 
 | Crate | Contents |
 | --- | --- |
-| `reel-dsp` | engines, envelope, voices, oversampling, effects, modulator shapes, signal measurements, WAV writer |
+| `reel-dsp` | engines, samplers, envelope, voices, oversampling, effects, modulator shapes, signal measurements, WAV reading and writing |
 | `reel-tape` | tape, takes and edits, varispeed reading and writing, styles, the demos tool |
 | `reel-core` | sound model, modulation, the instrument the audio callback runs; sequencers and mixer to come |
-| `reel-audio` | audio output by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser |
+| `reel-audio` | audio output and sound input by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser |
 | `reel-app` | the panel model, window, drawing and input, offscreen renderer, settings and session files |
 
 ## Build and test

@@ -16,14 +16,14 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 68 |
-| partial | 17 |
-| later | 87 |
+| done | 82 |
+| partial | 16 |
+| later | 75 |
 | out | 9 |
-| unconfirmed | 11 |
+| unconfirmed | 10 |
 | **total** | **192** |
 
-Of the `later` rows, 45 are planned in this version, 42 come after it, and 0 are not yet placed.
+Of the `later` rows, 33 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
@@ -54,7 +54,7 @@ Of the `later` rows, 45 are planned in this version, 42 come after it, and 0 are
 | H2 | Keyboard size | unconfirmed |  | Chosen: on-screen keys (7 to 15 white keys by window width), computer keyboard rows and a MIDI keyboard, with octave shift over nine octaves |
 | H3 | Octave shift with the arrow keys in synth and drum mode | done | `computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers`; `list_keys_move_change_and_choose` | OCT - and OCT + on the panel, Z and X or Left and Right on a computer keyboard, nine octaves |
 | H4 | Holding help while playing shows the note name | partial | `play_a_sound_and_change_it` | The display always shows the last note and velocity; help shows the job of each encoder |
-| H5 | Audio in and out and MIDI through the computer's devices | partial | `a_chosen_output_persists_and_a_missing_one_is_shown_never_replaced`; `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`; `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders` | Output and MIDI input through the computer's devices, chosen by stable id; sound input is listed and chosen, recording from it in sound-design work |
+| H5 | Audio in and out and MIDI through the computer's devices | partial | `a_chosen_output_persists_and_a_missing_one_is_shown_never_replaced`; `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`; `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders`; `sampling_says_why_a_take_is_empty` | Output and MIDI input through the computer's devices, chosen by stable id; sound input chosen in Settings and opened only while sampling |
 | H6 | Bluetooth MIDI | later |  | After the first version |
 | H7 | Radio receive and transmit | out |  | No radio in a computer |
 | H8 | Speaker and microphone | partial | `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard` | The computer's speakers or any output; the microphone is listed, recording from it in sound-design work |
@@ -86,12 +86,12 @@ Of the `later` rows, 45 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| A1 | Chromatic stereo sampler: start, loop in, loop out, end | later |  | Sound-design work |
-| A2 | Sampler shifted row: direction, fine tune, loop fade, gain | later |  | Sound-design work |
-| A3 | Zoom on a sample point by tapping its encoder | later |  | Sound-design work |
-| A4 | Longest synth sample | unconfirmed |  | Not chosen yet: decided with the sampler in sound-design work (the older model allows 6 s) |
-| A5 | Sampling: choose a source, set threshold and gain, hold a key to record, trim | later |  | Sound-design work |
-| A6 | Sources: microphone, line in, computer audio, resample of the output | later |  | Sound-design work; no radio (H7) |
+| A1 | Chromatic stereo sampler: start, loop in, loop out, end | done | `each_key_plays_the_sample_at_its_pitch_within_a_cent`; `the_root_key_copies_the_sample_exactly`; `a_held_key_loops_the_region_without_a_click_and_plays_to_the_end_after`; `sample_a_sound_and_play_it_on_keys` | Start, loop in, loop out and end on the first screen; the envelope and play modes apply; the root key C4 plays the recording sample for sample |
+| A2 | Sampler shifted row: direction, fine tune, loop fade, gain | done | `reverse_plays_the_region_backwards`; `the_shift_row_tunes_finely_and_sets_the_gain`; `a_held_key_loops_the_region_without_a_click_and_plays_to_the_end_after` | Direction, fine tune up to a semitone either way, loop fade up to half the loop, gain 12 dB either way |
+| A3 | Zoom on a sample point by tapping its encoder | done | `sample_a_sound_and_play_it_on_keys` | A tap on a point's encoder zooms the picture on it and its turns get finer; a second tap shows the whole recording |
+| A4 | Longest synth sample | done | `sampling_says_why_a_take_is_empty` | Chosen: 20 s (the older model allows 6 s; the newer model's limit is unconfirmed); the panel says when a take reaches it |
+| A5 | Sampling: choose a source, set threshold and gain, hold a key to record, trim | done | `sampling_says_why_a_take_is_empty`; `sample_a_sound_and_play_it_on_keys`; `make_a_drum_kit` | SAMPLE opens sampling; source, threshold and gain on the encoders with a level meter; an empty take says why |
+| A6 | Sources: microphone, line in, computer audio, resample of the output | done | `sample_a_sound_and_play_it_on_keys`; `a_wav_file_plays_on_one_tap_and_loads_on_the_second`; `samplers_allocate_nothing_when_played_sliced_swapped_or_tapped` | The sound input chosen in Settings (microphone, line or interface inputs), the output itself, or a WAV file; no radio (H7) |
 
 ## Envelope and play mode
 
@@ -141,16 +141,16 @@ Of the `later` rows, 45 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| D1 | Twelve-second drum sampler; a slice per key set by in and out points | later |  | Sound-design work |
-| D2 | Slice pitch, in, out, play mode (to end, loop, once); shifted direction and level | later |  | Sound-design work |
-| D3 | Copy a slice with lift and drop | later |  | Sound-design work |
-| D4 | Stereo drum samples | later |  | Sound-design work |
+| D1 | Twelve-second drum sampler; a slice per key set by in and out points | done | `a_slice_plays_exactly_its_frames_once`; `make_a_drum_kit`; `a_drum_take_is_cut_at_its_hits` | 12 s; tapping a key picks its slice and in and out apply as they turn (no confirming press); a take's hits land on keys from the left |
+| D2 | Slice pitch, in, out, play mode (to end, loop, once); shifted direction and level | done | `play_modes_loop_while_held_or_run_to_the_end`; `keys_past_the_last_slice_wrap_and_a_slice_can_be_tuned`; `make_a_drum_kit` | Pitch, in, out, play mode on the main row; direction, in fine, out fine, level on the SHIFT row |
+| D3 | Copy a slice with lift and drop | done | `make_a_drum_kit`; `a_drum_slice_copies_by_holding_too` | LIFT then DROP on the drum sampler's screen, tapped one after the other or with the key held |
+| D4 | Stereo drum samples | done | `a_slice_plays_exactly_its_frames_once`; `make_a_drum_kit` | The left and right of the recording are kept and played apart |
 | D5 | Stacked two-channel mode, pan and fade per slice | later |  | After the first version |
-| D6 | Drum envelope as a transient shaper: attack, gain, release, timing | later |  | Sound-design work (drum sampler task) |
+| D6 | Drum envelope as a transient shaper: attack, gain, release, timing | done | `the_shaper_is_exact_when_neutral_and_raises_the_onset_when_turned_up` | Attack, gain, release, timing on T1's encoders; neutral at the middle leaves the slices exact |
 | D7 | Drum synth of two oscillators with a sound per key | later |  | After the first version: other engines |
-| D8 | Load a prepared audio file of up to 12 s as a kit | later |  | Sound-design work |
+| D8 | Load a prepared audio file of up to 12 s as a kit | done | `a_wav_file_plays_on_one_tap_and_loads_on_the_second` | WAV (PCM 8 to 32 bit, float) from a folder list; longer files are cut to 12 s for the drum sampler |
 | D9 | Factory kit layout | unconfirmed |  | Chosen: no factory content; our own starting kits |
-| D10 | A drum kit is a four-module sound like a synth sound | partial | `selecting_a_slot_plays_its_sound` | Drum slots hold engine sounds until drum kits come in sound-design work |
+| D10 | A drum kit is a four-module sound like a synth sound | done | `sampler_and_drum_kit_sounds_round_trip_through_their_files`; `make_a_drum_kit` | A drum kit is a sound like any other with its recording's file name and its slices |
 
 ## Sequencers
 
@@ -293,6 +293,6 @@ Of the `later` rows, 45 are planned in this version, 42 come after it, and 0 are
 | U9 | Larger edit targets in the step sequencer | later |  | Sound-design work |
 | U10 | Show what each encoder memory holds | later |  | After the first version with T34 |
 | U11 | Feedback on every encoder step | done | `turning_past_a_limit_says_so_and_stepped_values_move_one_state` | Every step shows the new value; a turn at a limit says so |
-| U12 | Waveform with slice markers | later |  | Sound-design work |
+| U12 | Waveform with slice markers | done | `make_a_drum_kit` | The drum sampler draws its recording with the chosen key's in and out in the encoders' colours, other keys' slices faint |
 | U13 | A screen and keys sized for the computer | done | `every_touch_target_is_at_least_44_points`; `menu_rows_fit_and_are_tall_enough_at_every_size` | Targets of at least 44 points at 1280x800, 800x480 and 400x800 (black keys excepted, decisions) |
 | U14 | Normal file dialogs | later |  | Mix-and-output work |
