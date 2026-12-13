@@ -16,14 +16,14 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 27 |
-| partial | 28 |
-| later | 117 |
+| done | 28 |
+| partial | 33 |
+| later | 111 |
 | out | 9 |
 | unconfirmed | 11 |
 | **total** | **192** |
 
-Of the `later` rows, 71 are planned in this version, 41 come after it, and 5 are not yet placed.
+Of the `later` rows, 65 are planned in this version, 41 come after it, and 5 are not yet placed.
 
 ## Modes and sounds
 
@@ -51,13 +51,13 @@ Of the `later` rows, 71 are planned in this version, 41 come after it, and 5 are
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
 | H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | partial | `every_touch_target_is_at_least_44_points`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Mode keys, screen, T1-T4, four encoders, SHIFT, sound keys, octave keys, help, MENU and keyboard; tape keys, transport, tempo and sequencer key come with their features |
-| H2 | Keyboard size | unconfirmed |  | Chosen: on-screen keys, computer keyboard rows and a MIDI keyboard, with octave shift (panel work) |
+| H2 | Keyboard size | unconfirmed |  | Chosen: on-screen keys (7 to 15 white keys by window width), computer keyboard rows and a MIDI keyboard, with octave shift over nine octaves |
 | H3 | Octave shift with the arrow keys in synth and drum mode | done | `each_screen_names_its_four_encoders`; `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | OCT - and OCT + on the panel, Z and X or Left and Right on a computer keyboard, nine octaves |
 | H4 | Holding help while playing shows the note name | partial | `play_a_sound_and_change_it` | The display always shows the last note and velocity; help shows the job of each encoder |
-| H5 | Audio in and out and MIDI through the computer's devices | later |  | Output in panel work, input in sound-design work |
+| H5 | Audio in and out and MIDI through the computer's devices | partial | `a_chosen_output_persists_and_a_missing_one_is_shown_never_replaced`; `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`; `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders` | Output and MIDI input through the computer's devices, chosen by stable id; sound input is listed and chosen, recording from it in sound-design work |
 | H6 | Bluetooth MIDI | later |  | After the first version |
 | H7 | Radio receive and transmit | out |  | No radio in a computer |
-| H8 | Speaker and microphone | later |  | The computer's own devices: output in panel work, input in sound-design work |
+| H8 | Speaker and microphone | partial | `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard` | The computer's speakers or any output; the microphone is listed, recording from it in sound-design work |
 | H9 | Tilt and motion sensors | out |  | A laptop has none; L2 and Q7 use them |
 | H10 | Battery and charging | out |  | Hardware |
 | H11 | Screen elements coloured like the encoder that changes them | done | `every_screen_renders_at_three_sizes_and_its_text_fits`; `no_pixel_is_left_undrawn_or_broken` | Every picture element takes the colour of the encoder that changes it |
@@ -253,15 +253,15 @@ Of the `later` rows, 71 are planned in this version, 41 come after it, and 5 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| N1 | Play from a MIDI keyboard on a chosen channel | later |  | Panel work |
+| N1 | Play from a MIDI keyboard on a chosen channel | done | `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders`; `a_chosen_midi_channel_ignores_the_others`; `note_on_with_velocity_zero_is_a_note_off` | Every channel by default, or one chosen on the settings page |
 | N2 | MIDI out of played and sequenced notes | later |  | Not in the first version's scope; owner to place |
 | N3 | Controller mode | later |  | After the first version |
 | N4 | Show the files to a computer | out |  | The files are on the computer already (F1) |
 | N5 | Charging setting | out |  | Hardware |
 | N6 | Control-surface mappings for music software | out |  | Outside an instrument app |
-| N7 | Bluetooth MIDI and a list of MIDI devices | later |  | Device list in panel work; Bluetooth after the first version |
-| N8 | Keyboard velocity and detuning settings | later |  | Velocity in panel work; detuning not placed |
-| N9 | MIDI channel, clock and note filters, song position | later |  | Channel in panel work, clock in sound-design work |
+| N7 | Bluetooth MIDI and a list of MIDI devices | partial | `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard` | The computer's MIDI inputs listed and chosen by stable id; Bluetooth after the first version |
+| N8 | Keyboard velocity and detuning settings | partial | `settings_rows_change_with_left_and_right`; `a_touch_without_pressure_plays_loud_and_position_mode_reads_height` | Computer-key velocity and touch velocity on the settings page; detuning not placed |
+| N9 | MIDI channel, clock and note filters, song position | partial | `a_chosen_midi_channel_ignores_the_others` | Channel on the settings page; clock and song position in sound-design work; note filters not placed |
 | N10 | MIDI monitor | later |  | After the first version |
 | N11 | MIDI controllers for engine, envelope, effect, modulator and master-effect parameters, and one to pick synth or drum | later |  | Not in the first version's scope; owner to place |
 | N12 | Other MIDI controller numbers | unconfirmed |  | Chosen: none beyond N11 |
@@ -287,7 +287,7 @@ Of the `later` rows, 71 are planned in this version, 41 come after it, and 5 are
 | U3 | The armed state blinks with plain text | later |  | Tape work |
 | U4 | Shifted functions revealed while SHIFT is held; an on-screen SHIFT latch | done | `shift_works_held_and_as_tap_then_tap`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Held SHIFT shows the shifted row; tapped SHIFT latches and lights |
 | U5 | Parameter names and values always shown | done | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Each encoder shows its name and value, the shifted value beneath |
-| U6 | Rename a sound in the app; saved state shown | partial | `file_names_stay_in_the_folder_and_never_collide`; `revert_restores_the_last_save_and_load` | Rename and a changed flag in the model; screen in panel work |
+| U6 | Rename a sound in the app; saved state shown | partial | `file_names_stay_in_the_folder_and_never_collide`; `revert_restores_the_last_save_and_load` | Rename and a changed flag in the model; the panel saves and reverts; renaming on the panel and a changed mark still to place |
 | U7 | Different words for changing the engine and loading a sound | done | `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | 'Change the engine, keep the rest' and 'Load another sound' |
 | U8 | A visible sequencer chooser | later |  | Sound-design work |
 | U9 | Larger edit targets in the step sequencer | later |  | Sound-design work |

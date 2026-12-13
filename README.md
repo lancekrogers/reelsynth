@@ -10,8 +10,22 @@ stereo mixdown.
 
 ## Status
 
-Offline core only. The three synthesis engines and the tape render to WAV files; there is no
-audio device, window or input yet.
+The panel plays: a window with the four modes, the screen, four encoders, SHIFT, sound keys,
+help, MENU and an on-screen keyboard, at any size from a phone-shaped 400x800 to a desktop. It
+plays the three engines through the chosen sound output, from the on-screen keys, the computer
+keyboard or a MIDI keyboard. The tape is built and tested but not yet on the panel; effects,
+modulators and the mixer show their screens and say which version brings them.
+
+- **First run**: a line at the top always says the next useful press. With no working output it
+  leads to MENU, then Settings, where outputs, MIDI inputs and sound inputs are listed with the
+  one in use marked. Choices, sounds, screens and the octave are kept per user and come back on
+  the next launch.
+- **Playing**: every tap on a key sounds at full velocity (an optional setting makes the top of a
+  key louder than the bottom). The A row plays white keys and the row above it black keys, from C
+  to the E an octave up; Z and X shift octaves.
+  Encoders turn by dragging up or down, the mouse wheel, or the key pairs C/V, B/N, M/comma and
+  period/slash. SHIFT works held, or tapped and then the next control. MIDI CC 46 to 49 move the
+  four encoders.
 
 - **Engines**: FM (four operators, four routings), String (a plucked or bowed waveguide) and
   Phase (phase distortion), each with four parameters, an ADSR envelope and eight voices. FM
@@ -32,9 +46,9 @@ test that proves it.
 | --- | --- |
 | `reel-dsp` | engines, envelope, voices, oversampling, signal measurements, WAV writer |
 | `reel-tape` | tape, takes and edits, varispeed reading and writing, styles, the demos tool |
-| `reel-core` | sound model, sequencers, mixer (to come) |
-| `reel-audio` | audio and MIDI devices (to come) |
-| `reel-app` | the instrument's panel (to come) |
+| `reel-core` | sound model, the instrument the audio callback runs; sequencers and mixer to come |
+| `reel-audio` | audio output by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser |
+| `reel-app` | the panel model, window, drawing and input, offscreen renderer, settings and session files |
 
 ## Build and test
 
@@ -44,6 +58,12 @@ Requires a current stable Rust (edition 2024) and [just](https://github.com/case
 just build
 just check          # format check, clippy, tests
 just demos <dir>    # render the demo WAVs into <dir> and print measurements
+just run            # open the window
 ```
+
+Settings live in the platform's config folder and sounds in its data folder;
+`REELSYNTH_CONFIG_DIR` and `REELSYNTH_DATA_DIR` move them. Tests never touch either: they use
+temporary folders and a null audio backend. Setting `REELSYNTH_PNG_DIR` makes the screen tests
+and new-user walks write their pictures there.
 
 Cargo builds into `.build-private/` in the checkout.
