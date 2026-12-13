@@ -37,8 +37,8 @@ pub fn line(m: &Model) -> String {
     if let Some(line) = super::tape::coach(m) {
         return line;
     }
-    if !m.mode.has_sounds() {
-        return "The mixer comes in a later version; SYNTH or DRUM for sounds".into();
+    if let Some(line) = super::mixer::coach(m) {
+        return line;
     }
     if let Some(line) = super::sampler::coach(m) {
         return line;

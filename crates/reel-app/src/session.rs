@@ -75,6 +75,7 @@ pub fn open(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64) -> Model {
 fn restore(m: &mut Model, d: &Dirs) {
     let s = m.settings.clone();
     m.tempo = crate::panel::tempo::Tempo::from_settings(&s);
+    m.mixer.mix = crate::panel::mixer::from_settings(&s);
     crate::panel::sequencer::restore(m);
     if let Some(mode) = s.get("session.mode").and_then(Mode::from_name) {
         m.mode = mode;

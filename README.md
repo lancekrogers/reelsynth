@@ -14,7 +14,7 @@ The panel plays: a window with the four modes, the screen, four encoders, SHIFT,
 help, MENU and an on-screen keyboard, at any size from a phone-shaped 400x800 to a desktop. It
 plays the three engines through the chosen sound output, from the on-screen keys, the computer
 keyboard or a MIDI keyboard, through each sound's effect and modulator, and records it onto the
-tape. The mixer shows its screen and says which version brings it.
+tape, then mixes the four tracks through the master section.
 
 - **First run**: a line at the top always says the next useful press. With no working output it
   leads to MENU, then Settings, where outputs, MIDI inputs and sound inputs are listed with the
@@ -25,7 +25,8 @@ tape. The mixer shows its screen and says which version brings it.
   to the E an octave up; Z and X shift octaves.
   Encoders turn by dragging up or down, the mouse wheel, or the key pairs C/V, B/N, M/comma and
   period/slash. SHIFT works held, or tapped and then the next control. MIDI CC 46 to 49 move the
-  four encoders.
+  four encoders; CC 50 to 53 the envelope, 54 to 57 the effect, 58 to 61 the modulator, 70 to
+  73 the master effect, and CC 93 picks the synth (below 64) or drum sound.
 - **Recording**: TAPE, then T1-T4 pick a track, REC arms it (said in words), PLAY counts in four
   clicks and records what you play; STOP ends it. A recording that would add to takes already on
   the track says so before it starts, and one that holds nothing says why. LIFT, DROP and SPLIT
@@ -71,6 +72,16 @@ tape. The mixer shows its screen and says which version brings it.
   dropped, split and joined, and every change can be undone. Four playback styles (clean,
   fine, worn, lofi) colour the sound without changing the recording. Tapes are kept in
   folders (up to eight), saved atomically, and undo and redo are capped at 64 steps.
+- **Mixer**: MIXER shows the four tracks with their levels moving and the sound each was
+  recorded with. The encoders set each track's level (0 to 99; 80 leaves a track as recorded,
+  40 is 12 dB down), SHIFT turns them into pans, and SHIFT then T1 to T4 mutes a track. T2 is a
+  three-band EQ (each band up to 12 dB either way; SHIFT then T1 to T3 switches a band off; the
+  amount fully down takes the EQ out). T3 is the master effect, from the same three effects as
+  the sounds. T4 is the master out: left and right levels, a drive that lifts the quiet parts
+  and holds the peaks under full scale, its release (20 ms to 2 s: long ones pump), and a link
+  for both sides. Keys 1-8 keep the tape's tricks. SHIFT then MIXER shows the sound path from
+  the keys to the output and names any level that stops the sound. The mix is kept with the
+  session. At its resting settings the mixer changes nothing.
 
 `PARITY.md` lists every behaviour of the instrument the app follows, with its status and the
 test that proves it.
@@ -79,9 +90,9 @@ test that proves it.
 
 | Crate | Contents |
 | --- | --- |
-| `reel-dsp` | engines, samplers, envelope, voices, oversampling, effects, modulator shapes, signal measurements, WAV reading and writing |
+| `reel-dsp` | engines, samplers, envelope, voices, oversampling, effects, the mix bus's EQ and drive, modulator shapes, signal measurements, WAV reading and writing |
 | `reel-tape` | tape, takes and edits, varispeed reading and writing, styles, the demos tool |
-| `reel-core` | sound model, modulation, sequencers and the clock, the instrument the audio callback runs; mixer to come |
+| `reel-core` | sound model, modulation, sequencers and the clock, the instrument the audio callback runs, the mixer and master, mixdown recording and offline renders |
 | `reel-audio` | audio output and sound input by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser and MIDI output |
 | `reel-app` | the panel model, window, drawing and input, offscreen renderer, settings and session files |
 

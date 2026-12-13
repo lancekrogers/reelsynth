@@ -42,6 +42,10 @@ pub enum Cmd {
     SeqChooser,
     Tempo,
     Sample,
+    Mute(usize),
+    EqBand(usize),
+    MasterEffectChooser,
+    MasterEffectToggle,
 }
 
 const TAPE_CONTROLS: [Control; 15] = [
@@ -98,7 +102,14 @@ impl Cmd {
             Cmd::MoveLoop,
             Cmd::Tapes,
             Cmd::LiftAll,
+            Cmd::SeqChooser,
+            Cmd::Tempo,
+            Cmd::Sample,
+            Cmd::MasterEffectChooser,
+            Cmd::MasterEffectToggle,
         ]);
+        v.extend((0..4).map(Cmd::Mute));
+        v.extend((0..3).map(Cmd::EqBand));
         v.extend(TAPE_CONTROLS.map(Cmd::Tape));
         v
     }
@@ -165,6 +176,20 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         for (i, page) in m.mode.pages().iter().enumerate() {
             out.push((Cmd::Page(i), row(&format!("Show {page}"), &format!("T{}, or F{}", i + 1, i + 1))));
         }
+        for t in 0..4 {
+            let muted = m.mixer.mix.tracks[t].mute;
+            let what = if muted { "Hear track {} again" } else { "Mute track {}" }.replace("{}", &(t + 1).to_string());
+            let label = format!("{what} ({})", super::mixer::track_label(m, t));
+            out.push((Cmd::Mute(t), row(&label, &format!("SHIFT then T{} on the mixer page", t + 1))));
+        }
+        for (b, band) in ["low", "mid", "high"].iter().enumerate() {
+            let on = m.mixer.mix.eq.on[b];
+            let label = format!("Turn the EQ {band} band {}", if on { "off" } else { "on" });
+            out.push((Cmd::EqBand(b), row(&label, &format!("SHIFT then T{} on the EQ page", b + 1))));
+        }
+        out.push((Cmd::MasterEffectChooser, row("Choose the master effect", "SHIFT then T3 on its page")));
+        let fx = if m.mixer.mix.fx.on { "off" } else { "on" };
+        out.push((Cmd::MasterEffectToggle, row(&format!("Turn the master effect {fx}"), "T3 on its page")));
         out.push((Cmd::SoundPath, row("Show the sound path", "SHIFT then MIXER, or Shift+F8")));
         out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
         out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
@@ -263,6 +288,10 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::MoveLoop => shifted(m, Control::OctaveUp),
         Cmd::Tapes => super::browser::open(m),
         Cmd::LiftAll => shifted(m, Control::Lift),
+        Cmd::Mute(t) => mixer_page(m, 0, Some(t)),
+        Cmd::EqBand(b) => mixer_page(m, 1, Some(b)),
+        Cmd::MasterEffectChooser => mixer_page(m, 2, Some(2)),
+        Cmd::MasterEffectToggle => mixer_page(m, 2, None),
     }
 }
 
@@ -314,6 +343,27 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::MoveLoop, row("Move the loop ahead by its length", "SHIFT then << or >>")));
     out.push((Cmd::Tape(Control::Sound(3)), row("Break: silence the tape, keep time", "hold key 4, or tap it")));
     out.push((Cmd::Tape(Control::Sound(4)), row("Reverse while held", "hold key 5, or tap it")));
+}
+
+/// Goes to mixer `page`, then presses SHIFT + T(`shifted`), or T3 again for the effect.
+fn mixer_page(m: &mut Model, page: usize, shifted: Option<usize>) {
+    if m.mode != Mode::Mixer {
+        m.act(Action::Press(Control::Mode(Mode::Mixer)));
+        m.act(Action::Release(Control::Mode(Mode::Mixer)));
+    }
+    if m.page() != page || m.mixer.path {
+        m.act(Action::Press(Control::T(page)));
+        m.act(Action::Release(Control::T(page)));
+    }
+    let t = match shifted {
+        Some(i) => {
+            m.shift_latched = true;
+            i
+        }
+        None => 2,
+    };
+    m.act(Action::Press(Control::T(t)));
+    m.act(Action::Release(Control::T(t)));
 }
 
 fn toggle(m: &mut Model, page: usize) {

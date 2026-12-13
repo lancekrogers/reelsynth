@@ -212,7 +212,7 @@ pub(super) fn recover(tape: &mut Tape, report: &LoadReport) -> Vec<String> {
 }
 
 /// Gives the tape a folder on disk before the first recording.
-pub(super) fn ensure_disk(m: &mut Model) -> Result<(), String> {
+pub fn ensure_disk(m: &mut Model) -> Result<(), String> {
     if m.tape.tape.folder().is_some() {
         return Ok(());
     }
@@ -333,6 +333,7 @@ fn note(m: &mut Model, n: WriterNote) {
     match n {
         WriterNote::Committed { track, start, end, chunk, peak, pass, .. } => {
             m.tape.tape.adopt(track, start, end, chunk);
+            let name = m.sound().name.clone();
             let saved = tracks_changed(m);
             let unsaved = (!saved).then(|| m.status.clone());
             if saved && m.tape.tape.folder().is_some() {
@@ -360,6 +361,9 @@ fn note(m: &mut Model, n: WriterNote) {
             };
             if let Some(why) = unsaved {
                 m.status = format!("{}; {why} (the recording is kept for the next start)", m.status);
+            }
+            if peak > 0.0 {
+                super::mixer::recorded(m, track, &name);
             }
             if let Some(w) = m.tape.watch.as_mut() {
                 w.lost = lost;

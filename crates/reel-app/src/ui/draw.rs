@@ -20,7 +20,7 @@ pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32) {
         let (fill, text) = colours(v.light(c));
         let label = match c {
             Control::T(i) => format!("T{} {}", i + 1, v.page_names[i]),
-            Control::Sound(i) if v.mode == Mode::Tape => format!("{} {}", i + 1, v.sound_keys[i]),
+            Control::Sound(i) if matches!(v.mode, Mode::Tape | Mode::Mixer) => format!("{} {}", i + 1, v.sound_keys[i]),
             Control::OctaveDown => v.oct_labels[0].clone(),
             Control::OctaveUp => v.oct_labels[1].clone(),
             _ => c.label(),

@@ -212,13 +212,19 @@ fn patch(file: &mut File, rate: u32, frames: u64) -> io::Result<()> {
 impl MixdownWorker {
     /// One round of work; true if anything was done.
     pub fn step(&mut self) -> bool {
+        if self.from_audio.is_abandoned() && !self.closed {
+            self.closed = true;
+            if let Some(w) = self.writing.as_mut() {
+                w.finishing = true;
+            }
+        }
         let mut did = self.orders_step();
         did |= self.write_step();
         did |= self.play_step();
         did
     }
 
-    /// Whether the panel's side is gone and nothing is left to write.
+    /// Whether the callback's side is gone and everything it sent is written.
     pub fn done(&self) -> bool {
         self.closed && self.writing.is_none()
     }
@@ -229,13 +235,7 @@ impl MixdownWorker {
             let o = match self.orders.try_recv() {
                 Ok(o) => o,
                 Err(TryRecvError::Empty) => return did,
-                Err(TryRecvError::Disconnected) => {
-                    self.closed = true;
-                    if let Some(w) = self.writing.as_mut() {
-                        w.finishing = true;
-                    }
-                    return did;
-                }
+                Err(TryRecvError::Disconnected) => return did,
             };
             did = true;
             match o {
@@ -246,7 +246,7 @@ impl MixdownWorker {
                     {
                         Ok(file) => {
                             self.writing =
-                                Some(Writing { file, temp, dest, rate, frames: 0, synced: 0, finishing: false })
+                                Some(Writing { file, temp, dest, rate, frames: 0, synced: 0, finishing: self.closed })
                         }
                         Err(e) => self.fail(format!("cannot start the mixdown file {}: {e}", temp.display())),
                     }
@@ -287,7 +287,7 @@ impl MixdownWorker {
             while self.from_audio.pop().is_ok() {}
             return false;
         };
-        let stopped = !self.shared.recording.load(Acquire);
+        let stopped = self.closed || !self.shared.recording.load(Acquire);
         let sent = self.shared.recorded.load(Acquire);
         self.buf.clear();
         let n = self.from_audio.slots();
@@ -350,7 +350,7 @@ impl MixdownWorker {
         true
     }
 
-    /// Runs `step` on its own thread until the panel's side is dropped and the file is done.
+    /// Runs `step` on its own thread until the callback's side is dropped and the file is done.
     pub fn spawn(mut self) -> io::Result<std::thread::JoinHandle<()>> {
         std::thread::Builder::new().name("reelsynth-mixdown".into()).spawn(move || {
             while !self.done() {

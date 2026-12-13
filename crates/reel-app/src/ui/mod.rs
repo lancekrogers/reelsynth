@@ -4,6 +4,7 @@
 mod draw;
 mod input;
 mod layout;
+mod mix_pictures;
 mod module_pictures;
 mod paint;
 mod pictures;

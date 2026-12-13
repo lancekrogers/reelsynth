@@ -89,6 +89,7 @@ pub struct Model {
     /// The MIDI output notes go on to, if one is chosen.
     pub midi_out: Option<Result<String, String>>,
     pub seq: super::sequencer::SeqState,
+    pub mixer: super::mixer::MixState,
 }
 
 impl Model {
@@ -142,6 +143,7 @@ impl Model {
             tempo: Default::default(),
             midi_out: None,
             seq: Default::default(),
+            mixer: Default::default(),
         }
     }
 
@@ -262,7 +264,7 @@ impl Model {
         match c {
             Control::Mode(m) => self.mode_key(m, shift),
             Control::T(i) => self.t_key(i.min(3), shift),
-            Control::Sound(i) if self.mode == Mode::Tape && self.overlay.is_none() => {
+            Control::Sound(i) if matches!(self.mode, Mode::Tape | Mode::Mixer) && self.overlay.is_none() => {
                 tape_keys::trick(self, i.min(7), shift)
             }
             Control::Sound(i) => self.sound_key_down(i.min(7), shift),
@@ -332,6 +334,9 @@ impl Model {
         if self.help {
             self.help = false;
         } else if self.overlay.is_none() && super::sequencer::back(self) {
+        } else if self.overlay.is_none() && self.mixer.path {
+            self.mixer.path = false;
+            self.status = "Sound path closed".into();
         } else if matches!(self.overlay, Some(Overlay::Files { .. }))
             || self.overlay.is_none() && self.sampling.is_some()
         {
@@ -352,12 +357,13 @@ impl Model {
             match m {
                 Mode::Synth | Mode::Drum => self.revert(m),
                 Mode::Tape => tape_keys::erase_prompt(self),
-                Mode::Mixer => self.status = format!("Sound path: {}", screens::MIXER_LATER),
+                Mode::Mixer => super::mixer::open_path(self),
             }
             return;
         }
         self.overlay = None;
         super::sequencer::close_screens(self);
+        self.mixer.path = false;
         self.mode = m;
         if m.has_sounds() && self.sound_mode != m {
             self.sound_mode = m;
@@ -371,7 +377,7 @@ impl Model {
                 tape::track(self) + 1,
                 self.sound().name
             ),
-            Mode::Mixer => format!("Mixer mode: {}", screens::MIXER_LATER),
+            Mode::Mixer => "Mixer mode: blue to orange set tracks 1 to 4; keys 1-8 are the tape's tricks".into(),
         };
         self.changed();
     }
@@ -398,15 +404,8 @@ impl Model {
             tape_keys::t_key(self, i, shift);
             return;
         }
-        if !self.mode.has_sounds() {
-            if shift {
-                self.status = format!("SHIFT + T{}: {}", i + 1, self.later_reason());
-                return;
-            }
-            self.pages[self.mode.index()] = i;
-            self.overlay = None;
-            self.status = format!("{}: {}", self.mode.pages()[i], self.later_reason());
-            self.changed();
+        if self.mode == Mode::Mixer {
+            super::mixer::t_key(self, i, shift);
             return;
         }
         if shift {
@@ -442,10 +441,6 @@ impl Model {
         self.changed();
     }
 
-    pub(super) fn later_reason(&self) -> &'static str {
-        screens::MIXER_LATER
-    }
-
     pub(super) fn toggle_module(&mut self, effect: bool) {
         let mut on = false;
         self.bank_mut().edit(|s| {
@@ -470,10 +465,6 @@ impl Model {
 
     fn sound_key_down(&mut self, i: usize, shift: bool) {
         if lists::sound_key_confirms(self, i) {
-            return;
-        }
-        if !self.mode.has_sounds() {
-            self.status = format!("Keys 1-8 do nothing in {} mode yet: {}", self.mode.name(), screens::MIXER_LATER);
             return;
         }
         if shift {
@@ -532,13 +523,19 @@ impl Model {
             }
             return;
         }
-        if self.mode == Mode::Tape {
+        if matches!(self.mode, Mode::Tape | Mode::Mixer) {
             let shift = self.shift();
             if self.shift_held {
                 self.shift_used = true;
             }
-            self.shift_latched = false;
-            tape_keys::turn(self, i, steps, shift);
+            if self.mode == Mode::Tape || !matches!(self.page(), 0 | 3) {
+                self.shift_latched = false;
+            }
+            if self.mode == Mode::Tape {
+                tape_keys::turn(self, i, steps, shift);
+            } else {
+                super::mixer::turn(self, i, steps, shift);
+            }
             return;
         }
         let fine = self.shift() && screens::row_for(self.mode, self.page(), self.sound(), self.slice).shifted.is_none()
@@ -660,6 +657,7 @@ impl Model {
             self.midi_event(e);
         }
         tape::tick(self);
+        super::mixer::tick(self);
         super::sampling::pump(self);
         self.level = self.host.peak().max(self.level * 0.8);
         if self.changed_at.is_some_and(|t| now - t >= SAVE_DELAY) {
@@ -683,6 +681,8 @@ impl Model {
             MidiEvent::ControlChange { controller, value, .. } => {
                 if let Some(i) = ENCODER_CCS.iter().position(|c| *c == controller) {
                     self.knob(i, value as f32 / 127.0);
+                } else {
+                    super::controllers::change(self, controller, value);
                 }
             }
             _ => {}
@@ -695,9 +695,18 @@ impl Model {
             self.knobs = [Knob::default(); 4];
             self.knob_target = Some(target);
         }
+        let mode = self.takeover();
+        if self.mode == Mode::Mixer {
+            let shift = self.shift();
+            if let Some(now) = super::mixer::position(self, i, shift)
+                && let Some(v) = self.knobs[i].moved(mode, now, to)
+            {
+                super::mixer::set_position(self, i, v, shift);
+            }
+            return;
+        }
         let Slot::Param(p) = self.encoder_slot(i) else { return };
         let now = p.position(self.sound());
-        let mode = self.takeover();
         if let Some(v) = self.knobs[i].moved(mode, now, to) {
             self.bank_mut().edit(|s| p.set_position(s, v));
             let s = self.sound();

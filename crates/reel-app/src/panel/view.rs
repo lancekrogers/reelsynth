@@ -65,6 +65,7 @@ pub struct View {
     pub wave: Option<super::wave::WaveView>,
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
+    pub mixer: Option<super::mixer::MixerView>,
 }
 
 impl View {
@@ -74,7 +75,8 @@ impl View {
         let s = m.sound().clone();
         let screen = super::sampling::encoders(m)
             .or_else(|| super::tempo::encoders(m))
-            .or_else(|| super::sequencer::encoders(m, shift));
+            .or_else(|| super::sequencer::encoders(m, shift))
+            .or_else(|| super::mixer::encoders(m, shift));
         let encoders = match screen {
             Some(e) => e,
             None if m.mode == Mode::Tape => tape::encoders(m, shift),
@@ -92,7 +94,9 @@ impl View {
             status: m.status.clone(),
             title: if m.sampling.is_some() && m.overlay.is_none() {
                 format!("Sampling into the {}", super::params::engine_label(s.engine).to_lowercase())
-            } else if let Some(t) = super::tempo::title(m).or_else(|| super::sequencer::title(m)) {
+            } else if let Some(t) =
+                super::tempo::title(m).or_else(|| super::sequencer::title(m)).or_else(|| super::mixer::title(m))
+            {
                 t
             } else {
                 screens::title(m.mode, page, &s, shift)
@@ -120,7 +124,7 @@ impl View {
             sound_keys: std::array::from_fn(|i| {
                 if sounds {
                     m.bank().slot(i).sound.name.clone()
-                } else if m.mode == Mode::Tape {
+                } else if matches!(m.mode, Mode::Tape | Mode::Mixer) {
                     TRICKS[i].into()
                 } else {
                     String::new()
@@ -151,6 +155,7 @@ impl View {
             wave: super::wave::of(m),
             seq: super::sequencer::view(m),
             tempo: super::tempo::view(m),
+            mixer: super::mixer::view(m),
         }
     }
 
@@ -199,7 +204,7 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
     v.push((Control::Sample, on(m.sampling.is_some())));
     v.push((Control::Tempo, on(m.tempo.screen)));
     v.push((Control::Seq, if m.seq.entering { Light::Armed } else { on(m.seq.on) }));
-    if tape_mode {
+    if tape_mode || m.mode == Mode::Mixer {
         v.push((Control::Sound(2), on(l.looping)));
         v.push((Control::Sound(3), if t.brk_latched { Light::Armed } else { on(l.brk) }));
         v.push((Control::Sound(4), if t.rev_latched { Light::Armed } else { on(l.trick_reverse) }));
@@ -209,6 +214,8 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         for i in 5..8 {
             v.push((Control::Sound(i), Light::Dim));
         }
+    }
+    if tape_mode {
         v.push((Control::T(tape::track(m)), Light::Lit));
     }
     v

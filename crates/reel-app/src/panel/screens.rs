@@ -14,8 +14,6 @@ pub enum Slot {
     },
 }
 
-pub const MIXER_LATER: &str = "the mixer arrives in a later version";
-
 /// The encoders of a screen: the main row, and the row SHIFT brings where the screen has one.
 pub struct Row {
     pub main: [Slot; 4],
@@ -63,7 +61,7 @@ pub fn row(mode: Mode, page: usize) -> Row {
                 2 => ["value 1", "value 2", "value 3", "value 4"],
                 _ => ["left", "right", "drive", "release"],
             };
-            Row { main: names.map(|name| Slot::Dead { name, why: MIXER_LATER }), shifted: None }
+            Row { main: names.map(|name| Slot::Dead { name, why: "mixer mode" }), shifted: None }
         }
     }
 }

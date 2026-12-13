@@ -34,9 +34,20 @@ fn each_screen_names_its_four_encoders() {
     assert_eq!(names(&m), ["slide take", "zoom", "speed steps", "record level"]);
     press(&mut m, Control::Shift);
     press(&mut m, Control::Mode(Mode::Mixer));
-    assert!(View::of(&m).encoders.iter().all(|e| e.dead), "mixer encoders say they do nothing yet");
-    m.act(Action::Turn { encoder: 0, steps: 1 });
-    assert!(m.status.contains("later version"), "a dead encoder says why: {}", m.status);
+    assert_eq!(names(&m), ["track 1", "track 2", "track 3", "track 4"]);
+    press(&mut m, Control::Shift);
+    assert_eq!(names(&m), ["pan 1", "pan 2", "pan 3", "pan 4"]);
+    press(&mut m, Control::Shift);
+    press(&mut m, Control::T(1));
+    assert_eq!(names(&m), ["low", "mid", "high", "amount"]);
+    press(&mut m, Control::T(2));
+    assert_eq!(names(&m), ["tone", "size", "damping", "mix"]);
+    press(&mut m, Control::T(3));
+    assert_eq!(names(&m), ["left", "right", "drive", "release"]);
+    press(&mut m, Control::Shift);
+    assert_eq!(names(&m), ["both", "-", "-", "link"]);
+    m.act(Action::Turn { encoder: 1, steps: 1 });
+    assert!(m.status.contains("Nothing on this encoder"), "an unused encoder says so: {}", m.status);
 }
 
 #[test]

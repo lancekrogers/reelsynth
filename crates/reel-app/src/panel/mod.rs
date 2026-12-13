@@ -3,8 +3,10 @@
 
 pub mod browser;
 mod coach;
+mod controllers;
 mod lists;
 mod menu;
+pub mod mixer;
 mod model;
 mod modules;
 pub mod naming;

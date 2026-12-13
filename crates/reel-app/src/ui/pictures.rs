@@ -29,7 +29,11 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
             Some(t) => lanes(p, r, t),
             None => tape(p, r),
         },
-        (Mode::Mixer, _) => mixer(p, r),
+        (Mode::Mixer, _) => {
+            if let Some(mv) = &v.mixer {
+                super::mix_pictures::draw(p, r, mv, unit, t)
+            }
+        }
         (_, 0) if v.wave.is_some() => {
             if let Some(w) = &v.wave {
                 super::sample_pictures::draw(p, r, w, unit)
@@ -270,20 +274,6 @@ fn tape(p: &Painter, r: Rect) {
     for i in 0..4 {
         let y = r.top() + r.height() * (0.75 + 0.06 * i as f32);
         line(p, vec![pos2(r.left(), y), pos2(r.right(), y)], 2.0, hue(Hue::ALL[i]).gamma_multiply(0.35));
-    }
-}
-
-fn mixer(p: &Painter, r: Rect) {
-    let r = r.shrink(10.0);
-    let w = r.width() / 4.0;
-    for i in 0..4 {
-        let x = r.left() + w * (i as f32 + 0.5);
-        line(p, vec![pos2(x, r.top()), pos2(x, r.bottom())], 3.0, KEY);
-        p.rect_filled(
-            Rect::from_center_size(pos2(x, r.center().y), vec2(w * 0.4, 10.0)),
-            2.0,
-            hue(Hue::ALL[i]).gamma_multiply(0.35),
-        );
     }
 }
 

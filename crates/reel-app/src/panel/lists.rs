@@ -60,6 +60,10 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
             "Engine (keeps envelope, effect, modulator)".into(),
             Kind::ALL.map(|k| pick(engine_label(k), k == s.engine)).to_vec(),
         ),
+        Chooser::Effect if m.mode == super::types::Mode::Mixer => {
+            let kind = m.mixer.mix.fx.kind;
+            ("Master effect".into(), EffectKind::ALL.map(|k| pick(effect_label(k), k == kind)).to_vec())
+        }
         Chooser::Effect => {
             ("Effect".into(), EffectKind::ALL.map(|k| pick(effect_label(k), k == s.effect.kind)).to_vec())
         }
@@ -320,6 +324,10 @@ fn confirm(m: &mut Model) {
         Chooser::Sequencer => {
             let (kind, _) = super::sequencer::CHOICES[sel.min(1)];
             super::sequencer::choose(m, kind);
+            return;
+        }
+        Chooser::Effect if m.mode == super::types::Mode::Mixer => {
+            super::mixer::choose_effect(m, EffectKind::ALL[sel.min(2)]);
             return;
         }
         Chooser::Engine => {
