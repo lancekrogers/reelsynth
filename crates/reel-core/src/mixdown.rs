@@ -35,8 +35,12 @@ pub struct MixdownAudio {
     recording: bool,
     playing: bool,
     pushed: u64,
+    play: u64,
     shared: Arc<MixShared>,
 }
+
+/// Frames of a stopped playback cleared from the ring in one callback, at most.
+const CLEAR: usize = 4096;
 
 impl MixdownAudio {
     pub fn apply(&mut self, c: MixdownCmd) {
@@ -46,11 +50,15 @@ impl MixdownAudio {
                     self.pushed = 0;
                     self.shared.recorded.store(0, Relaxed);
                     self.shared.full.store(false, Relaxed);
+                    self.shared.takes.fetch_add(1, Release);
                 }
                 self.recording = on;
                 self.shared.recording.store(on, Release);
             }
             MixdownCmd::Play(on) => {
+                if on && !self.playing {
+                    self.play = self.shared.plays.fetch_add(1, Release) + 1;
+                }
                 self.playing = on;
                 self.shared.playing.store(on, Relaxed);
             }
@@ -85,23 +93,30 @@ impl MixdownAudio {
     /// Adds the mixdown being played back to `out`.
     pub fn play(&mut self, out: &mut [Frame]) {
         if !self.playing {
-            while self.from_disk.pop().is_ok() {}
+            for _ in 0..CLEAR {
+                if self.from_disk.pop().is_err() {
+                    break;
+                }
+            }
             return;
         }
+        let mut n = 0;
         for o in out.iter_mut() {
             match self.from_disk.pop() {
                 Ok(f) => {
                     o[0] += f[0];
                     o[1] += f[1];
-                    self.shared.played.fetch_add(1, Relaxed);
+                    n += 1;
                 }
-                Err(_) if self.shared.play_ended.load(Acquire) => {
-                    self.apply(MixdownCmd::Play(false));
-                    return;
+                Err(_) => {
+                    if self.shared.play_ended.load(Acquire) >= self.play {
+                        self.apply(MixdownCmd::Play(false));
+                    }
+                    break;
                 }
-                Err(_) => return,
             }
         }
+        self.shared.played.fetch_add(n, Relaxed);
     }
 }
 
@@ -113,17 +128,28 @@ pub enum Order {
         temp: PathBuf,
         dest: PathBuf,
         rate: u32,
+        /// The count of takes once the callback starts this one.
+        take: u64,
     },
     /// Finish once the callback has stopped and everything it sent is written.
     Finish,
-    Play(PathBuf),
+    Play {
+        path: PathBuf,
+        /// The count of playbacks once the callback starts this one.
+        play: u64,
+    },
     StopPlay,
 }
 
 /// What the worker tells the panel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MixNote {
-    Stored { path: PathBuf, frames: u64 },
+    Stored {
+        path: PathBuf,
+        frames: u64,
+    },
+    /// Nothing was recorded; the slot's file is as it was.
+    Empty,
     Failed(String),
 }
 
@@ -132,6 +158,7 @@ struct Writing {
     temp: PathBuf,
     dest: PathBuf,
     rate: u32,
+    take: u64,
     frames: u64,
     synced: u64,
     finishing: bool,
@@ -140,6 +167,7 @@ struct Writing {
 struct Playing {
     file: File,
     left: u64,
+    play: u64,
 }
 
 /// The worker's side.
@@ -167,6 +195,18 @@ impl MixdownPanel {
         let _ = self.orders.send(o);
     }
 
+    /// Starts writing a mixdown; send `MixdownCmd::Record(true)` to the callback after it.
+    pub fn record(&self, temp: PathBuf, dest: PathBuf, rate: u32) {
+        let take = self.shared.takes.load(Acquire) + 1;
+        self.send(Order::Record { temp, dest, rate, take });
+    }
+
+    /// Starts reading a mixdown out; send `MixdownCmd::Play(true)` to the callback after it.
+    pub fn play(&self, path: PathBuf) {
+        let play = self.shared.plays.load(Acquire) + 1;
+        self.send(Order::Play { path, play });
+    }
+
     pub fn notes(&self) -> Vec<MixNote> {
         self.notes.try_iter().collect()
     }
@@ -186,6 +226,7 @@ pub fn mixdown_link(rate: u32, shared: Arc<MixShared>) -> (MixdownPanel, Mixdown
         recording: false,
         playing: false,
         pushed: 0,
+        play: 0,
         shared: shared.clone(),
     };
     let worker = MixdownWorker {
@@ -239,14 +280,16 @@ impl MixdownWorker {
             };
             did = true;
             match o {
-                Order::Record { temp, dest, rate } => {
-                    self.writing = None;
-                    while self.from_audio.pop().is_ok() {}
+                Order::Record { .. } if self.writing.is_some() => {
+                    self.fail("the last mixdown is still being stored; try again in a moment".into());
+                }
+                Order::Record { temp, dest, rate, take } => {
                     match File::create(&temp).and_then(|mut f| f.write_all(&wav::header(true, 32, rate, 0)).map(|_| f))
                     {
                         Ok(file) => {
+                            let finishing = self.closed;
                             self.writing =
-                                Some(Writing { file, temp, dest, rate, frames: 0, synced: 0, finishing: self.closed })
+                                Some(Writing { file, temp, dest, rate, take, frames: 0, synced: 0, finishing })
                         }
                         Err(e) => self.fail(format!("cannot start the mixdown file {}: {e}", temp.display())),
                     }
@@ -256,25 +299,28 @@ impl MixdownWorker {
                         w.finishing = true;
                     }
                 }
-                Order::Play(path) => {
-                    self.shared.play_ended.store(false, Release);
+                Order::Play { path, play } => {
+                    self.end_play();
                     match File::open(&path).and_then(|mut f| {
                         let len = f.metadata()?.len();
                         f.seek(SeekFrom::Start(HEADER))?;
-                        Ok(Playing { file: f, left: len.saturating_sub(HEADER) / 8 })
+                        Ok(Playing { file: f, left: len.saturating_sub(HEADER) / 8, play })
                     }) {
                         Ok(p) => self.playing = Some(p),
                         Err(e) => {
-                            self.shared.play_ended.store(true, Release);
+                            self.shared.play_ended.fetch_max(play, Release);
                             self.fail(format!("cannot play {}: {e}", path.display()));
                         }
                     }
                 }
-                Order::StopPlay => {
-                    self.playing = None;
-                    self.shared.play_ended.store(true, Release);
-                }
+                Order::StopPlay => self.end_play(),
             }
+        }
+    }
+
+    fn end_play(&mut self) {
+        if let Some(p) = self.playing.take() {
+            self.shared.play_ended.fetch_max(p.play, Release);
         }
     }
 
@@ -284,10 +330,13 @@ impl MixdownWorker {
 
     fn write_step(&mut self) -> bool {
         let Some(w) = self.writing.as_mut() else {
-            while self.from_audio.pop().is_ok() {}
+            if !self.shared.recording.load(Acquire) {
+                while self.from_audio.pop().is_ok() {}
+            }
             return false;
         };
-        let stopped = self.closed || !self.shared.recording.load(Acquire);
+        let started = self.shared.takes.load(Acquire) >= w.take;
+        let stopped = self.closed || (started && !self.shared.recording.load(Acquire));
         let sent = self.shared.recorded.load(Acquire);
         self.buf.clear();
         let n = self.from_audio.slots();
@@ -298,22 +347,33 @@ impl MixdownWorker {
             }
         }
         let mut result = Ok(());
+        let mut good = w.frames;
         if !self.buf.is_empty() {
             result = w.file.write_all(&self.buf);
             w.frames += n as u64;
+            if result.is_ok() {
+                good = w.frames;
+            }
             if result.is_ok() && w.frames - w.synced >= w.rate as u64 {
                 w.synced = w.frames;
                 result = patch(&mut w.file, w.rate, w.frames);
             }
         }
         if let Err(e) = result {
+            let mut w = self.writing.take().expect("writing");
             let why = format!("writing the mixdown {}: {e}", w.temp.display());
-            let _ = std::fs::remove_file(&w.temp);
-            self.writing = None;
-            self.fail(why);
+            w.frames = good;
+            let _ = w.file.set_len(HEADER + w.frames * 8);
+            let note = match finish(w) {
+                MixNote::Stored { frames, .. } if frames > 0 => {
+                    format!("{why}; what was recorded before it is kept ({frames} frames)")
+                }
+                _ => why,
+            };
+            self.fail(note);
             return true;
         }
-        let complete = stopped && w.frames >= sent;
+        let complete = if self.closed { n == 0 } else { stopped && w.frames >= sent };
         if w.finishing && complete {
             let w = self.writing.take().expect("writing");
             let note = finish(w);
@@ -328,16 +388,14 @@ impl MixdownWorker {
         let room = self.to_audio.slots().min(p.left as usize).min(16_384);
         if room == 0 {
             if p.left == 0 {
-                self.playing = None;
-                self.shared.play_ended.store(true, Release);
+                self.end_play();
                 return true;
             }
             return false;
         }
         self.buf.resize(room * 8, 0);
         if let Err(e) = p.file.read_exact(&mut self.buf) {
-            self.playing = None;
-            self.shared.play_ended.store(true, Release);
+            self.end_play();
             self.fail(format!("reading the mixdown: {e}"));
             return true;
         }
@@ -363,6 +421,11 @@ impl MixdownWorker {
 }
 
 fn finish(mut w: Writing) -> MixNote {
+    if w.frames == 0 {
+        drop(w.file);
+        let _ = std::fs::remove_file(&w.temp);
+        return MixNote::Empty;
+    }
     let done = patch(&mut w.file, w.rate, w.frames)
         .and_then(|_| w.file.sync_all())
         .and_then(|_| std::fs::rename(&w.temp, &w.dest))

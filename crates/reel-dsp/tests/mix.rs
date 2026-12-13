@@ -122,3 +122,20 @@ fn drive_reduces_more_as_it_rises_holds_the_ceiling_and_pumps_with_a_long_releas
     Drive::new(RATE).process(0.5, 0.5, false, &mut apart);
     assert!(wide[4_000][1] < apart[4_000][1], "linked, the quiet side follows the loud one down");
 }
+
+#[test]
+fn drive_glides_to_a_new_setting_and_recovers_from_an_infinite_sample() {
+    let mut d = Drive::new(48_000.0);
+    let mut quiet = vec![[0.01f32, 0.01]; 4_800];
+    d.process(0.0, 0.5, true, &mut quiet);
+    let mut buf = vec![[0.01f32, 0.01]; 4_800];
+    d.process(1.0, 0.5, true, &mut buf);
+    let steps: Vec<f32> = buf.windows(2).map(|w| (w[1][0] / w[0][0]).abs()).collect();
+    assert!(steps.iter().all(|&r| r < 1.01), "no jump in gain: {:?}", steps.iter().cloned().fold(0.0, f32::max));
+    assert!(buf[4_799][0] > 0.01 * 5.0, "it reaches the new drive: {}", buf[4_799][0]);
+    let mut bad = vec![[f32::INFINITY, 0.0]];
+    d.process(1.0, 0.5, true, &mut bad);
+    let mut after = vec![[0.01f32, 0.01]; 100];
+    d.process(1.0, 0.5, true, &mut after);
+    assert!(after[99][0] > 0.0, "an infinite sample does not silence the master");
+}

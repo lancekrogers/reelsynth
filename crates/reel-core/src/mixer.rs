@@ -90,8 +90,12 @@ pub struct MixShared {
     /// The mixdown reached its longest and stopped.
     pub full: AtomicBool,
     pub playing: AtomicBool,
-    /// The worker has sent the last frame of the mixdown being played.
-    pub play_ended: AtomicBool,
+    /// Mixdowns the callback has started recording; the worker tells takes apart by it.
+    pub takes: AtomicU64,
+    /// Playbacks the callback has started.
+    pub plays: AtomicU64,
+    /// The last playback whose final frame the worker has sent.
+    pub play_ended: AtomicU64,
     /// Frames of a mixdown played back.
     pub played: AtomicU64,
 }

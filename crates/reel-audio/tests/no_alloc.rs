@@ -331,7 +331,7 @@ fn sequencers_clock_and_click_allocate_nothing() {
 
 #[test]
 fn the_mixer_master_and_mixdown_allocate_nothing() {
-    use reel_core::mixdown::{MixdownCmd, Order, mixdown_link};
+    use reel_core::mixdown::{MixNote, MixdownCmd, Order, mixdown_link};
     use reel_core::mixer::{Mix, MixShared};
     let dir = std::env::temp_dir().join(format!("reelsynth-test-mixalloc-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -357,7 +357,7 @@ fn the_mixer_master_and_mixdown_allocate_nothing() {
     for _ in 0..8 {
         pull(&mut backend, &mut workers);
     }
-    mpanel.send(Order::Record { temp: dir.join("m.new.wav"), dest: dir.join("m.wav"), rate: 48_000 });
+    mpanel.record(dir.join("m.new.wav"), dir.join("m.wav"), 48_000);
     tx.ui.send(Command::Mixdown(MixdownCmd::Record(true)));
     tx.ui.send(Command::Tape(TapeCmd::Play { reverse: false }));
     let mut mix = Mix::default();
@@ -380,11 +380,21 @@ fn the_mixer_master_and_mixdown_allocate_nothing() {
     tx.ui.send(Command::Mixdown(MixdownCmd::Record(false)));
     pull(&mut backend, &mut workers);
     mpanel.send(Order::Finish);
-    mpanel.send(Order::Play(dir.join("m.wav")));
+    let mut stored = false;
+    for _ in 0..200 {
+        pull(&mut backend, &mut workers);
+        if mpanel.notes().iter().any(|n| matches!(n, MixNote::Stored { .. })) {
+            stored = true;
+            break;
+        }
+    }
+    assert!(stored, "the mixdown is stored before it is played");
+    mpanel.play(dir.join("m.wav"));
     tx.ui.send(Command::Mixdown(MixdownCmd::Play(true)));
     for _ in 0..40 {
         pull(&mut backend, &mut workers);
     }
+    assert!(shared.played.load(std::sync::atomic::Ordering::Relaxed) > 0, "the playback went through the callback");
     assert_eq!(total, 0, "allocations in the callback while mixing, recording and playing a mixdown");
     drop(backend);
     let _ = std::fs::remove_dir_all(&dir);

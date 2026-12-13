@@ -16,29 +16,29 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 95 |
-| partial | 15 |
-| later | 63 |
+| done | 108 |
+| partial | 14 |
+| later | 52 |
 | out | 9 |
-| unconfirmed | 10 |
+| unconfirmed | 9 |
 | **total** | **192** |
 
-Of the `later` rows, 21 are planned in this version, 42 come after it, and 0 are not yet placed.
+Of the `later` rows, 10 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| M1 | Four modes: synth, drum, tape, mixer; the four keys under the screen change meaning with the mode | partial | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | The four modes and their screen keys are on the panel; tape and mixer screens show and say which version brings them |
+| M1 | Four modes: synth, drum, tape, mixer; the four keys under the screen change meaning with the mode | done | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits`; `mix_four_tracks` | The four modes and their screen keys work in every mode |
 | M2 | A sound is four modules: engine, envelope, effect, modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `save_and_load_round_trip_exactly`; `module_values_survive_saving_and_loading_the_sound`; `add_an_effect_and_a_modulator_and_hear_them` | All four modules sound and are kept with the sound |
 | M3 | Keys 1-8 pick one of eight sound slots in synth and in drum mode | done | `selecting_a_slot_plays_its_sound`; `play_a_sound_and_change_it` | Keys 1-8 on the panel, number keys 1-8 on a computer keyboard |
-| M4 | In tape and mixer mode keys 1-8 are performance keys | later |  | Tape work |
+| M4 | In tape and mixer mode keys 1-8 are performance keys | done | `in_mixer_mode_keys_one_to_eight_are_the_tapes_tricks`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape`; `record_four_tracks_fix_one_change_speed_and_loop` | Keys 1-5 set the loop, break and reverse in tape and mixer mode; 6-8 are later (memo) |
 | M5 | In tape mode the four keys pick tracks 1-4 | later |  | Tape work |
-| M6 | In mixer mode the four keys open mixer, EQ, master effect and master out | later |  | Mix-and-output work |
+| M6 | In mixer mode the four keys open mixer, EQ, master effect and master out | done | `each_screen_names_its_four_encoders`; `mix_four_tracks` | T1 mixer, T2 EQ, T3 master effect, T4 master out |
 | M7 | A tuner for an external sound | later |  | After the first version: input processing is out |
 | M8 | Revert a sound to its last saved version | done | `revert_restores_the_last_save_and_load`; `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `play_a_sound_and_change_it` | SHIFT then SYNTH or DRUM, Shift+F5/F6, or the MENU |
 | M9 | Erase a track, confirmed first | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE asks which track; the erase can be undone here (the newer model has undo; accepted as ease) |
-| M10 | A signal path screen | later |  | Mix-and-output work |
+| M10 | A signal path screen | done | `the_sound_path_names_every_level_at_zero`; `mix_four_tracks` | SHIFT then MIXER, or MENU 'Show the sound path' |
 | M11 | Randomise the loaded sound | partial | `randomise_stays_in_range_and_keeps_envelope_and_play`; `every_menu_task_runs_and_leaves_a_status` | From the MENU; the drop key it sits on arrives with the tape |
 | M12 | Change only the engine, keeping envelope, effect and modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `play_a_sound_and_change_it` | SHIFT then T1 opens the engine chooser |
 | M13 | Load a whole sound into a slot | done | `the_sound_chooser_loads_a_whole_sound_into_the_key`; `save_and_load_round_trip_exactly` | SHIFT then a sound key lists the starting and saved sounds |
@@ -121,7 +121,7 @@ Of the `later` rows, 21 are planned in this version, 42 come after it, and 0 are
 | X9 | Phaser | later |  | After the first version: other effects |
 | X10 | Space effect with a gate | later |  | After the first version: other effects |
 | X11 | Rate and bit reducer | later |  | After the first version: other effects |
-| X12 | The effect set doubles as the master effect | later |  | Mix-and-output work |
+| X12 | The effect set doubles as the master effect | done | `the_master_effect_chooser_changes_only_the_master`; `a_recorded_mixdown_equals_the_offline_one` | The same three effects, chosen with SHIFT then T3 on the master effect page |
 
 ## Modulators
 
@@ -229,14 +229,14 @@ Of the `later` rows, 21 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| K1 | Track level 0 to 99; shifted pan | later |  | Mix-and-output work |
-| K2 | Track mute | later |  | Mix-and-output work |
-| K3 | Three-band EQ with an amount; amount at zero bypasses | later |  | Mix-and-output work |
-| K4 | EQ band on and off | later |  | Mix-and-output work |
+| K1 | Track level 0 to 99; shifted pan | done | `levels_follow_their_curve_and_80_is_unity`; `pan_keeps_power_and_the_centre_is_unity`; `level_pan_and_mute_act_on_their_own_track_only`; `mix_four_tracks` | Level gain (L/80) squared: 80 is unity, 40 is -12 dB, 99 is +3.7 dB; equal-power pan with the centre at unity |
+| K2 | Track mute | done | `level_pan_and_mute_act_on_their_own_track_only`; `mix_four_tracks` | SHIFT then T1-T4 on the mixer page, or MENU |
+| K3 | Three-band EQ with an amount; amount at zero bypasses | done | `each_eq_band_reaches_its_gain_at_its_centre`; `eq_at_amount_zero_or_flat_is_bit_transparent_and_a_switched_off_band_is_flat`; `mix_four_tracks` | Low shelf 120 Hz, mid peak 1.2 kHz, high shelf 6 kHz, 12 dB either way; amount scales all three, fully down takes the EQ out |
+| K4 | EQ band on and off | done | `eq_at_amount_zero_or_flat_is_bit_transparent_and_a_switched_off_band_is_flat`; `every_menu_task_runs_and_leaves_a_status` | SHIFT then T1-T3 on the EQ page, or MENU |
 | K5 | Master effect: not on the tape, included in a mixdown | later |  | Mix-and-output work |
-| K6 | Master out: left, right, drive, release, linked stereo | later |  | Mix-and-output work |
-| K7 | How the master drive works | unconfirmed |  | Chosen in mix-and-output work: a level-dependent gain that pumps at long release |
-| K8 | Signal path screen warns when a level on the path is zero | later |  | Mix-and-output work |
+| K6 | Master out: left, right, drive, release, linked stereo | done | `drive_reduces_more_as_it_rises_holds_the_ceiling_and_pumps_with_a_long_release`; `the_master_drive_and_eq_reach_the_output`; `mix_four_tracks` | SHIFT row: both levels and the link |
+| K7 | How the master drive works | done | `drive_reduces_more_as_it_rises_holds_the_ceiling_and_pumps_with_a_long_release` | Chosen (device unconfirmed): a lift of up to 24 dB into a peak limiter with a ceiling of -1 dB and a 20 ms to 2 s release, so long releases pump |
+| K8 | Signal path screen warns when a level on the path is zero | done | `the_sound_path_names_every_level_at_zero`; `mix_four_tracks` | The stages from the keys to the output; each one at zero is red and named in the top line |
 
 ## Mixdown and export
 
@@ -263,7 +263,7 @@ Of the `later` rows, 21 are planned in this version, 42 come after it, and 0 are
 | N8 | Keyboard velocity and detuning settings | partial | `settings_rows_change_with_left_and_right`; `a_touch_without_pressure_plays_loud_and_position_mode_reads_height` | Computer-key velocity and touch velocity on the settings page; detuning not placed |
 | N9 | MIDI channel, clock and note filters, song position | partial | `a_chosen_midi_channel_ignores_the_others`; `midi_clock_from_the_keyboard_drives_the_sequencer_and_stays_out_of_the_panel` | Channel on the settings page; clock is followed when the tempo screen says so; song position and note filters not built |
 | N10 | MIDI monitor | later |  | After the first version |
-| N11 | MIDI controllers for engine, envelope, effect, modulator and master-effect parameters, and one to pick synth or drum | later |  | Mix-and-output work (mixer task): CC 50-53 envelope, 54-57 effect, 58-61 modulator, 70-73 master effect, 93 synth or drum; 46-49 stay the four encoders |
+| N11 | MIDI controllers for engine, envelope, effect, modulator and master-effect parameters, and one to pick synth or drum | done | `midi_controllers_reach_the_envelope_effect_modulator_master_effect_and_sound_mode`; `the_encoder_controllers_follow_the_mixer_page_with_takeover` | CC 50-53 envelope, 54-57 effect, 58-61 modulator, 70-73 master effect, 93 synth (below 64) or drum; 46-49 stay the four encoders of the screen shown, with the takeover setting |
 | N12 | Other MIDI controller numbers | unconfirmed |  | Chosen: none beyond N11 |
 
 ## Files

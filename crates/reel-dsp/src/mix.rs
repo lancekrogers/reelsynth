@@ -167,29 +167,44 @@ impl Eq {
 
 /// The master out's drive: the signal is lifted by up to 24 dB into a peak limiter whose
 /// release is set, so loud and quiet move closer and a long release pumps.
+/// Seconds the drive's gain takes to follow a turn of the knob, about.
+const LIFT_GLIDE: f32 = 0.01;
+
 pub struct Drive {
     rate: f32,
     env: [f32; 2],
+    /// The gain before the ceiling, in dB, gliding to the drive's.
+    lift: f32,
     /// Largest gain reduction since it was last taken, in dB (0 or below).
     pub reduction: f32,
 }
 
 impl Drive {
     pub fn new(rate: f32) -> Drive {
-        Drive { rate: rate.max(1.0), env: [0.0; 2], reduction: 0.0 }
+        Drive { rate: rate.max(1.0), env: [0.0; 2], lift: 0.0, reduction: 0.0 }
     }
 
     /// Drives `buf` in place; a drive of 0 passes it untouched. With `link` both sides follow
     /// the louder one, so the stereo image holds.
     pub fn process(&mut self, drive: f32, release: f32, link: bool, buf: &mut [Frame]) {
         let drive = if drive.is_finite() { drive.clamp(0.0, 1.0) } else { 0.0 };
-        if drive == 0.0 {
+        if drive == 0.0 && self.lift.abs() < 1e-3 {
             self.env = [0.0; 2];
+            self.lift = 0.0;
             return;
         }
-        let lift = 10f32.powf(drive * DRIVE_DB / 20.0);
+        let target = drive * DRIVE_DB;
+        let glide = 1.0 - (-1.0 / (LIFT_GLIDE * self.rate)).exp();
         let fall = (-1.0 / (release_seconds(release) * self.rate)).exp();
+        let mut lift = 10f32.powf(self.lift / 20.0);
         for f in buf.iter_mut() {
+            if self.lift != target {
+                self.lift += (target - self.lift) * glide;
+                if (target - self.lift).abs() < 1e-4 {
+                    self.lift = target;
+                }
+                lift = 10f32.powf(self.lift / 20.0);
+            }
             let x = [f[0] * lift, f[1] * lift];
             let mut e = [x[0].abs(), x[1].abs()];
             if link {
@@ -202,6 +217,9 @@ impl Drive {
                 self.reduction = self.reduction.min(20.0 * g.log10());
                 *o = x * g;
             }
+        }
+        if !self.env.iter().all(|e| e.is_finite()) {
+            self.env = [0.0; 2];
         }
     }
 

@@ -159,7 +159,7 @@ fn a_recorded_mixdown_equals_the_offline_one() {
     let mut settle = vec![0.0f32; OUT as usize * 2];
     m.render(&mut settle, 2);
     let dest = dir.join("mixdown-1.wav");
-    panel.send(Order::Record { temp: dir.join("mixdown-1.new.wav"), dest: dest.clone(), rate: OUT });
+    panel.record(dir.join("mixdown-1.new.wav"), dest.clone(), OUT);
     worker.step();
     m.apply(Command::Mixdown(MixdownCmd::Record(true)));
     m.apply(Command::Tape(TapeCmd::Play { reverse: false }));
@@ -193,7 +193,7 @@ fn an_unfinished_mixdown_is_repaired_from_what_it_holds() {
     let (panel, mut audio, mut worker) = mixdown_link(OUT, shared.clone());
     let dest = dir.join("mixdown-2.wav");
     let tmp = dir.join("mixdown-2.new.wav");
-    panel.send(Order::Record { temp: tmp.clone(), dest: dest.clone(), rate: OUT });
+    panel.record(tmp.clone(), dest.clone(), OUT);
     worker.step();
     audio.apply(MixdownCmd::Record(true));
     let ramp: Vec<Frame> = (0..70_000).map(|i| [i as f32 / 70_000.0, -(i as f32) / 70_000.0]).collect();
@@ -218,7 +218,7 @@ fn a_mixdown_stops_at_its_longest_and_plays_back() {
     let shared = MixShared::new();
     let (panel, mut audio, mut worker) = mixdown_link(1_000, shared.clone());
     let dest = dir.join("mixdown-1.wav");
-    panel.send(Order::Record { temp: dir.join("t.wav"), dest: dest.clone(), rate: 1_000 });
+    panel.record(dir.join("t.wav"), dest.clone(), 1_000);
     worker.step();
     audio.apply(MixdownCmd::Record(true));
     let limit = reel_core::mixdown::MIXDOWN_SECONDS as usize * 1_000;
@@ -232,7 +232,7 @@ fn a_mixdown_stops_at_its_longest_and_plays_back() {
     panel.send(Order::Finish);
     while worker.step() {}
     assert_eq!(panel.notes(), vec![MixNote::Stored { path: dest.clone(), frames: limit as u64 }]);
-    panel.send(Order::Play(dest.clone()));
+    panel.play(dest.clone());
     audio.apply(MixdownCmd::Play(true));
     let mut heard = 0;
     for _ in 0..limit / 512 + 10 {
@@ -243,5 +243,84 @@ fn a_mixdown_stops_at_its_longest_and_plays_back() {
     }
     assert_eq!(heard, limit, "every frame is played back once");
     assert!(!shared.playing.load(std::sync::atomic::Ordering::Relaxed), "and it stops at the end");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_take_begun_before_the_worker_reads_its_order_is_kept_whole() {
+    let dir = temp("early");
+    let shared = MixShared::new();
+    let (panel, mut audio, mut worker) = mixdown_link(1_000, shared.clone());
+    let dest = dir.join("m.wav");
+    panel.record(dir.join("m.new.wav"), dest.clone(), 1_000);
+    audio.apply(MixdownCmd::Record(true));
+    let ramp: Vec<Frame> = (0..3_000).map(|i| [i as f32 / 3_000.0, 0.0]).collect();
+    audio.record(&ramp[..1_500]);
+    worker.step();
+    audio.record(&ramp[1_500..]);
+    audio.apply(MixdownCmd::Record(false));
+    panel.send(Order::Finish);
+    while worker.step() {}
+    assert_eq!(panel.notes(), vec![MixNote::Stored { path: dest.clone(), frames: 3_000 }]);
+    assert_eq!(reel_dsp::wav::read(&std::fs::read(&dest).unwrap()).unwrap().frames, ramp);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_output_closed_before_a_second_take_begins_still_lets_the_worker_finish() {
+    let dir = temp("close");
+    let shared = MixShared::new();
+    let (panel, mut audio, mut worker) = mixdown_link(1_000, shared.clone());
+    let dest = dir.join("m.wav");
+    panel.record(dir.join("m.new.wav"), dest.clone(), 1_000);
+    worker.step();
+    audio.apply(MixdownCmd::Record(true));
+    audio.record(&[[0.5, 0.5]; 2_000]);
+    audio.apply(MixdownCmd::Record(false));
+    panel.send(Order::Finish);
+    while worker.step() {}
+    assert_eq!(panel.notes(), vec![MixNote::Stored { path: dest.clone(), frames: 2_000 }]);
+    panel.record(dir.join("m.new.wav"), dest.clone(), 1_000);
+    worker.step();
+    drop(audio);
+    for _ in 0..10 {
+        worker.step();
+    }
+    assert!(worker.done(), "the worker ends once the output is gone");
+    assert_eq!(panel.notes(), vec![MixNote::Empty]);
+    let kept = reel_dsp::wav::read(&std::fs::read(&dest).unwrap()).unwrap();
+    assert_eq!(kept.frames.len(), 2_000, "an empty take leaves the kept mixdown alone");
+    assert!(!dir.join("m.new.wav").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_second_playback_is_heard_from_its_start() {
+    let dir = temp("replay");
+    let shared = MixShared::new();
+    let (panel, mut audio, mut worker) = mixdown_link(1_000, shared.clone());
+    let dest = dir.join("m.wav");
+    panel.record(dir.join("m.new.wav"), dest.clone(), 1_000);
+    worker.step();
+    audio.apply(MixdownCmd::Record(true));
+    audio.record(&[[0.25, 0.25]; 800]);
+    audio.apply(MixdownCmd::Record(false));
+    panel.send(Order::Finish);
+    while worker.step() {}
+    let mut play = |audio: &mut reel_core::mixdown::MixdownAudio| {
+        panel.play(dest.clone());
+        audio.apply(MixdownCmd::Play(true));
+        let mut heard = 0;
+        for _ in 0..10 {
+            let mut out = [[0.0f32; 2]; 256];
+            audio.play(&mut out);
+            heard += out.iter().filter(|f| f[0] == 0.25).count();
+            worker.step();
+        }
+        heard
+    };
+    assert_eq!(play(&mut audio), 800);
+    assert!(!shared.playing.load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!(play(&mut audio), 800, "the second playback is not cut off by the first one's end");
     let _ = std::fs::remove_dir_all(&dir);
 }
