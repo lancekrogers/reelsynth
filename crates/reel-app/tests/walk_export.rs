@@ -93,7 +93,8 @@ fn master_and_export() {
     menu_row(&mut w, "mixdowns", "Mixdowns: record what you hear");
     let kept = reel_app::panel::mixdown::path(&w.p.model, 0).unwrap();
     let dir = kept.parent().unwrap().display().to_string();
-    assert!(w.shows(&format!("Mixdowns are kept in {dir}")), "where mixdowns live is on screen");
+    assert!(w.shows(&format!("Kept in {dir}")), "where mixdowns live is on screen");
+    assert!(w.shows("master effect and drive the tape never gets"), "what a mixdown holds is said");
     w.step("record", "Record mixdown 1", Press::Row("Record mixdown 1"));
     assert!(w.p.model.mixdown.recording, "{}", w.p.model.status);
     assert!(w.shows("MIXDOWN 1 REC"), "the readout says a mixdown is recording");

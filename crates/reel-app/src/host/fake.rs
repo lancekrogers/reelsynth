@@ -152,6 +152,12 @@ impl Host for FakeHost {
         f.opened.push(opts.clone());
         f.backend = None;
         f.senders = None;
+        f.mixdown = None;
+        if let Some(mut w) = f.mix_worker.take() {
+            while !w.done() {
+                w.step();
+            }
+        }
         let device = match &opts.device {
             Some(id) => f.lists.outputs.iter().find(|d| &d.id == id).cloned(),
             None => f.lists.outputs.first().cloned(),

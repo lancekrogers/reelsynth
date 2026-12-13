@@ -112,7 +112,7 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
     out.push((Item::Here, row(format!("Export here{new}"), &files(d).join(", "))));
     out.push((Item::Name, row(format!("Name: {}", d.name), "tap to change")));
     if let Some(parent) = d.folder.parent() {
-        out.push((Item::Up, row(format!("Up to {}", parent.display()), "")));
+        out.push((Item::Up, row(format!("Up to {}", pretty(parent)), "")));
     }
     let subs = subfolders(&d.folder);
     if !subs.is_empty() {
@@ -222,10 +222,19 @@ fn write(m: &mut Model, d: &ExportDialog) -> Result<(String, Format), String> {
                 return Err("the tape is empty: record something first".into());
             }
             for (t, name) in files(d).iter().enumerate() {
-                let frames = reel_core::bounce::track(&m.tape.tape, t, end)?;
-                let p = free_path(&d.folder, name);
-                put(&p, &frames, reel_tape::RATE, true)?;
-                written.push(p);
+                let done = reel_core::bounce::track(&m.tape.tape, t, end).and_then(|frames| {
+                    let p = free_path(&d.folder, name);
+                    put(&p, &frames, reel_tape::RATE, true).map(|_| p)
+                });
+                match done {
+                    Ok(p) => written.push(p),
+                    Err(e) if written.is_empty() => return Err(e),
+                    Err(e) => {
+                        m.last_export = written.clone();
+                        let names: Vec<String> = written.iter().map(|p| pretty(p)).collect();
+                        return Err(format!("{e}; written before it: {}", names.join(", ")));
+                    }
+                }
             }
             Format::Float
         }
@@ -265,7 +274,12 @@ pub fn clean(name: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    s.trim_start_matches('.').chars().take(80).collect()
+    let s = s.trim_start_matches('.');
+    let s = match s.len().checked_sub(4) {
+        Some(i) if s.is_char_boundary(i) && s[i..].eq_ignore_ascii_case(".wav") => s[..i].trim_end(),
+        _ => s,
+    };
+    s.chars().take(80).collect()
 }
 
 /// Renames the last single export to `name` in its folder; never over another file.
@@ -281,7 +295,12 @@ pub fn rename_last(m: &mut Model, name: String) {
     }
     let folder = old.parent().unwrap_or(Path::new("")).to_path_buf();
     let new = folder.join(format!("{clean}.wav"));
-    if new.exists() {
+    if new == old {
+        m.status = format!("It is already called {clean}.wav");
+        return;
+    }
+    let same_but_case = new.to_string_lossy().to_lowercase() == old.to_string_lossy().to_lowercase();
+    if new.exists() && !same_but_case {
         m.status = format!("{} is already there; the export keeps its name", new.display());
         return;
     }

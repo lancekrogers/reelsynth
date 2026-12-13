@@ -16,14 +16,14 @@ Proofs are test function names in `crates/*/tests`.
 
 | Status | Rows |
 | --- | --- |
-| done | 108 |
-| partial | 14 |
-| later | 52 |
+| done | 117 |
+| partial | 11 |
+| later | 46 |
 | out | 9 |
 | unconfirmed | 9 |
 | **total** | **192** |
 
-Of the `later` rows, 10 are planned in this version, 42 come after it, and 0 are not yet placed.
+Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
@@ -43,7 +43,7 @@ Of the `later` rows, 10 are planned in this version, 42 come after it, and 0 are
 | M12 | Change only the engine, keeping envelope, effect and modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `play_a_sound_and_change_it` | SHIFT then T1 opens the engine chooser |
 | M13 | Load a whole sound into a slot | done | `the_sound_chooser_loads_a_whole_sound_into_the_key`; `save_and_load_round_trip_exactly` | SHIFT then a sound key lists the starting and saved sounds |
 | M14 | Choosers for the effect and the modulator | done | `every_screen_renders_at_three_sizes_and_its_text_fits`; `every_effect_and_modulator_names_its_encoders_in_plain_words`; `add_an_effect_and_a_modulator_and_hear_them` | SHIFT then T3 or T4, or MENU 'Choose the effect'; choosing switches it on |
-| M15 | Nothing to save by hand: tape and sounds are kept as they change | partial | `saved_tape_loads_into_a_new_instance_identically` | Tapes save atomically; autosave of everything in mix-and-output work |
+| M15 | Nothing to save by hand: tape and sounds are kept as they change | done | `a_killed_app_loses_nothing`; `quit_and_come_back`; `quitting_while_recording_keeps_the_take` | Settings, sounds and the mix a second after each change and on quit; tapes after each take and edit; a killed process recovers its take and mixdown |
 | M16 | Save a sound by holding its key; the copy is named from the date and time | done | `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `a_save_without_a_name_is_named_from_the_date_and_time` | Hold the key 2 s, or MENU 'Save this sound'; the name uses UTC |
 
 ## Panel and hardware
@@ -233,7 +233,7 @@ Of the `later` rows, 10 are planned in this version, 42 come after it, and 0 are
 | K2 | Track mute | done | `level_pan_and_mute_act_on_their_own_track_only`; `mix_four_tracks` | SHIFT then T1-T4 on the mixer page, or MENU |
 | K3 | Three-band EQ with an amount; amount at zero bypasses | done | `each_eq_band_reaches_its_gain_at_its_centre`; `eq_at_amount_zero_or_flat_is_bit_transparent_and_a_switched_off_band_is_flat`; `mix_four_tracks` | Low shelf 120 Hz, mid peak 1.2 kHz, high shelf 6 kHz, 12 dB either way; amount scales all three, fully down takes the EQ out |
 | K4 | EQ band on and off | done | `eq_at_amount_zero_or_flat_is_bit_transparent_and_a_switched_off_band_is_flat`; `every_menu_task_runs_and_leaves_a_status` | SHIFT then T1-T3 on the EQ page, or MENU |
-| K5 | Master effect: not on the tape, included in a mixdown | later |  | Mix-and-output work |
+| K5 | Master effect: not on the tape, included in a mixdown | done | `a_recorded_mixdown_equals_the_offline_one`; `master_and_export` | The master effect is after the tape; exported tracks are the raw tape |
 | K6 | Master out: left, right, drive, release, linked stereo | done | `drive_reduces_more_as_it_rises_holds_the_ceiling_and_pumps_with_a_long_release`; `the_master_drive_and_eq_reach_the_output`; `mix_four_tracks` | SHIFT row: both levels and the link |
 | K7 | How the master drive works | done | `drive_reduces_more_as_it_rises_holds_the_ceiling_and_pumps_with_a_long_release` | Chosen (device unconfirmed): a lift of up to 24 dB into a peak limiter with a ceiling of -1 dB and a 20 ms to 2 s release, so long releases pump |
 | K8 | Signal path screen warns when a level on the path is zero | done | `the_sound_path_names_every_level_at_zero`; `mix_four_tracks` | The stages from the keys to the output; each one at zero is red and named in the top line |
@@ -242,12 +242,12 @@ Of the `later` rows, 10 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| O1 | Mixdown: start, stop, prepare another; two six-minute recordings kept | later |  | Mix-and-output work |
-| O2 | A mixdown includes EQ, master effect and drive | later |  | Mix-and-output work |
-| O3 | Export the four tracks as separate files | later |  | Mix-and-output work |
+| O1 | Mixdown: start, stop, prepare another; two six-minute recordings kept | done | `master_and_export`; `a_mixdown_stops_at_its_longest_and_plays_back` | MENU, then Mixdowns; recording over a kept one asks |
+| O2 | A mixdown includes EQ, master effect and drive | done | `a_recorded_mixdown_equals_the_offline_one`; `master_and_export` | Within -90 dB of the offline render |
+| O3 | Export the four tracks as separate files | done | `master_and_export` | Four WAV files, 32-bit float |
 | O4 | Transmit the mix by radio | out |  | No radio (H7) |
 | O5 | Multichannel audio of the tracks | later |  | After the first version |
-| O6 | Track files are the raw tape | later |  | Mix-and-output work |
+| O6 | Track files are the raw tape | done | `master_and_export` | Each exported track equals the tape's samples exactly |
 
 ## MIDI and connections
 
@@ -270,10 +270,10 @@ Of the `later` rows, 10 are planned in this version, 42 come after it, and 0 are
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| F1 | Sounds, tapes and mixdowns are files | partial | `saved_tape_loads_into_a_new_instance_identically`; `save_and_load_round_trip_exactly` | Mixdowns in mix-and-output work |
+| F1 | Sounds, tapes and mixdowns are files | done | `master_and_export`; `saved_tape_loads_into_a_new_instance_identically`; `save_and_load_round_trip_exactly` | Sounds and tapes in the data folder, mixdowns as WAV, exports where chosen |
 | F2 | A sound file carries its settings | partial | `save_and_load_round_trip_exactly`; `unknown_lines_are_kept_when_the_file_is_written_again`; `files_this_version_cannot_read_are_reported_and_left_alone` | Our own text format, versioned |
 | F3 | Name length | partial | `file_names_stay_in_the_folder_and_never_collide` | Up to 40 characters (the device allows 10) |
-| F4 | Folders: synth and drum sounds (own and saved copies), tapes, mixdowns | partial | `file_names_stay_in_the_folder_and_never_collide`; `eight_tapes_list_create_rename_and_erase` | Sound folders are passed in; mixdowns in mix-and-output work |
+| F4 | Folders: synth and drum sounds (own and saved copies), tapes, mixdowns | done | `master_and_export`; `eight_tapes_list_create_rename_and_erase`; `file_names_stay_in_the_folder_and_never_collide` | Slots, saved sounds, tapes and mixdowns in the data folder |
 | F5 | Moving files to and from the instrument | out |  | The files are on the computer already |
 | F6 | Reading the hardware's sound files | later |  | After the first version: patch-file import |
 | F7 | File formats for tapes and mixdowns | unconfirmed |  | Chosen: our own chunk files for tapes, WAV for export |
@@ -295,4 +295,4 @@ Of the `later` rows, 10 are planned in this version, 42 come after it, and 0 are
 | U11 | Feedback on every encoder step | done | `turning_past_a_limit_says_so_and_stepped_values_move_one_state` | Every step shows the new value; a turn at a limit says so |
 | U12 | Waveform with slice markers | done | `make_a_drum_kit` | The drum sampler draws its recording with the chosen key's in and out in the encoders' colours, other keys' slices faint |
 | U13 | A screen and keys sized for the computer | done | `every_touch_target_is_at_least_44_points`; `menu_rows_fit_and_are_tall_enough_at_every_size` | Targets of at least 44 points at 1280x800, 800x480 and 400x800 (black keys excepted, decisions) |
-| U14 | Normal file dialogs | later |  | Mix-and-output work |
+| U14 | Normal file dialogs | done | `master_and_export` | An export dialog in the panel (works by touch): folders, name, never overwrites, full path shown |

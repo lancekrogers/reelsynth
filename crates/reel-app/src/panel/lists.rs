@@ -150,10 +150,10 @@ pub fn toggle_menu(m: &mut Model) {
             Overlay::Choose { .. } => "Closed; nothing changed".into(),
             Overlay::Tapes { .. } => "Tapes closed".into(),
             Overlay::Mixdown { .. } => "Mixdowns closed".into(),
-            Overlay::Export { .. } => {
-                m.export = None;
-                "Nothing exported".into()
-            }
+            Overlay::Export { .. } => match m.export.take() {
+                Some(d) if !d.done.is_empty() => "Export closed; MENU, then Rename the last export renames it".into(),
+                _ => "Nothing exported".into(),
+            },
             Overlay::Files { .. } => {
                 super::sampling::close(m);
                 "Files closed".into()

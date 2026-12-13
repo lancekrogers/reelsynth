@@ -171,6 +171,7 @@ fn channels(m: &Model) -> String {
 /// replaced by another.
 pub fn apply_output(m: &mut Model) {
     let opts = OutputOptions { device: m.settings.get("output.device").map(str::to_string), buffer_frames: buffer(m) };
+    super::mixdown::output_changing(m);
     m.audio = m.host.open_output(&opts);
     m.sent_slices = [None; reel_dsp::sampler::SLICES];
     m.samples.clear();

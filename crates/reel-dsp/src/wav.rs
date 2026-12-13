@@ -113,10 +113,14 @@ fn export(path: &Path, frames: &[Frame], rate: u32, over: bool) -> io::Result<Ex
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = path.with_file_name(format!(".{name}.part"));
-    let mut file = std::fs::File::create(&tmp)?;
-    file.write_all(&b)?;
-    file.sync_all()?;
-    drop(file);
+    let written = std::fs::File::create(&tmp).and_then(|mut file| {
+        file.write_all(&b)?;
+        file.sync_all()
+    });
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
     let placed = match std::fs::hard_link(&tmp, path) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists && !path.exists() => std::fs::rename(&tmp, path),
         other => other,

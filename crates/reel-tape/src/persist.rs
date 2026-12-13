@@ -169,7 +169,7 @@ impl Tape {
     pub fn remove_unused(&self, report: &LoadReport) -> Result<(usize, u64), TapeError> {
         let Some(folder) = self.folder.clone() else { return Ok((0, 0)) };
         let listing = |e| TapeError::io("listing chunks", e);
-        if !report.problems.is_empty() || !pass_files(&folder).map_err(listing)?.is_empty() {
+        if !report.problems.is_empty() || !pass_files(&folder).map_err(listing)?.is_empty() || damaged(&folder) {
             return Ok((0, 0));
         }
         let referenced: HashSet<ChunkId> = self.to_manifest().chunks().into_iter().collect();
@@ -190,6 +190,11 @@ impl Tape {
             }
         }
         Ok((n, bytes))
+    }
+
+    /// Whether a damaged manifest was ever put aside in `folder`.
+    pub fn damaged_manifest(&self) -> bool {
+        self.folder.as_deref().is_some_and(damaged)
     }
 
     pub fn to_manifest(&self) -> Manifest {
@@ -325,4 +330,15 @@ impl Tapes {
         let folder = self.folder(id)?;
         fs::remove_dir_all(&folder).map_err(|e| TapeError::io(format!("erasing {}", folder.display()), e))
     }
+}
+
+/// A manifest put aside as damaged may name audio the current one does not: while one is in the
+/// folder nothing is cleared.
+fn damaged(folder: &Path) -> bool {
+    fs::read_dir(folder).is_ok_and(|rd| {
+        rd.flatten().any(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            n.starts_with(MANIFEST_FILE) && n.contains(BAD_SUFFIX)
+        })
+    })
 }

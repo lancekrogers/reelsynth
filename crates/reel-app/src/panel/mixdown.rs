@@ -25,6 +25,8 @@ pub struct MixdownState {
     pub asking: bool,
     /// Rate of the recording under way.
     rate: u32,
+    /// The number of the playback under way.
+    play: u64,
 }
 
 /// What a row of the mixdown list does.
@@ -68,6 +70,7 @@ fn length(m: &Model, slot: usize) -> Option<String> {
 /// Opens the mixdown list.
 pub fn open(m: &mut Model) {
     m.help = false;
+    m.mixdown.asking = false;
     m.overlay = Some(Overlay::Mixdown { sel: 0 });
     let first = entries(m).iter().position(|(i, r)| *i != Item::Info && !r.heading).unwrap_or(0);
     m.overlay = Some(Overlay::Mixdown { sel: first });
@@ -96,12 +99,12 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
         out.push((Item::Info, ListRow::heading("Storing the mixdown...")));
     } else if d.asking {
         let len = held.clone().unwrap_or_default();
-        out.push((Item::Overwrite(true), row(format!("Yes: record over mixdown {n} ({len})"), "it is replaced")));
         out.push((Item::Overwrite(false), row(format!("No: keep mixdown {n}"), "")));
+        out.push((Item::Overwrite(true), row(format!("Yes: record over mixdown {n} ({len})"), "it is replaced")));
     } else {
         out.push((Item::Record, row(format!("Record mixdown {n}: everything heard from now"), "up to 6:00")));
     }
-    if held.is_some() && !d.recording {
+    if held.is_some() && !d.recording && !d.storing {
         if d.playing {
             out.push((Item::StopPlaying, row(format!("Stop playing mixdown {n}"), "")));
         } else {
@@ -119,7 +122,11 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
     out.push((Item::ExportTracks, row("Export the four tracks as WAV files".into(), "choose where")));
     if let Some(p) = path(m, d.slot) {
         let dir = p.parent().unwrap_or(Path::new("")).to_path_buf();
-        out.push((Item::Info, ListRow::tall(&format!("Mixdowns are kept in {}", super::export::pretty(&dir)))));
+        let text = format!(
+            "A mixdown holds what the master out plays, with the EQ, master effect and drive the tape never gets. Kept in {}",
+            super::export::pretty(&dir)
+        );
+        out.push((Item::Info, ListRow::tall(&text)));
     }
     out
 }
@@ -134,6 +141,8 @@ pub fn run(m: &mut Model, item: Item) {
         Item::Info => {}
         Item::Record if stored(m, m.mixdown.slot).is_some() => {
             m.mixdown.asking = true;
+            let no = entries(m).iter().position(|(i, _)| *i == Item::Overwrite(false)).unwrap_or(0);
+            m.overlay = Some(Overlay::Mixdown { sel: no });
             m.status = format!("Mixdown {} holds a recording: record over it?", m.mixdown.slot + 1);
         }
         Item::Record | Item::Overwrite(true) => start(m),
@@ -220,7 +229,7 @@ fn play(m: &mut Model) {
         m.status = "This mixdown was recorded at another rate; export it to hear it elsewhere".into();
         return;
     }
-    md.play(p);
+    m.mixdown.play = md.play(p);
     m.send(Command::Mixdown(MixdownCmd::Play(true)));
     m.mixdown.playing = true;
     m.status = format!("Playing mixdown {}", m.mixdown.slot + 1);
@@ -251,7 +260,7 @@ pub fn tick(m: &mut Model) {
         stop(m);
         m.status = format!("Mixdown {} reached 6:00 and stopped; storing it", m.mixdown.slot + 1);
     }
-    if m.mixdown.playing && !md.shared.playing.load(Relaxed) {
+    if m.mixdown.playing && md.ended(m.mixdown.play) {
         m.mixdown.playing = false;
         m.status = format!("Mixdown {} played to its end", m.mixdown.slot + 1);
     }
@@ -283,6 +292,18 @@ pub fn tick(m: &mut Model) {
             }
         }
     }
+}
+
+/// The output is about to close and open again: a mixdown being recorded is stored by the
+/// close, and playback ends.
+pub fn output_changing(m: &mut Model) {
+    let d = &mut m.mixdown;
+    if d.recording || d.storing {
+        m.status = format!("The output changed: mixdown {} is stored as far as it got", d.slot + 1);
+    }
+    d.recording = false;
+    d.storing = false;
+    d.playing = false;
 }
 
 /// What the readout adds while a mixdown records or plays.
@@ -318,6 +339,7 @@ pub fn restore(m: &mut Model) -> Vec<String> {
             continue;
         }
         notes.push(match repair(&temp, &dest) {
+            Ok(0) => continue,
             Ok(frames) => {
                 let rate = stored(m, slot).map_or(48_000, |(_, r)| r);
                 let len = clock(frames as f64 * reel_tape::RATE as f64 / rate as f64);

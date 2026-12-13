@@ -242,9 +242,28 @@ fn unused_chunks_go_only_when_nothing_could_still_need_them() {
     let manifest = folder.join(MANIFEST_FILE);
     let text = fs::read_to_string(&manifest).unwrap();
     fs::write(&manifest, text.replace("take 0 ", "take x ")).unwrap();
-    let (t3, report) = Tape::open(&folder).unwrap();
+    let (mut t3, report) = Tape::open(&folder).unwrap();
     assert_eq!(t3.remove_unused(&report).unwrap(), (0, 0), "a damaged manifest deletes nothing");
     assert!(t3.store().ids().unwrap().contains(&orphan));
+    t3.head = 1_000.0;
+    t3.save().unwrap();
+    let (t3, report) = Tape::open(&folder).unwrap();
+    assert!(report.problems.is_empty() && t3.damaged_manifest());
+    assert_eq!(
+        t3.remove_unused(&report).unwrap(),
+        (0, 0),
+        "nor does the clean start after it, while the damaged one is kept"
+    );
+    assert_eq!(t3.store().ids().unwrap().len(), kept.len() + 1);
+    let bad: Vec<_> = fs::read_dir(&folder)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().contains(".bad"))
+        .collect();
+    for p in bad {
+        fs::remove_file(p).unwrap();
+    }
     fs::write(&manifest, &text).unwrap();
 
     let (t4, report) = Tape::open(&folder).unwrap();

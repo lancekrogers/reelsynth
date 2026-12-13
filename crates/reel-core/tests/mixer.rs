@@ -209,6 +209,19 @@ fn an_unfinished_mixdown_is_repaired_from_what_it_holds() {
     let back = reel_dsp::wav::read(&std::fs::read(&dest).unwrap()).unwrap();
     assert_eq!(back.frames, ramp, "every frame written comes back");
     assert!(repair(&dir.join("missing.wav"), &dest).is_err());
+    let empty = dir.join("empty.new.wav");
+    std::fs::write(&empty, reel_dsp::wav::header(true, 32, OUT, 0)).unwrap();
+    assert_eq!(repair(&empty, &dest).unwrap(), 0);
+    assert!(!empty.exists(), "a mixdown cut short before any audio is removed");
+    assert_eq!(reel_dsp::wav::read(&std::fs::read(&dest).unwrap()).unwrap().frames, ramp, "and the kept one stays");
+    let short = dir.join("short.new.wav");
+    std::fs::write(&short, b"RIFF").unwrap();
+    assert_eq!(repair(&short, &dest).unwrap(), 0);
+    assert!(!short.exists());
+    let junk = dir.join("junk.new.wav");
+    std::fs::write(&junk, vec![7u8; 400]).unwrap();
+    assert!(repair(&junk, &dest).is_err());
+    assert!(!junk.exists() && dir.join("junk.new.wav.bad").exists(), "a file that is not a mixdown is set aside once");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

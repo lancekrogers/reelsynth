@@ -198,13 +198,23 @@ impl MixdownPanel {
     /// Starts writing a mixdown; send `MixdownCmd::Record(true)` to the callback after it.
     pub fn record(&self, temp: PathBuf, dest: PathBuf, rate: u32) {
         let take = self.shared.takes.load(Acquire) + 1;
+        self.shared.full.store(false, Release);
         self.send(Order::Record { temp, dest, rate, take });
     }
 
     /// Starts reading a mixdown out; send `MixdownCmd::Play(true)` to the callback after it.
-    pub fn play(&self, path: PathBuf) {
+    /// Returns the playback's number: it has ended once `play_ended` reaches it.
+    pub fn play(&self, path: PathBuf) -> u64 {
         let play = self.shared.plays.load(Acquire) + 1;
         self.send(Order::Play { path, play });
+        play
+    }
+
+    /// Whether playback `play` has been heard to its end: the callback started it, the worker
+    /// sent its last frame and the callback has played them all.
+    pub fn ended(&self, play: u64) -> bool {
+        let s = &self.shared;
+        s.play_ended.load(Acquire) >= play && s.plays.load(Acquire) >= play && !s.playing.load(Acquire)
     }
 
     pub fn notes(&self) -> Vec<MixNote> {
@@ -437,15 +447,25 @@ fn finish(mut w: Writing) -> MixNote {
 }
 
 /// Makes a mixdown file that a crash left unfinished whole again: its header is set from what
-/// the file holds and it is moved to `dest`. Returns its frames.
+/// the file holds and it is moved to `dest`. Returns its frames. One that holds no audio is
+/// removed and `dest` is left as it was; one that is not a mixdown is renamed `.bad`.
 pub fn repair(temp: &Path, dest: &Path) -> io::Result<u64> {
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(temp)?;
     let len = f.metadata()?.len();
     let mut head = [0u8; 44];
+    if len < HEADER + 8 {
+        drop(f);
+        std::fs::remove_file(temp)?;
+        return Ok(0);
+    }
     f.read_exact(&mut head)?;
     let rate = u32::from_le_bytes([head[24], head[25], head[26], head[27]]);
     if &head[0..4] != b"RIFF" || rate == 0 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "not a mixdown file"));
+        drop(f);
+        let mut bad = temp.as_os_str().to_owned();
+        bad.push(".bad");
+        std::fs::rename(temp, &bad)?;
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "not a mixdown file; kept with .bad on its name"));
     }
     let frames = len.saturating_sub(HEADER) / 8;
     f.set_len(HEADER + frames * 8)?;
