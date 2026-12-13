@@ -327,3 +327,56 @@ fn a_new_output_keeps_the_loop() {
     let l = b.m.tape.live;
     assert_eq!((l.loop_in, l.loop_out, l.looping), before);
 }
+
+#[test]
+fn stop_during_the_count_in_leaves_the_track_free_to_edit() {
+    let mut b = tape_bench("te-count-stop");
+    b.record(0, 0.3);
+    run_cmd(&mut b.m, Cmd::CountIn);
+    b.press(Control::ToStart);
+    b.press(Control::Rec);
+    b.press(Control::Play);
+    b.pull(0.3);
+    b.press(Control::Stop);
+    b.settle();
+    assert!(!b.m.tape.writing());
+    b.press(Control::Split);
+    assert!(!b.m.status.contains("stored"), "{}", b.m.status);
+}
+
+#[test]
+fn lift_all_waits_while_any_track_is_being_stored() {
+    let mut b = tape_bench("te-lift-all-wait");
+    b.record(0, 0.3);
+    b.press(Control::ToStart);
+    b.press(Control::T(1));
+    b.press(Control::Rec);
+    b.pull(0.02);
+    b.press(Control::Play);
+    b.pull(0.3);
+    b.press(Control::Stop);
+    b.press(Control::T(0));
+    b.shifted(Control::Lift);
+    assert!(b.m.status.contains("still being stored"), "{}", b.m.status);
+    assert_eq!(b.takes(0).len(), 1);
+    b.settle();
+}
+
+#[test]
+fn loading_a_tape_puts_back_a_recording_a_crash_cut_short() {
+    let mut b = tape_bench("te-load-recover");
+    b.record(0, 0.3);
+    let first = b.m.tape.id.clone().unwrap();
+    run_cmd(&mut b.m, Cmd::Tapes);
+    browser::run(&mut b.m, Item::New);
+    let folder = b.tmp.0.join("data/tapes").join(&first);
+    let (mut t, _) = reel_tape::Tape::open(&folder).unwrap();
+    let mut pass = reel_tape::pass::PassFile::create(&folder, 1).unwrap();
+    pass.write(100, &[[0.5, 0.5]; 400]).unwrap();
+    pass.sync().unwrap();
+    drop(pass);
+    t.save().unwrap();
+    browser::run(&mut b.m, Item::Load(first));
+    assert!(b.m.status.contains("Recovered"), "{}", b.m.status);
+    assert_eq!(b.takes(1).len(), 1);
+}

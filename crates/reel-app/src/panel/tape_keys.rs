@@ -191,6 +191,9 @@ fn stop(m: &mut Model) {
     let l = m.tape.live;
     if l.rolling() || l.recording.is_some() || l.armed.is_some() || m.tape.wind.is_some() {
         send(m, TapeCmd::Stop);
+        if l.state == COUNT_IN {
+            m.tape.watch_off();
+        }
         m.tape.wind = None;
         m.tape.wind_latched = false;
         m.tape.live.state = STOPPED;
@@ -350,8 +353,8 @@ fn edit(m: &mut Model, c: Control, shift: bool) {
     let t = track(m);
     let every =
         shift && c == Control::Lift || c == Control::Drop && m.tape.tape.lifted().is_some_and(|l| l.several_tracks());
-    if let Some(k) = m.tape.live.recording.filter(|_| every) {
-        m.status = format!("Track {} is recording: stop first", k + 1);
+    if let Some(k) = m.tape.live.recording.or(m.tape.writing_track()).filter(|_| every) {
+        m.status = format!("Track {} is recording or still being stored: stop first, then a moment", k + 1);
         return;
     }
     if recording_here(m, t) {

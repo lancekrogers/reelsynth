@@ -3,7 +3,7 @@ use super::screens::Encoder;
 use super::types::{Hue, Mode};
 use reel_core::Command;
 use reel_tape::live::{COUNT_IN, EDGE_END, LivePanel, PLAYING};
-use reel_tape::{RATE, Tape, TapeCmd, TapeInfo, Tapes, WriterNote};
+use reel_tape::{LoadReport, RATE, Tape, TapeCmd, TapeInfo, Tapes, WriterNote};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -186,16 +186,7 @@ pub fn open(m: &mut Model) -> Option<String> {
     let loaded = Tapes::open(&home).and_then(|t| t.load(&id));
     match loaded {
         Ok((mut tape, report)) => {
-            let mut notes = report.problems.clone();
-            for p in &report.passes {
-                match tape.recover(p) {
-                    Ok(Some((t, a, b))) => {
-                        notes.push(format!("Recovered {} of track {} left by a crash", clock((b - a) as f64), t + 1))
-                    }
-                    Ok(None) => {}
-                    Err(e) => notes.push(format!("A recording left by a crash could not be recovered: {e}")),
-                }
-            }
+            let notes = recover(&mut tape, &report);
             m.tape.live.head = tape.head.clamp(0.0, tape.capacity as f64);
             m.tape.tape = tape;
             m.tape.id = Some(id);
@@ -203,6 +194,21 @@ pub fn open(m: &mut Model) -> Option<String> {
         }
         Err(e) => Some(format!("The tape could not be opened ({e}); a new one starts when you record")),
     }
+}
+
+/// Puts back recordings a crash cut short; returns what to say about the load.
+pub(super) fn recover(tape: &mut Tape, report: &LoadReport) -> Vec<String> {
+    let mut notes = report.problems.clone();
+    for p in &report.passes {
+        match tape.recover(p) {
+            Ok(Some((t, a, b))) => {
+                notes.push(format!("Recovered {} of track {} left by a crash", clock((b - a) as f64), t + 1))
+            }
+            Ok(None) => {}
+            Err(e) => notes.push(format!("A recording left by a crash could not be recovered: {e}")),
+        }
+    }
+    notes
 }
 
 /// Gives the tape a folder on disk before the first recording.
@@ -228,6 +234,9 @@ pub(super) fn ensure_disk(m: &mut Model) -> Result<(), String> {
 
 /// Hands the tape and the transport settings to a newly opened output.
 pub fn attach(m: &mut Model) {
+    if m.tape.live.recording.is_none() {
+        m.tape.watch_off();
+    }
     let Some(l) = link(m) else { return };
     let t = &m.tape.tape;
     l.set_tape(t.shared_store(), t.snapshot(), t.capacity, t.folder().map(|p| p.to_path_buf()));

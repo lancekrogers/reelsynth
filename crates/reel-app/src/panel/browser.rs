@@ -168,12 +168,12 @@ fn load(m: &mut Model, id: &str) {
     let started = Instant::now();
     let loaded = tapes(m).and_then(|t| t.load(id).map_err(|e| e.to_string()));
     match loaded {
-        Ok((tape, report)) => {
+        Ok((mut tape, report)) => {
+            let found = super::tape::recover(&mut tape, &report);
             switch(m, Some(id.to_string()), tape);
             let ms = started.elapsed().as_secs_f64() * 1000.0;
             m.tape.switch_ms = Some(ms);
-            let notes =
-                if report.problems.is_empty() { String::new() } else { format!("; {}", report.problems.join("; ")) };
+            let notes = if found.is_empty() { String::new() } else { format!("; {}", found.join("; ")) };
             m.status = format!("Loaded {} in {ms:.0} ms{notes}", tape_name(m));
         }
         Err(e) => m.status = format!("That tape could not be loaded: {e}"),
