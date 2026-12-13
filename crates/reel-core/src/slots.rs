@@ -93,46 +93,50 @@ impl Bank {
         &self.slots[self.selected].sound
     }
 
-    fn get(&mut self, i: usize) -> &mut Slot {
-        &mut self.slots[i.min(SLOTS - 1)]
+    fn get(&mut self, i: usize) -> Result<&mut Slot, PresetError> {
+        self.slots.get_mut(i).ok_or(PresetError::NoSuchSlot(i))
     }
 
     /// Changes the selected sound in place, such as an encoder turn.
     pub fn edit(&mut self, f: impl FnOnce(&mut Sound)) {
         let i = self.selected;
-        f(&mut self.get(i).sound);
+        f(&mut self.slots[i].sound);
     }
 
     /// Puts a whole sound into slot `i`; it becomes the slot's saved state too.
-    pub fn load(&mut self, i: usize, sound: Sound, file: Option<PathBuf>) {
-        let slot = self.get(i);
+    pub fn load(&mut self, i: usize, sound: Sound, file: Option<PathBuf>) -> Result<(), PresetError> {
+        let slot = self.get(i)?;
         slot.saved = sound.clone();
         slot.sound = sound;
         slot.file = file;
+        Ok(())
     }
 
     /// Changes only the engine of slot `i`, keeping envelope, effect, modulator and play mode.
-    pub fn swap_engine(&mut self, i: usize, engine: Kind) {
-        let slot = self.get(i);
+    pub fn swap_engine(&mut self, i: usize, engine: Kind) -> Result<(), PresetError> {
+        let slot = self.get(i)?;
         slot.sound = slot.sound.with_engine(engine);
+        Ok(())
     }
 
     /// Gives slot `i` random engine, effect and modulator values.
-    pub fn randomise(&mut self, i: usize, seed: u64) {
-        let slot = self.get(i);
+    pub fn randomise(&mut self, i: usize, seed: u64) -> Result<(), PresetError> {
+        let slot = self.get(i)?;
         slot.sound = slot.sound.randomised(seed);
+        Ok(())
     }
 
     /// Puts slot `i` back to its last save.
-    pub fn revert(&mut self, i: usize) {
-        let slot = self.get(i);
+    pub fn revert(&mut self, i: usize) -> Result<(), PresetError> {
+        let slot = self.get(i)?;
         slot.sound = slot.saved.clone();
+        Ok(())
     }
 
     /// Renames the sound in slot `i`; saving keeps the name.
     pub fn rename(&mut self, i: usize, name: &str) -> Result<(), PresetError> {
         let name = clean_name(name).ok_or(PresetError::BadName)?;
-        self.get(i).sound.name = name;
+        self.get(i)?.sound.name = name;
         Ok(())
     }
 
@@ -146,7 +150,7 @@ impl Bank {
         name: Option<&str>,
         now: Stamp,
     ) -> Result<PathBuf, PresetError> {
-        let slot = self.get(i);
+        let slot = self.get(i)?;
         let mut sound = slot.sound.clone();
         sound.name = match name {
             Some(n) => clean_name(n).ok_or(PresetError::BadName)?,

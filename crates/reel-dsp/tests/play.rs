@@ -275,3 +275,20 @@ fn bending_below_the_lowest_note_stays_in_tune_at_the_floor() {
     assert!(x.iter().all(|v| v.is_finite()));
     assert_eq!(sy.voice_pitch(0), Some(0.0));
 }
+
+#[test]
+fn bending_above_the_top_note_stays_finite_and_quiet() {
+    for kind in Kind::ALL {
+        for s in demo_settings(kind) {
+            let mut sy = synth(kind, s.params, s.env, Play { bend_range: 24.0, ..Play::default() });
+            let x = run(&mut sy, 0.3, &[(0.0, Act::On(127)), (0.1, Act::Bend(1.0))]);
+            assert!(
+                x.iter().all(|v| v.is_finite()) && peak(&x) < 0.5,
+                "{} {}: peak {}",
+                kind.name(),
+                s.label,
+                peak(&x)
+            );
+        }
+    }
+}

@@ -24,6 +24,7 @@ pub enum PresetError {
         reason: String,
     },
     BadName,
+    NoSuchSlot(usize),
 }
 
 impl fmt::Display for PresetError {
@@ -34,6 +35,7 @@ impl fmt::Display for PresetError {
                 write!(f, "{} line {line}: {reason}; the file was left as it is", path.display())
             }
             PresetError::BadName => write!(f, "a sound needs a name"),
+            PresetError::NoSuchSlot(i) => write!(f, "there is no sound slot {}", i + 1),
         }
     }
 }
@@ -110,15 +112,18 @@ fn module<K: Copy>(words: &[&str], all: &[K], id: fn(K) -> &'static str) -> Resu
     Ok(Module { kind, params: floats::<4>(rest, 0.0, 1.0)?, on })
 }
 
+fn next<'a>(lines: &mut impl Iterator<Item = (usize, &'a str)>) -> Result<(usize, &'a str), (usize, String)> {
+    lines.next().ok_or((0, "the file ends early".to_string()))
+}
+
 /// Reads a sound file. `Err((line, reason))` for anything this version cannot read.
 pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
     let mut lines = text.lines().enumerate().map(|(i, l)| (i + 1, l));
-    let mut next = || lines.next().ok_or((0, "the file ends early".to_string()));
-    let (n, l) = next()?;
+    let (n, l) = next(&mut lines)?;
     if l != MAGIC {
         return Err((n, "not a sound file".into()));
     }
-    let (n, l) = next()?;
+    let (n, l) = next(&mut lines)?;
     let version: u32 =
         l.strip_prefix("version ").and_then(|v| v.parse().ok()).ok_or((n, "missing version".to_string()))?;
     if version > FORMAT_VERSION {
@@ -128,7 +133,7 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
         Sound::new("", reel_dsp::Kind::Fm, [0.0; 4], Env { attack: 0.0, decay: 0.0, sustain: 0.0, release: 0.0 });
     let mut seen = [false; 7];
     loop {
-        let (n, l) = next()?;
+        let (n, l) = next(&mut lines)?;
         let (key, rest) = l.split_once(' ').unwrap_or((l, ""));
         let words: Vec<&str> = rest.split_whitespace().collect();
         let Some(k) = KNOWN.iter().position(|w| *w == key) else {
@@ -137,6 +142,9 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
         };
         if k == 7 {
             if !rest.is_empty() {
+                return Err((n, "text after `end`".into()));
+            }
+            if let Some((n, _)) = lines.find(|(_, l)| !l.trim().is_empty()) {
                 return Err((n, "text after `end`".into()));
             }
             break;

@@ -84,9 +84,9 @@ fn selecting_a_slot_plays_its_sound() {
 #[test]
 fn swapping_the_engine_keeps_envelope_effect_modulator_and_play() {
     let mut bank = Bank::synth();
-    bank.load(2, dressed(), None);
+    bank.load(2, dressed(), None).unwrap();
     let before = bank.slot(2).sound.clone();
-    bank.swap_engine(2, Kind::String);
+    bank.swap_engine(2, Kind::String).unwrap();
     let after = &bank.slot(2).sound;
     assert_eq!(after.engine, Kind::String);
     assert_eq!(after.params, reel_core::default_params(Kind::String));
@@ -106,21 +106,21 @@ fn revert_restores_the_last_save_and_load() {
     bank.select(4);
     let start = bank.sound().clone();
     bank.edit(|s| s.params[0] = 0.01);
-    bank.revert(4);
+    bank.revert(4).unwrap();
     assert_eq!(bank.sound(), &start);
     bank.edit(|s| s.params = [0.3, 0.3, 0.3, 0.3]);
     bank.save(4, &presets, Some("mine"), NOON).unwrap();
     let saved = bank.sound().clone();
-    bank.randomise(4, 9);
-    bank.swap_engine(4, Kind::Phase);
+    bank.randomise(4, 9).unwrap();
+    bank.swap_engine(4, Kind::Phase).unwrap();
     bank.edit(|s| s.env.attack = 2.0);
     assert!(bank.slot(4).changed());
-    bank.revert(4);
+    bank.revert(4).unwrap();
     assert_eq!(bank.sound(), &saved);
     assert!(!bank.slot(4).changed());
-    bank.load(4, dressed(), None);
+    bank.load(4, dressed(), None).unwrap();
     bank.edit(|s| s.params[1] = 0.5);
-    bank.revert(4);
+    bank.revert(4).unwrap();
     assert_eq!(bank.sound(), &dressed());
 }
 
@@ -151,7 +151,7 @@ fn unknown_lines_are_kept_when_the_file_is_written_again() {
     let path = dir.path().join("future.sound");
     fs::write(&path, &text).unwrap();
     let mut bank = Bank::synth();
-    bank.load(0, presets.load(&path).unwrap(), Some(path.clone()));
+    bank.load(0, presets.load(&path).unwrap(), Some(path.clone())).unwrap();
     bank.edit(|s| s.params[0] = 0.75);
     let name = bank.sound().name.clone();
     let again = bank.save(0, &presets, Some(&name), NOON).unwrap();
@@ -176,6 +176,7 @@ fn files_this_version_cannot_read_are_reported_and_left_alone() {
         ("missing.sound", good.replace("envelope", "#envelope")),
         ("cut.sound", good.replace("end\n", "")),
         ("other.sound", "hello\n".into()),
+        ("after.sound", format!("{good}lost line\n")),
     ];
     for (f, t) in &cases {
         fs::write(dir.path().join(f), t).unwrap();
@@ -196,6 +197,7 @@ fn files_this_version_cannot_read_are_reported_and_left_alone() {
     let mut names = files(dir.path());
     names.sort();
     assert_eq!(names.len(), cases.len(), "a file was moved or added: {names:?}");
+    assert!(parse(&format!("{good}\n  \n")).is_ok(), "blank lines after `end` are harmless");
 }
 
 #[test]
@@ -245,6 +247,16 @@ fn file_names_stay_in_the_folder_and_never_collide() {
     assert_eq!(names, ["...", "../up", "LEAD", "Lead", "a/b:c", "lead", "spaced  out"]);
     assert!(matches!(bank.save(1, &presets, Some(" \n\t "), NOON), Err(PresetError::BadName)));
     assert!(matches!(bank.rename(1, ""), Err(PresetError::BadName)));
+    let before = bank.clone();
+    assert!(matches!(bank.rename(8, "x"), Err(PresetError::NoSuchSlot(8))));
+    assert!(matches!(bank.swap_engine(9, Kind::Phase), Err(PresetError::NoSuchSlot(9))));
+    assert!(
+        bank.load(8, Bank::drum().sound().clone(), None).is_err()
+            && bank.revert(8).is_err()
+            && bank.randomise(8, 1).is_err()
+    );
+    assert!(matches!(bank.save(8, &presets, None, NOON), Err(PresetError::NoSuchSlot(8))));
+    assert_eq!(bank, before, "a bad slot number changed a slot");
     bank.rename(1, &"x".repeat(100)).unwrap();
     assert_eq!(bank.slot(1).sound.name.chars().count(), reel_core::NAME_LIMIT);
 }
@@ -268,15 +280,15 @@ fn a_failed_save_leaves_the_slot_as_it_was() {
 #[test]
 fn randomise_stays_in_range_and_keeps_envelope_and_play() {
     let mut bank = Bank::synth();
-    bank.load(0, dressed(), None);
+    bank.load(0, dressed(), None).unwrap();
     let base = bank.slot(0).sound.clone();
-    bank.randomise(0, 1);
+    bank.randomise(0, 1).unwrap();
     let a = bank.slot(0).sound.clone();
-    bank.revert(0);
-    bank.randomise(0, 1);
+    bank.revert(0).unwrap();
+    bank.randomise(0, 1).unwrap();
     assert_eq!(bank.slot(0).sound, a, "the same seed gives the same sound");
-    bank.revert(0);
-    bank.randomise(0, 2);
+    bank.revert(0).unwrap();
+    bank.randomise(0, 2).unwrap();
     assert_ne!(bank.slot(0).sound, a);
     for s in [&a, &bank.slot(0).sound] {
         let all = s.params.iter().chain(&s.effect.params).chain(&s.modulator.params);
