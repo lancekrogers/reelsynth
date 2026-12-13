@@ -12,3 +12,4 @@ midir.workspace = true
 
 [dev-dependencies]
 reel-dsp.workspace = true
+reel-tape.workspace = true

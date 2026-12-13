@@ -31,6 +31,8 @@ pub enum Command {
         play: Play,
     },
     AllNotesOff,
+    /// A command to the tape; the instrument alone ignores it.
+    Tape(reel_tape::TapeCmd),
 }
 
 /// Largest block rendered at once; longer device buffers are rendered in pieces.
@@ -117,6 +119,7 @@ impl Render for Instrument {
                     s.all_notes_off();
                 }
             }
+            Command::Tape(_) => {}
         }
     }
 

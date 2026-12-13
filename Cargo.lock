@@ -2112,6 +2112,7 @@ dependencies = [
  "midir",
  "reel-core",
  "reel-dsp",
+ "reel-tape",
  "rtrb",
 ]
 

@@ -1,6 +1,8 @@
 use reel_audio::{NullBackend, write_converted};
-use reel_core::{Command, Instrument, Sounds};
+use reel_core::{Command, Instrument, Machine, Sounds};
 use reel_dsp::{Play, PlayMode};
+use reel_tape::live::{LiveConfig, link};
+use reel_tape::{Tape, TapeCmd, WriterNote};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -125,4 +127,57 @@ impl Plain for reel_core::Sound {
 
 fn sound_cmd_of(s: &Snap) -> Command {
     Command::Sound { engine: s.engine, params: s.params, env: s.env, play: s.play }
+}
+
+/// Keys played into the tape through the whole callback: a note recorded on track 1 comes back
+/// on playback, and nothing in the callback allocates, counted around each pull only.
+#[test]
+fn recording_the_keys_into_the_tape_allocates_nothing_in_the_callback() {
+    let dir = std::env::temp_dir().join(format!("reelsynth-test-machine-{}", std::process::id()));
+    let mut tape = Tape::create(&dir.join("tape-1"), "machine").unwrap();
+    let (panel, audio, mut workers) = link(LiveConfig::default());
+    panel.set_tape(tape.shared_store(), tape.snapshot(), tape.capacity, tape.folder().map(|p| p.to_path_buf()));
+    let (mut tx, mut backend) = NullBackend::new(Machine::new(48_000.0, audio), 2, 48_000);
+    tx.ui.send(sound_cmd(&Sounds::default().synth.slot(1).sound));
+    let mut out = vec![0.0f32; 256 * 2];
+    let mut total = 0;
+    let mut pull = |backend: &mut NullBackend<Machine>, out: &mut Vec<f32>, workers: &mut reel_tape::live::Workers| {
+        workers.pump();
+        let ((), n) = counted(|| backend.pull_into(out));
+        total += n;
+        out.iter().fold(0.0f32, |m, x| m.max(x.abs()))
+    };
+    for _ in 0..4 {
+        pull(&mut backend, &mut out, &mut workers);
+    }
+    tx.ui.send(Command::Tape(TapeCmd::CountIn { beats: 0, bpm: 120.0 }));
+    tx.ui.send(Command::Tape(TapeCmd::Arm { track: 0, still: false }));
+    tx.ui.send(Command::Tape(TapeCmd::Play { reverse: false }));
+    tx.ui.send(Command::NoteOn { note: 60, velocity: 1.0 });
+    for _ in 0..100 {
+        pull(&mut backend, &mut out, &mut workers);
+    }
+    tx.ui.send(Command::NoteOff { note: 60 });
+    tx.ui.send(Command::Tape(TapeCmd::Stop));
+    for _ in 0..200 {
+        pull(&mut backend, &mut out, &mut workers);
+    }
+    while workers.pump() {}
+    let notes = panel.notes();
+    let Some(WriterNote::Committed { track, start, end, chunk, .. }) = notes.first().cloned() else {
+        panic!("{notes:?}")
+    };
+    assert!(tape.adopt(track, start, end, chunk));
+    panel.set_tracks(tape.snapshot());
+    assert!(end - start > 20_000, "{start}..{end}");
+    tx.ui.send(Command::Tape(TapeCmd::Locate(0.0)));
+    tx.ui.send(Command::Tape(TapeCmd::Play { reverse: false }));
+    let mut heard = 0.0f32;
+    for _ in 0..40 {
+        heard = heard.max(pull(&mut backend, &mut out, &mut workers));
+    }
+    assert_eq!(total, 0, "allocations in the callback while recording into the tape");
+    drop(backend);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(heard > 0.01, "the recorded note was not played back ({heard})");
 }

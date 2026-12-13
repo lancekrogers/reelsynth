@@ -2,7 +2,8 @@
 //! them only through [`Host`]; the app uses [`DeviceHost`], tests use [`FakeHost`].
 
 use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Sender, Senders};
-use reel_core::{Command, Instrument};
+use reel_core::{Command, Machine};
+use reel_tape::live::{LiveConfig, LivePanel, Threads, Workers, link};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -32,6 +33,8 @@ pub trait Host {
     fn take_midi(&mut self) -> Vec<MidiEvent>;
     /// The loudest output sample since the last call.
     fn peak(&mut self) -> f32;
+    /// The panel's end of the tape link of the open output.
+    fn tape(&self) -> Option<Rc<LivePanel>>;
 }
 
 /// Whether a message is on the chosen channel (every channel when none is chosen).
@@ -66,6 +69,8 @@ pub struct DeviceHost {
     aux: Arc<Mutex<Option<Sender<Command>>>>,
     midi: Option<reel_audio::MidiIn>,
     seen: Option<rtrb::Consumer<MidiEvent>>,
+    live: Option<Rc<LivePanel>>,
+    threads: Option<Threads>,
     /// The sound playing, sent again to a newly opened output.
     pub last_sound: Option<Command>,
 }
@@ -90,8 +95,19 @@ impl Host for DeviceHost {
 
     fn open_output(&mut self, opts: &OutputOptions) -> Result<OutputInfo, String> {
         self.close_output();
-        let (senders, output) =
-            reel_audio::start_output(&mut |rate| Instrument::new(rate as f32), opts).map_err(|e| e.to_string())?;
+        let mut made = None;
+        let (senders, output) = reel_audio::start_output(
+            &mut |rate| {
+                let (panel, audio, workers) = link(LiveConfig::default());
+                made = Some((panel, workers));
+                Machine::new(rate as f32, audio)
+            },
+            opts,
+        )
+        .map_err(|e| e.to_string())?;
+        let Some((panel, workers)) = made else { return Err("the output started without a tape".into()) };
+        self.threads = Some(workers.spawn().map_err(|e| format!("starting the tape threads: {e}"))?);
+        self.live = Some(Rc::new(panel));
         let Senders { mut ui, aux } = senders;
         if let Some(s) = self.last_sound {
             ui.send(s);
@@ -111,6 +127,8 @@ impl Host for DeviceHost {
             *slot = None;
         }
         self.output = None;
+        self.live = None;
+        self.threads = None;
     }
 
     fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String> {
@@ -160,18 +178,27 @@ impl Host for DeviceHost {
     fn peak(&mut self) -> f32 {
         self.output.as_ref().map_or(0.0, |o| o.status.take_peak())
     }
+
+    fn tape(&self) -> Option<Rc<LivePanel>> {
+        self.live.clone()
+    }
 }
 
-/// Devices for tests: fixed lists, and an output that renders through the null backend at
-/// 48 kHz when the test pulls audio. Clones share one state.
+/// Devices for tests: fixed lists, and an output that renders through the null backend (at
+/// 48 kHz unless `rate` is set) when the test pulls audio, running the tape's loader and writer
+/// before each block. Clones share one state.
 #[derive(Clone, Default)]
 pub struct FakeHost(pub Rc<RefCell<Fake>>);
 
 #[derive(Default)]
 pub struct Fake {
     pub lists: DeviceLists,
-    pub backend: Option<NullBackend<Instrument>>,
+    pub backend: Option<NullBackend<Machine>>,
     senders: Option<Senders<Command>>,
+    pub workers: Option<Workers>,
+    live: Option<Rc<LivePanel>>,
+    /// Output rate; 0 means 48 kHz.
+    pub rate: u32,
     pub opened: Vec<OutputOptions>,
     pub midi_open: Option<String>,
     pub midi_channel: Option<u8>,
@@ -191,9 +218,24 @@ impl FakeHost {
 
     /// Renders `frames` frames of the open output, interleaved stereo; silence if none is open.
     pub fn render(&self, frames: usize) -> Vec<f32> {
-        match self.0.borrow_mut().backend.as_mut() {
-            Some(b) => b.pull(frames, 256),
-            None => vec![0.0; frames * 2],
+        let mut out = vec![0.0; frames * 2];
+        let mut f = self.0.borrow_mut();
+        let Fake { backend, workers, .. } = &mut *f;
+        if let Some(b) = backend.as_mut() {
+            for chunk in out.chunks_mut(256 * 2) {
+                if let Some(w) = workers.as_mut() {
+                    w.pump();
+                }
+                b.pull_into(chunk);
+            }
+        }
+        out
+    }
+
+    /// Runs the tape's loader and writer until they have nothing left to do.
+    pub fn settle(&self) {
+        if let Some(w) = self.0.borrow_mut().workers.as_mut() {
+            while w.pump() {}
         }
     }
 
@@ -238,7 +280,11 @@ impl Host for FakeHost {
         if f.broken.contains(&device.id) {
             return Err(format!("{} did not start", device.label));
         }
-        let (mut senders, backend) = NullBackend::new(Instrument::new(48_000.0), 2, 48_000);
+        let rate = if f.rate == 0 { 48_000 } else { f.rate };
+        let (panel, audio, workers) = link(LiveConfig::default());
+        let (mut senders, backend) = NullBackend::new(Machine::new(rate as f32, audio), 2, rate);
+        f.workers = Some(workers);
+        f.live = Some(Rc::new(panel));
         if let Some(s) = f.last_sound {
             senders.ui.send(s);
         }
@@ -248,7 +294,7 @@ impl Host for FakeHost {
             host: "fake".into(),
             id: device.id.clone(),
             device: device.label.clone(),
-            sample_rate: 48_000,
+            sample_rate: rate,
             channels: 2,
             format: "f32".into(),
             requested_buffer: opts.buffer_frames.map_or("default".into(), |b| b.to_string()),
@@ -261,6 +307,11 @@ impl Host for FakeHost {
         let mut f = self.0.borrow_mut();
         f.backend = None;
         f.senders = None;
+        f.live = None;
+        if let Some(mut w) = f.workers.take() {
+            while w.pump() {}
+            w.writer.close();
+        }
     }
 
     fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String> {
@@ -298,5 +349,9 @@ impl Host for FakeHost {
 
     fn peak(&mut self) -> f32 {
         self.0.borrow().backend.as_ref().map_or(0.0, |b| b.engine().status().take_peak())
+    }
+
+    fn tape(&self) -> Option<Rc<LivePanel>> {
+        self.0.borrow().live.clone()
     }
 }
