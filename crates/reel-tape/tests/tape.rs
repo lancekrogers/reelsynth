@@ -225,6 +225,28 @@ fn tape_is_stereo_end_to_end(m: &Maker) {
     assert_eq!(t.play(0.0, x.len(), |_| 1.0), x);
 }
 
+fn four_tracks_record_apart_and_play_together(m: &Maker) {
+    let mut t = m.tape(60 * RATE as i64);
+    assert_eq!(t.tracks.len(), 4);
+    let parts: Vec<Vec<Frame>> = (0..4).map(|k| noise(0.05, 20 + k as u32)).collect();
+    for (k, x) in parts.iter().enumerate() {
+        t.record(k, 0.0, x, |_| 1.0, WriteModel::Resampled);
+    }
+    for (k, x) in parts.iter().enumerate() {
+        for p in [0, 100, x.len() - 1] {
+            assert_eq!(t.frame_at(k, p as i64), x[p], "track {k} frame {p}");
+        }
+    }
+    let n = parts[0].len();
+    let sum: Vec<Frame> =
+        (0..n).map(|i| parts.iter().fold([0.0; 2], |a, x| [a[0] + x[i][0], a[1] + x[i][1]])).collect();
+    let out = t.play(0.0, n, |_| 1.0);
+    assert!(out.iter().zip(&sum).all(|(a, b)| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6));
+    let before = t.history_len();
+    t.record(4, 0.0, &parts[0], |_| 1.0, WriteModel::Resampled);
+    assert_eq!(t.history_len(), before, "a fifth track was recorded");
+}
+
 fn memory_counts_history_once_per_chunk(m: &Maker) {
     let mut t = m.tape(60 * RATE as i64);
     let x = noise(1.0, 11);
@@ -264,6 +286,7 @@ on_both_stores!(
     slow_record_band_limits_like_tape,
     fast_read_band_limits_with_sinc,
     tape_is_stereo_end_to_end,
+    four_tracks_record_apart_and_play_together,
     memory_counts_history_once_per_chunk,
     styles_are_deterministic_and_clean_is_transparent,
 );
