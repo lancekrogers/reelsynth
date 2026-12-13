@@ -1,0 +1,230 @@
+use super::lists::ListRow;
+use super::model::{Model, TouchVelocity};
+use super::takeover::Takeover;
+use super::types::Overlay;
+use reel_audio::OutputOptions;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Row {
+    Heading,
+    Output(Option<String>),
+    Buffer,
+    OutputState,
+    Input(Option<String>),
+    InputChannels,
+    Midi(Option<String>),
+    KeyVelocity,
+    TouchVelocity,
+    Takeover,
+    Refresh,
+    Close,
+}
+
+pub const BUFFERS: [Option<u32>; 7] = [None, Some(64), Some(128), Some(256), Some(512), Some(1024), Some(2048)];
+
+pub fn open(m: &mut Model) {
+    m.devices = m.host.list();
+    m.help = false;
+    let list = rows(m);
+    let sel = list.iter().position(|(r, _)| matches!(r, Row::Output(_))).unwrap_or(0);
+    m.overlay = Some(Overlay::Settings { sel });
+    m.status = "Settings: tap a row, tap it again to choose it; Left and Right change values".into();
+}
+
+fn device_rows(
+    out: &mut Vec<(Row, ListRow)>,
+    list: &[reel_audio::DeviceEntry],
+    chosen: Option<&str>,
+    saved_label: Option<&str>,
+    none: (&str, &str),
+    make: fn(Option<String>) -> Row,
+) {
+    out.push((make(None), item(none.0, none.1, chosen.is_none())));
+    for d in list {
+        out.push((make(Some(d.id.clone())), item(&d.label, &d.detail, chosen == Some(d.id.as_str()))));
+    }
+    if let Some(id) = chosen
+        && !list.iter().any(|d| d.id == id)
+    {
+        let label = format!("{} (not connected)", saved_label.unwrap_or(id));
+        out.push((make(Some(id.to_string())), ListRow { dim: true, ..item(&label, "chosen, missing", true) }));
+    }
+}
+
+fn item(label: &str, detail: &str, mark: bool) -> ListRow {
+    ListRow { label: label.into(), detail: detail.into(), mark, ..ListRow::default() }
+}
+
+fn value(label: &str, v: String) -> ListRow {
+    ListRow { label: label.into(), detail: v, value: true, ..ListRow::default() }
+}
+
+pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
+    let s = &m.settings;
+    let mut out = vec![(Row::Heading, ListRow::heading("Sound output"))];
+    let output = s.get("output.device");
+    device_rows(&mut out, &m.devices.outputs, output, s.get("output.label"), ("System default", ""), Row::Output);
+    out.push((Row::Buffer, value("Buffer size", buffer_text(buffer(m)))));
+    let state = match &m.audio {
+        Ok(i) => {
+            let granted = i.buffer_frames.map_or("device default".into(), |b| format!("{b} frames"));
+            format!("{} at {} Hz, {granted}", i.device, i.sample_rate)
+        }
+        Err(e) => format!("not playing: {e}"),
+    };
+    out.push((Row::OutputState, ListRow { label: "Now".into(), detail: state, dim: true, ..ListRow::default() }));
+    out.push((Row::Heading, ListRow::heading("MIDI keyboard")));
+    let midi = s.get("midi.input").filter(|v| *v != "off");
+    device_rows(&mut out, &m.devices.midi, midi, s.get("midi.label"), ("Off", "no MIDI input"), Row::Midi);
+    out.push((Row::Heading, ListRow::heading("Playing")));
+    out.push((Row::KeyVelocity, value("Computer key velocity", format!("{:.0}", m.key_velocity() * 100.0))));
+    let tv = match m.touch_velocity() {
+        TouchVelocity::Full => "full",
+        TouchVelocity::Position => "higher is louder",
+    };
+    out.push((Row::TouchVelocity, value("Touch and click velocity", tv.into())));
+    out.push((Row::Takeover, value("MIDI knobs meet a value by", m.takeover().name().into())));
+    out.push((Row::Heading, ListRow::heading("Sound input (for sampling, later)")));
+    let input = s.get("input.device");
+    device_rows(&mut out, &m.devices.inputs, input, s.get("input.label"), ("System default", ""), Row::Input);
+    out.push((Row::InputChannels, value("Input channels", channels(m))));
+    for p in &m.devices.problems {
+        out.push((
+            Row::OutputState,
+            ListRow { label: "Problem".into(), detail: p.clone(), dim: true, ..ListRow::default() },
+        ));
+    }
+    out.push((Row::Heading, ListRow::heading("")));
+    out.push((Row::Refresh, item("Look for devices again", "", false)));
+    out.push((Row::Close, item("Close settings", "Esc", false)));
+    out
+}
+
+fn buffer(m: &Model) -> Option<u32> {
+    m.settings.number("output.buffer").map(|v| v as u32).filter(|v| BUFFERS.contains(&Some(*v)))
+}
+
+fn buffer_text(b: Option<u32>) -> String {
+    b.map_or("device default".into(), |b| format!("{b} frames"))
+}
+
+fn input_channels(m: &Model) -> u16 {
+    let id = m.settings.get("input.device");
+    m.devices.inputs.iter().find(|d| Some(d.id.as_str()) == id).map_or(2, |d| d.channels.max(1))
+}
+
+fn channels(m: &Model) -> String {
+    let first = m.settings.number("input.first").unwrap_or(1.0) as u16;
+    if input_channels(m) == 1 { "1".into() } else { format!("{}-{}", first, first + 1) }
+}
+
+/// Opens the output the settings name. A chosen device that is missing is reported, never
+/// replaced by another.
+pub fn apply_output(m: &mut Model) {
+    let opts = OutputOptions { device: m.settings.get("output.device").map(str::to_string), buffer_frames: buffer(m) };
+    m.audio = m.host.open_output(&opts);
+    if m.audio.is_ok() {
+        m.send_sound();
+    }
+}
+
+/// Opens the MIDI input the settings name, if any.
+pub fn apply_midi(m: &mut Model) {
+    m.midi = match m.settings.get("midi.input").filter(|v| *v != "off").map(str::to_string) {
+        None => {
+            m.host.close_midi();
+            None
+        }
+        Some(id) => Some(m.host.open_midi(&id)),
+    };
+}
+
+pub fn activate(m: &mut Model, i: usize) {
+    let Some((row, r)) = rows(m).get(i).cloned() else { return };
+    match row {
+        Row::Output(id) => {
+            m.settings.set("output.device", id.as_deref());
+            m.settings.set("output.label", id.as_ref().map(|_| r.label.as_str()));
+            apply_output(m);
+            m.status = match &m.audio {
+                Ok(info) => format!("Sound output: {} at {} Hz; play a key to hear it", info.device, info.sample_rate),
+                Err(e) => format!("No sound: {e}"),
+            };
+        }
+        Row::Midi(id) => {
+            m.settings.set("midi.input", Some(id.as_deref().unwrap_or("off")));
+            m.settings.set("midi.label", id.as_ref().map(|_| r.label.as_str()));
+            apply_midi(m);
+            m.status = match &m.midi {
+                None => "MIDI input off".into(),
+                Some(Ok(name)) => format!("MIDI keyboard: {name}; play it"),
+                Some(Err(e)) => format!("MIDI: {e}"),
+            };
+        }
+        Row::Input(id) => {
+            m.settings.set("input.device", id.as_deref());
+            m.settings.set("input.label", id.as_ref().map(|_| r.label.as_str()));
+            m.settings.set("input.first", Some("1"));
+            m.status = format!("Sound input: {} (sampling arrives in a later version)", r.label);
+        }
+        Row::Refresh => {
+            m.devices = m.host.list();
+            m.status = "Device lists read again".into();
+        }
+        Row::Close => {
+            m.overlay = None;
+            m.status = "Settings closed".into();
+        }
+        Row::Buffer | Row::InputChannels | Row::KeyVelocity | Row::TouchVelocity | Row::Takeover => change(m, i, 1),
+        Row::Heading | Row::OutputState => m.status = "This row only shows what is in use".into(),
+    }
+    m.changed();
+}
+
+pub fn change(m: &mut Model, i: usize, d: i32) {
+    let Some((row, _)) = rows(m).get(i).cloned() else { return };
+    let step = |n: usize, at: usize| (at as i64 + d as i64).clamp(0, n as i64 - 1) as usize;
+    match row {
+        Row::Buffer => {
+            let at = BUFFERS.iter().position(|b| *b == buffer(m)).unwrap_or(0);
+            let next = BUFFERS[step(BUFFERS.len(), at)];
+            m.settings.set("output.buffer", Some(&next.map_or("default".into(), |b| b.to_string())));
+            apply_output(m);
+            m.status = match &m.audio {
+                Ok(info) => {
+                    format!("Buffer {}; the device gave {}", buffer_text(next), buffer_text(info.buffer_frames))
+                }
+                Err(e) => format!("No sound: {e}"),
+            };
+        }
+        Row::InputChannels => {
+            let pairs = input_channels(m).div_ceil(2).max(1) as usize;
+            let at = (m.settings.number("input.first").unwrap_or(1.0) as usize).saturating_sub(1) / 2;
+            let first = 2 * step(pairs, at) + 1;
+            m.settings.set("input.first", Some(&first.to_string()));
+            m.status = format!("Input channels {}", channels(m));
+        }
+        Row::KeyVelocity => {
+            let v = ((m.key_velocity() * 10.0).round() as i32 + d).clamp(1, 10) * 10;
+            m.settings.set("keys.velocity", Some(&v.to_string()));
+            m.status = format!("Computer keys play at velocity {v}");
+        }
+        Row::TouchVelocity => {
+            let next = if m.touch_velocity() == TouchVelocity::Full { "position" } else { "full" };
+            m.settings.set("touch.velocity", Some(next));
+            m.status = if next == "full" {
+                "Every touch and click plays at full velocity".into()
+            } else {
+                "Higher on a key plays louder; the lowest point plays at 25".into()
+            };
+        }
+        Row::Takeover => {
+            let at = Takeover::ALL.iter().position(|t| *t == m.takeover()).unwrap_or(0);
+            let next = Takeover::ALL[(at as i64 + d as i64).rem_euclid(3) as usize];
+            m.settings.set("takeover", Some(next.name()));
+            m.status = format!("MIDI knobs: {}", next.name());
+        }
+        _ => m.status = "Left and Right change values; choose this row with a second tap or Enter".into(),
+    }
+    m.changed();
+}

@@ -9,3 +9,11 @@ name = "reelsynth"
 path = "src/main.rs"
 
 [dependencies]
+reel-dsp.workspace = true
+reel-tape.workspace = true
+reel-core.workspace = true
+reel-audio.workspace = true
+rtrb.workspace = true
+eframe.workspace = true
+egui.workspace = true
+png.workspace = true

@@ -1,0 +1,122 @@
+mod common;
+use common::*;
+use reel_app::host::FakeHost;
+use reel_app::panel::{Action, Control, Mode, Model};
+use reel_app::ui::MIN_TARGET;
+
+type Setup = fn(&mut Model);
+
+fn screens() -> Vec<(&'static str, Setup)> {
+    vec![
+        ("synth-fm", |_| {}),
+        ("synth-string", |m| press(m, Control::Sound(3))),
+        ("synth-phase", |m| press(m, Control::Sound(6))),
+        ("envelope", |m| press(m, Control::T(1))),
+        ("play-mode", |m| {
+            press(m, Control::T(1));
+            press(m, Control::Shift);
+        }),
+        ("effect", |m| press(m, Control::T(2))),
+        ("modulator", |m| {
+            press(m, Control::T(3));
+            press(m, Control::T(3));
+        }),
+        ("drum", |m| press(m, Control::Mode(Mode::Drum))),
+        ("tape", |m| press(m, Control::Mode(Mode::Tape))),
+        ("mixer", |m| {
+            press(m, Control::Mode(Mode::Mixer));
+            press(m, Control::T(3));
+        }),
+        ("engine-chooser", |m| {
+            press(m, Control::Shift);
+            press(m, Control::T(0));
+        }),
+        ("sound-chooser", |m| {
+            press(m, Control::Shift);
+            press(m, Control::Sound(1));
+        }),
+        ("effect-chooser", |m| {
+            press(m, Control::Shift);
+            press(m, Control::T(2));
+        }),
+        ("modulator-chooser", |m| {
+            press(m, Control::Shift);
+            press(m, Control::T(3));
+        }),
+        ("shift-latched", |m| press(m, Control::Shift)),
+        ("help", |m| press(m, Control::Help)),
+        ("menu", |m| press(m, Control::Menu)),
+        ("menu-tape", |m| {
+            press(m, Control::Mode(Mode::Tape));
+            press(m, Control::Menu);
+        }),
+        ("settings", |m| reel_app::panel::run_cmd(m, reel_app::panel::Cmd::Settings)),
+        ("played", |m| {
+            m.act(Action::KeyDown { key: 4, source: reel_app::panel::Source::Mouse, position: Some(0.5) });
+            m.act(Action::Turn { encoder: 0, steps: 12 });
+        }),
+    ]
+}
+
+#[test]
+fn every_screen_renders_at_three_sizes_and_its_text_fits() {
+    let dir = png_dir("screens");
+    for (name, setup) in screens() {
+        for (size_name, size) in SIZES {
+            let tmp = TempDir::new("screens");
+            let host = FakeHost::with(lists());
+            let mut p = open(&tmp, &host);
+            setup(&mut p.model);
+            let (texts, layout) = shot(&mut p, size, vec![], dir.as_deref(), &format!("{name}-{size_name}"));
+            assert_fits(&texts, &format!("{name} at {size_name}"));
+            let coach = texts
+                .iter()
+                .find(|t| t.text == p.model.status || t.rect == layout.coach.shrink2(egui::vec2(10.0, 2.0)));
+            assert!(coach.is_some(), "{name} at {size_name}: the coach line is drawn");
+            if size_name == "800x480" {
+                let line = texts.iter().find(|t| t.rect == layout.coach.shrink2(egui::vec2(10.0, 2.0))).unwrap();
+                assert_eq!(line.rows, 1, "{name}: the coach line is one line at 800x480: {:?}", line.text);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_touch_target_is_at_least_44_points() {
+    for (size_name, size) in SIZES {
+        let l = reel_app::ui::Layout::new(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0], size[1])));
+        for (c, r) in l.controls() {
+            assert!(r.width() >= MIN_TARGET && r.height() >= MIN_TARGET, "{c:?} at {size_name}: {r:?}");
+        }
+        for (i, r) in l.encoders.iter().enumerate() {
+            assert!(r.width() >= MIN_TARGET && r.height() >= MIN_TARGET, "encoder {i} at {size_name}");
+        }
+        for (k, r, black) in l.keys() {
+            assert!(r.height() >= MIN_TARGET, "key {k} at {size_name}");
+            let min_w = if black { 0.62 * MIN_TARGET } else { MIN_TARGET };
+            assert!(r.width() >= min_w, "key {k} at {size_name}: {r:?}");
+        }
+        assert!(l.row_height() >= MIN_TARGET, "list rows at {size_name}");
+        let all: Vec<egui::Rect> =
+            l.controls().iter().map(|(_, r)| *r).chain(l.encoders).chain([l.display, l.keyboard, l.coach]).collect();
+        for (i, a) in all.iter().enumerate() {
+            assert!(l.screen.contains_rect(*a), "{a:?} leaves the window at {size_name}");
+            for b in &all[i + 1..] {
+                assert!(a.intersect(*b).area() < 1.0, "{a:?} overlaps {b:?} at {size_name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn no_pixel_is_left_undrawn_or_broken() {
+    let tmp = TempDir::new("holes");
+    let host = FakeHost::with(lists());
+    for (name, setup) in screens() {
+        let mut p = open(&tmp, &host);
+        setup(&mut p.model);
+        let c = reel_app::ui::render::render([800.0, 480.0], 1.0, &[], |ui| p.show(ui));
+        let black = (0..c.width * c.height).filter(|i| c.rgb(i % c.width, i / c.width) == [0, 0, 0]).count();
+        assert_eq!(black, 0, "{name}: {black} pixels left black (a hole or a broken shape)");
+    }
+}

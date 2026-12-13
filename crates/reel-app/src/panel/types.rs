@@ -1,0 +1,195 @@
+/// The four main modes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Mode {
+    Synth,
+    Drum,
+    Tape,
+    Mixer,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 4] = [Mode::Synth, Mode::Drum, Mode::Tape, Mode::Mixer];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Synth => "synth",
+            Mode::Drum => "drum",
+            Mode::Tape => "tape",
+            Mode::Mixer => "mixer",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Mode::Synth => "SYNTH",
+            Mode::Drum => "DRUM",
+            Mode::Tape => "TAPE",
+            Mode::Mixer => "MIXER",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Mode> {
+        Mode::ALL.into_iter().find(|m| m.name() == s)
+    }
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Synth and drum mode play their own sounds.
+    pub fn has_sounds(self) -> bool {
+        matches!(self, Mode::Synth | Mode::Drum)
+    }
+
+    /// What T1-T4 open in this mode.
+    pub fn pages(self) -> [&'static str; 4] {
+        match self {
+            Mode::Synth | Mode::Drum => ["engine", "envelope", "effect", "modulator"],
+            Mode::Tape => ["track 1", "track 2", "track 3", "track 4"],
+            Mode::Mixer => ["mixer", "EQ", "master effect", "master out"],
+        }
+    }
+}
+
+/// The colour role of each encoder, left to right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hue {
+    Blue,
+    Green,
+    Violet,
+    Orange,
+}
+
+impl Hue {
+    pub const ALL: [Hue; 4] = [Hue::Blue, Hue::Green, Hue::Violet, Hue::Orange];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Hue::Blue => "blue",
+            Hue::Green => "green",
+            Hue::Violet => "violet",
+            Hue::Orange => "orange",
+        }
+    }
+}
+
+/// A key, button or encoder on the panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Control {
+    Mode(Mode),
+    /// T1-T4, 0-based.
+    T(usize),
+    Shift,
+    Menu,
+    Help,
+    /// Sound keys 1-8, 0-based.
+    Sound(usize),
+    OctaveDown,
+    OctaveUp,
+    /// Pressing encoder 0-3: confirm.
+    Encoder(usize),
+    /// Close what is open (a list, the MENU, help).
+    Back,
+}
+
+impl Control {
+    /// Every control, for tests that walk them all.
+    pub fn all() -> Vec<Control> {
+        let mut v: Vec<Control> = Mode::ALL.iter().map(|m| Control::Mode(*m)).collect();
+        v.extend((0..4).map(Control::T));
+        v.extend([Control::Shift, Control::Menu, Control::Help, Control::OctaveDown, Control::OctaveUp, Control::Back]);
+        v.extend((0..8).map(Control::Sound));
+        v.extend((0..4).map(Control::Encoder));
+        v
+    }
+
+    /// The name on the panel.
+    pub fn label(self) -> String {
+        match self {
+            Control::Mode(m) => m.label().into(),
+            Control::T(i) => format!("T{}", i + 1),
+            Control::Shift => "SHIFT".into(),
+            Control::Menu => "MENU".into(),
+            Control::Help => "?".into(),
+            Control::Sound(i) => format!("{}", i + 1),
+            Control::OctaveDown => "OCT -".into(),
+            Control::OctaveUp => "OCT +".into(),
+            Control::Encoder(i) => format!("{} encoder", Hue::ALL[i.min(3)].name()),
+            Control::Back => "BACK".into(),
+        }
+    }
+}
+
+/// Which hand, mouse, key or device plays or holds something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Source {
+    Touch(u64),
+    Mouse,
+    Key(u32),
+    Midi,
+}
+
+/// A list on screen: the MENU sheet, a chooser or the settings page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowAction {
+    /// The highlight moves by whole rows, positive down.
+    Move(i32),
+    /// The highlighted row's value steps (Left/Right).
+    Change(i32),
+    /// Row `i` touched: highlighted, or used when it already is (MENU rows are used at once).
+    Tap(usize),
+    /// The highlighted row used (Enter).
+    Activate,
+}
+
+/// What the hands did, as the panel model takes it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Press(Control),
+    Release(Control),
+    /// An encoder turned by whole steps, up positive.
+    Turn {
+        encoder: usize,
+        steps: i32,
+    },
+    /// A key of the keyboard strip or the computer keyboard: `key` semitones above the C at the
+    /// left of the strip. `position` is where on the key it was touched, 0 top to 1 bottom, if
+    /// known.
+    KeyDown {
+        key: i32,
+        source: Source,
+        position: Option<f32>,
+    },
+    KeyUp {
+        source: Source,
+    },
+    /// A key slid onto another key without lifting.
+    KeySlide {
+        key: i32,
+        source: Source,
+        position: Option<f32>,
+    },
+    Row(RowAction),
+    /// The clock in seconds.
+    Tick(f64),
+}
+
+/// A chooser over the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chooser {
+    Engine,
+    /// A whole sound for slot `slot`.
+    Sound {
+        slot: usize,
+    },
+    Effect,
+    Modulator,
+}
+
+/// What covers the screen, if anything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overlay {
+    Menu { sel: usize },
+    Choose { what: Chooser, sel: usize },
+    Settings { sel: usize },
+}

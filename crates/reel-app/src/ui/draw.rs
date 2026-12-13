@@ -1,0 +1,216 @@
+use super::layout::Layout;
+use super::paint::*;
+use super::pictures;
+use crate::panel::{Control, Light, ListView, View, note_name};
+use egui::{Align2, Color32, CornerRadius, Rect, Stroke, pos2, vec2};
+
+fn colours(l: Light) -> (Color32, Color32) {
+    match l {
+        Light::Lit => (KEY_LIT, DARK_TEXT),
+        Light::Armed => (ARMED, DARK_TEXT),
+        Light::Dim => (KEY.gamma_multiply(0.6), DIM),
+        Light::Off => (KEY, TEXT),
+    }
+}
+
+pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32) {
+    pen.painter.rect_filled(l.screen, CornerRadius::ZERO, BG);
+    coach(pen, l, v);
+    for (c, r) in l.controls() {
+        let (fill, text) = colours(v.light(c));
+        let label = match c {
+            Control::T(i) => format!("T{} {}", i + 1, v.page_names[i]),
+            _ => c.label(),
+        };
+        pen.button(r, &label, fill, text, l.unit);
+    }
+    display(pen, l, v);
+    for (i, r) in l.encoders.iter().enumerate() {
+        encoder(pen, *r, v, i, l.unit);
+    }
+    keyboard(pen, l, v);
+    if let Some(list) = &v.list {
+        sheet(pen, l, list, list_scroll);
+    }
+}
+
+fn coach(pen: &mut Pen, l: &Layout, v: &View) {
+    pen.painter.rect_filled(l.coach, CornerRadius::same(6), Color32::from_rgb(38, 44, 58));
+    let rows = if l.portrait { 3 } else { 1 };
+    pen.text(l.coach.shrink2(vec2(10.0, 2.0)), &v.coach, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, rows);
+}
+
+fn display(pen: &mut Pen, l: &Layout, v: &View) {
+    let d = l.display;
+    pen.frame(d, SCREEN, KEY);
+    let inner = d.shrink(8.0);
+    let head_h = l.unit * 1.5;
+    let head = Rect::from_min_size(inner.min, vec2(inner.width(), head_h));
+    let (left, right) = (
+        Rect::from_min_max(head.min, pos2(head.center().x - 4.0, head.bottom())),
+        Rect::from_min_max(pos2(head.center().x + 4.0, head.top()), head.max),
+    );
+    pen.text(left, &v.title, l.unit * 1.05, TEXT, Align2::LEFT_CENTER, 1);
+    let name = if v.selected_sound.is_some() || v.mode.has_sounds() { v.sound_name.clone() } else { String::new() };
+    pen.text(right, &name, l.unit * 0.9, DIM, Align2::RIGHT_CENTER, 1);
+    let foot_h = l.unit * 2.7;
+    let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_h), inner.max);
+    let pic = Rect::from_min_max(pos2(inner.left(), head.bottom() + 4.0), pos2(inner.right(), foot.top() - 4.0));
+    if pic.height() > 20.0 {
+        pictures::draw(pen.painter, pic, v);
+    }
+    let vel_w = (inner.width() * 0.28).min(140.0);
+    let status = Rect::from_min_max(foot.min, pos2(foot.right() - vel_w - 6.0, foot.bottom()));
+    let vel = Rect::from_min_max(pos2(foot.right() - vel_w, foot.top()), foot.max);
+    let colour = if v.status.starts_with("No sound") || v.status.starts_with("Cannot") { WARN } else { TEXT };
+    pen.text(status, &v.status, l.unit * 0.92, colour, Align2::LEFT_BOTTOM, 2);
+    let meter = if v.audio_ok { v.velocity.clone().unwrap_or_default() } else { "no output".into() };
+    pen.text(vel, &meter, l.unit * 0.85, if v.audio_ok { DIM } else { WARN }, Align2::RIGHT_BOTTOM, 2);
+    if v.audio_ok && v.level > 0.0005 {
+        let h = (vel.height() * 0.3).max(3.0);
+        let bar =
+            Rect::from_min_size(pos2(vel.left(), vel.top()), vec2(vel.width() * (v.level * 2.0).min(1.0), h.min(4.0)));
+        pen.painter.rect_filled(bar, CornerRadius::same(1), hue(crate::panel::Hue::Green));
+    }
+}
+
+fn encoder(pen: &mut Pen, r: Rect, v: &View, i: usize, unit: f32) {
+    let e = &v.encoders[i];
+    let colour = hue(e.hue);
+    pen.frame(r, KEY.gamma_multiply(0.7), if e.dead { KEY } else { colour.gamma_multiply(0.6) });
+    let inner = r.shrink(6.0);
+    if let Some(help) = &v.help {
+        let (name_r, rest) = (Rect::from_min_size(inner.min, vec2(inner.width(), unit * 1.3)), inner);
+        pen.text(name_r, &e.name, unit, colour, Align2::LEFT_TOP, 1);
+        let body = Rect::from_min_max(pos2(rest.left(), name_r.bottom() + 2.0), rest.max);
+        pen.text(body, &help[i], unit * 0.9, TEXT, Align2::LEFT_TOP, 6);
+        return;
+    }
+    let text_h = unit * 2.6 + if e.other.is_some() { unit * 1.1 } else { 0.0 };
+    let ring_area = Rect::from_min_max(inner.min, pos2(inner.right(), inner.bottom() - text_h));
+    let radius = (ring_area.width().min(ring_area.height()) * 0.42).max(6.0);
+    pen.ring(ring_area.center(), radius, e.position, colour, e.dead);
+    let mut y = ring_area.bottom();
+    let line = |y: f32, h: f32| Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width(), h));
+    pen.text(line(y, unit * 1.3), &e.name, unit * 0.95, if e.dead { DIM } else { colour }, Align2::CENTER_CENTER, 1);
+    y += unit * 1.3;
+    pen.text(line(y, unit * 1.3), &e.value, unit * 1.05, if e.dead { DIM } else { TEXT }, Align2::CENTER_CENTER, 1);
+    y += unit * 1.3;
+    if let Some((n, val)) = &e.other {
+        pen.text(line(y, unit * 1.1), &format!("{n} {val}"), unit * 0.8, DIM, Align2::CENTER_CENTER, 1);
+    }
+}
+
+fn keyboard(pen: &mut Pen, l: &Layout, v: &View) {
+    let keys = l.keys();
+    for black in [false, true] {
+        for (k, r, b) in keys.iter().rev().filter(|(_, _, b)| *b == black) {
+            let held = v.held.contains(&((v.base_note + k).clamp(0, 127) as u8));
+            let fill = match (b, held) {
+                (_, true) => hue(crate::panel::Hue::Blue),
+                (false, false) => Color32::from_rgb(214, 216, 220),
+                (true, false) => Color32::from_rgb(30, 32, 38),
+            };
+            pen.painter.rect(*r, CornerRadius::same(4), fill, Stroke::new(1.0, BG), egui::StrokeKind::Inside);
+            if !b && k % 12 == 0 {
+                let label = Rect::from_min_max(pos2(r.left(), r.bottom() - l.unit * 1.6), r.max);
+                pen.text(label, &note_name(v.base_note + k), l.unit * 0.8, DARK_TEXT, Align2::CENTER_CENTER, 1);
+            }
+        }
+    }
+}
+
+fn sheet(pen: &mut Pen, l: &Layout, list: &ListView, scroll: f32) {
+    let s = l.sheet;
+    pen.painter.rect_filled(s, CornerRadius::same(8), Color32::from_rgb(30, 34, 42));
+    let title = Rect::from_min_size(s.min + vec2(12.0, 4.0), vec2(s.width() - 24.0, l.unit * 2.0));
+    pen.text(title, &list.title, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, 1);
+    let body = Rect::from_min_max(pos2(s.left(), title.bottom() + 2.0), s.max);
+    let painter = pen.painter.with_clip_rect(body);
+    let mut inner = Pen { painter: &painter, log: &mut *pen.log };
+    for (i, (row, (y, rh))) in list.rows.iter().zip(row_spans(l, list)).enumerate() {
+        let top = body.top() + y - scroll;
+        if top + rh < body.top() || top > body.bottom() {
+            continue;
+        }
+        let r = Rect::from_min_size(pos2(body.left() + 6.0, top), vec2(body.width() - 12.0, rh - 4.0));
+        if row.heading {
+            inner.text(r.shrink2(vec2(6.0, 0.0)), &row.label, l.unit * 0.95, DIM, Align2::LEFT_BOTTOM, 1);
+            continue;
+        }
+        let fill = if i == list.sel { Color32::from_rgb(64, 74, 96) } else { KEY };
+        painter.rect_filled(r, CornerRadius::same(6), fill);
+        let dot = pos2(r.left() + 14.0, r.center().y);
+        if row.mark {
+            painter.circle_filled(dot, 6.0, if row.dim { WARN } else { hue(crate::panel::Hue::Green) });
+        } else if !row.value && !list.menu {
+            painter.circle_stroke(dot, 6.0, Stroke::new(1.5, DIM));
+        }
+        let text_r = Rect::from_min_max(pos2(r.left() + 28.0, r.top() + 2.0), pos2(r.right() - 8.0, r.bottom() - 2.0));
+        let colour = if row.dim { DIM } else { TEXT };
+        if row.detail.is_empty() {
+            inner.text(text_r, &row.label, l.unit, colour, Align2::LEFT_CENTER, 2);
+        } else {
+            let split = text_r.left() + text_r.width() * 0.55;
+            let left = Rect::from_min_max(text_r.min, pos2(split - 6.0, text_r.bottom()));
+            let right = Rect::from_min_max(pos2(split, text_r.top()), text_r.max);
+            inner.text(left, &row.label, l.unit, colour, Align2::LEFT_CENTER, 2);
+            let detail_colour = if row.value { hue(crate::panel::Hue::Green) } else { DIM };
+            inner.text(right, &row.detail, l.unit * 0.85, detail_colour, Align2::RIGHT_CENTER, 2);
+        }
+    }
+}
+
+/// The top and height of each row of a list, from the top of its body.
+pub fn row_spans(l: &Layout, list: &ListView) -> Vec<(f32, f32)> {
+    let mut y = 0.0;
+    list.rows
+        .iter()
+        .map(|r| {
+            let h = if r.heading { l.unit * 1.8 } else { l.row_height() };
+            y += h;
+            (y - h, h)
+        })
+        .collect()
+}
+
+fn body_top(l: &Layout) -> f32 {
+    l.sheet.top() + 4.0 + l.unit * 2.0 + 2.0
+}
+
+fn visible(l: &Layout) -> f32 {
+    (l.sheet.bottom() - body_top(l)).max(l.row_height())
+}
+
+fn total(l: &Layout, list: &ListView) -> f32 {
+    row_spans(l, list).last().map_or(0.0, |(y, h)| y + h)
+}
+
+/// The list row under `p`, given the scroll offset.
+pub fn row_at(l: &Layout, list: &ListView, scroll: f32, p: egui::Pos2) -> Option<usize> {
+    if !l.sheet.contains(p) || p.y < body_top(l) {
+        return None;
+    }
+    let y = p.y - body_top(l) + scroll;
+    row_spans(l, list).iter().position(|(top, h)| y >= *top && y < top + h)
+}
+
+/// The scroll offset that keeps row `sel` in view, with the heading above it where it fits.
+pub fn follow(l: &Layout, list: &ListView, scroll: f32) -> f32 {
+    let spans = row_spans(l, list);
+    let Some(&(top, h)) = spans.get(list.sel) else { return 0.0 };
+    let above = if list.sel > 0 && list.rows[list.sel - 1].heading { spans[list.sel - 1].1 } else { 0.0 };
+    let vis = visible(l);
+    let s = if top - above < scroll {
+        top - above
+    } else if top + h > scroll + vis {
+        top + h - vis
+    } else {
+        scroll
+    };
+    clamp_scroll(l, list, s)
+}
+
+pub fn clamp_scroll(l: &Layout, list: &ListView, scroll: f32) -> f32 {
+    scroll.clamp(0.0, (total(l, list) - visible(l)).max(0.0))
+}

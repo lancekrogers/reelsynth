@@ -1,0 +1,195 @@
+use crate::panel::{Control, Mode};
+use egui::{Pos2, Rect, pos2, vec2};
+
+/// The smallest side of anything a finger presses, in points.
+pub const MIN_TARGET: f32 = 44.0;
+const WHITE: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+
+/// Where everything sits for one window size.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    pub screen: Rect,
+    pub coach: Rect,
+    pub display: Rect,
+    pub t_keys: [Rect; 4],
+    pub modes: [Rect; 4],
+    pub encoders: [Rect; 4],
+    pub shift: Rect,
+    pub menu: Rect,
+    pub help: Rect,
+    pub oct_down: Rect,
+    pub oct_up: Rect,
+    pub sounds: [Rect; 8],
+    pub keyboard: Rect,
+    /// Where MENU, choosers and settings are drawn.
+    pub sheet: Rect,
+    /// Text size in points.
+    pub unit: f32,
+    pub portrait: bool,
+}
+
+/// `n` rects side by side across `r` with `gap` between them.
+fn across<const N: usize>(r: Rect, gap: f32) -> [Rect; N] {
+    let w = (r.width() - gap * (N as f32 - 1.0)) / N as f32;
+    std::array::from_fn(|i| Rect::from_min_size(pos2(r.left() + i as f32 * (w + gap), r.top()), vec2(w, r.height())))
+}
+
+fn down<const N: usize>(r: Rect, gap: f32) -> [Rect; N] {
+    let h = (r.height() - gap * (N as f32 - 1.0)) / N as f32;
+    std::array::from_fn(|i| Rect::from_min_size(pos2(r.left(), r.top() + i as f32 * (h + gap)), vec2(r.width(), h)))
+}
+
+/// Cuts `h` off the top of `r`, returning (top, rest).
+fn cut_top(r: Rect, h: f32, gap: f32) -> (Rect, Rect) {
+    (
+        Rect::from_min_max(r.min, pos2(r.right(), r.top() + h)),
+        Rect::from_min_max(pos2(r.left(), r.top() + h + gap), r.max),
+    )
+}
+
+fn cut_bottom(r: Rect, h: f32, gap: f32) -> (Rect, Rect) {
+    (
+        Rect::from_min_max(pos2(r.left(), r.bottom() - h), r.max),
+        Rect::from_min_max(r.min, pos2(r.right(), r.bottom() - h - gap)),
+    )
+}
+
+impl Layout {
+    pub fn new(screen: Rect) -> Layout {
+        if screen.width() >= screen.height() { Layout::landscape(screen) } else { Layout::portrait(screen) }
+    }
+
+    fn landscape(screen: Rect) -> Layout {
+        let (w, h) = (screen.width(), screen.height());
+        let g = 6.0;
+        let inner = screen.shrink(g);
+        let unit = (h / 42.0).clamp(12.0, 18.0);
+        let (coach, rest) = cut_top(inner, (unit * 2.0).max(28.0), g);
+        let (keyboard, rest) = cut_bottom(rest, (h * 0.24).clamp(96.0, 220.0), g);
+        let (buttons, middle) = cut_bottom(rest, 48.0, g);
+        let row: [Rect; 13] = across(buttons, g);
+        let mode_w = (w * 0.1).clamp(64.0, 140.0);
+        let modes_r = Rect::from_min_size(middle.min, vec2(mode_w, middle.height()));
+        let enc_w = w * 0.34;
+        let enc_r = Rect::from_min_max(pos2(middle.right() - enc_w, middle.top()), middle.max);
+        let centre =
+            Rect::from_min_max(pos2(modes_r.right() + g, middle.top()), pos2(enc_r.left() - g, middle.bottom()));
+        let (t_row, display) = cut_bottom(centre, 48.0, g);
+        let [top, bottom]: [Rect; 2] = down(enc_r, g);
+        let [e0, e1]: [Rect; 2] = across(top, g);
+        let [e2, e3]: [Rect; 2] = across(bottom, g);
+        Layout {
+            screen,
+            coach,
+            display,
+            t_keys: across(t_row, g),
+            modes: down(modes_r, g),
+            encoders: [e0, e1, e2, e3],
+            shift: row[0],
+            sounds: std::array::from_fn(|i| row[1 + i]),
+            oct_down: row[9],
+            oct_up: row[10],
+            help: row[11],
+            menu: row[12],
+            keyboard,
+            sheet: Rect::from_min_max(pos2(centre.left(), middle.top()), middle.max),
+            unit,
+            portrait: false,
+        }
+    }
+
+    fn portrait(screen: Rect) -> Layout {
+        let h = screen.height();
+        let g = 4.0;
+        let inner = screen.shrink(g);
+        let unit = (h / 60.0).clamp(12.0, 16.0);
+        let (coach, rest) = cut_top(inner, unit * 3.4, g);
+        let (mode_row, rest) = cut_top(rest, 48.0, g);
+        let (display, rest) = cut_top(rest, (h * 0.26).clamp(140.0, 320.0), g);
+        let (t_row, rest) = cut_top(rest, 48.0, g);
+        let (enc_row, rest) = cut_top(rest, (h * 0.14).clamp(96.0, 160.0), g);
+        let (row_a, rest) = cut_top(rest, 48.0, g);
+        let (row_b, keyboard) = cut_top(rest, 48.0, g);
+        let a: [Rect; 5] = across(row_a, g);
+        Layout {
+            screen,
+            coach,
+            display,
+            t_keys: across(t_row, g),
+            modes: across(mode_row, g),
+            encoders: across(enc_row, g),
+            shift: a[0],
+            oct_down: a[1],
+            oct_up: a[2],
+            help: a[3],
+            menu: a[4],
+            sounds: across(row_b, g),
+            keyboard,
+            sheet: Rect::from_min_max(mode_row.min, pos2(enc_row.right(), enc_row.bottom())),
+            unit,
+            portrait: true,
+        }
+    }
+
+    /// Every button with its control.
+    pub fn controls(&self) -> Vec<(Control, Rect)> {
+        let mut v: Vec<(Control, Rect)> =
+            Mode::ALL.iter().zip(self.modes).map(|(m, r)| (Control::Mode(*m), r)).collect();
+        v.extend(self.t_keys.iter().enumerate().map(|(i, r)| (Control::T(i), *r)));
+        v.extend(self.sounds.iter().enumerate().map(|(i, r)| (Control::Sound(i), *r)));
+        v.extend([
+            (Control::Shift, self.shift),
+            (Control::Menu, self.menu),
+            (Control::Help, self.help),
+            (Control::OctaveDown, self.oct_down),
+            (Control::OctaveUp, self.oct_up),
+        ]);
+        v
+    }
+
+    pub fn control_at(&self, p: Pos2) -> Option<Control> {
+        self.controls().into_iter().find(|(_, r)| r.contains(p)).map(|(c, _)| c)
+    }
+
+    pub fn encoder_at(&self, p: Pos2) -> Option<usize> {
+        self.encoders.iter().position(|r| r.contains(p))
+    }
+
+    /// The keys of the strip: semitones above its first C, the rect, and whether it is black.
+    /// Black keys are listed first so they win where they overlap white keys.
+    pub fn keys(&self) -> Vec<(i32, Rect, bool)> {
+        let k = self.keyboard;
+        let whites = ((k.width() / 70.0).floor() as usize).clamp(7, 15);
+        let w = k.width() / whites as f32;
+        let mut black = Vec::new();
+        let mut white = Vec::new();
+        for i in 0..whites {
+            let semis = 12 * (i / 7) as i32 + WHITE[i % 7];
+            let r = Rect::from_min_size(pos2(k.left() + i as f32 * w, k.top()), vec2(w, k.height()));
+            white.push((semis, r, false));
+            if matches!(i % 7, 0 | 1 | 3 | 4 | 5) && i + 1 < whites {
+                let bw = w * 0.62;
+                let b = Rect::from_min_size(
+                    pos2(k.left() + (i + 1) as f32 * w - bw / 2.0, k.top()),
+                    vec2(bw, k.height() * 0.6),
+                );
+                black.push((semis + 1, b, true));
+            }
+        }
+        black.extend(white);
+        black
+    }
+
+    /// The key under `p` and where on it, 0 top to 1 bottom.
+    pub fn key_at(&self, p: Pos2) -> Option<(i32, f32)> {
+        self.keys()
+            .into_iter()
+            .find(|(_, r, _)| r.contains(p))
+            .map(|(k, r, _)| (k, ((p.y - r.top()) / r.height()).clamp(0.0, 1.0)))
+    }
+
+    /// Row height of lists.
+    pub fn row_height(&self) -> f32 {
+        (self.unit * 3.0).max(MIN_TARGET + 4.0)
+    }
+}

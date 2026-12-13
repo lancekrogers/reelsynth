@@ -1,0 +1,85 @@
+use super::lists;
+use super::model::Model;
+use super::params::engine_label;
+use super::screens::Slot;
+use super::settings_page::{self, Row};
+use super::types::{Chooser, Hue, Mode, Overlay};
+
+/// The next useful step in plain words, worked out from the state alone.
+pub fn line(m: &Model) -> String {
+    if m.help {
+        return "Each encoder's job is shown; tap ? again to close".into();
+    }
+    if let Some(o) = m.overlay {
+        return overlay(m, o);
+    }
+    if m.audio.is_err() {
+        return "No sound output: tap MENU, then Settings, to choose one".into();
+    }
+    if m.shift_latched {
+        if m.mode.has_sounds() && m.page() == 1 {
+            return "SHIFT on: encoders set play mode; T1 swaps the engine; SHIFT ends".into();
+        }
+        if m.mode.has_sounds() {
+            return "SHIFT on: T1 swaps the engine, T3 effect, T4 modulator, 1-8 load".into();
+        }
+        return "SHIFT is latched: the next key does its shifted job".into();
+    }
+    if !m.mode.has_sounds() {
+        let what = if m.mode == Mode::Tape { "The tape" } else { "The mixer" };
+        return format!("{what} comes in a later version; SYNTH or DRUM for sounds");
+    }
+    let name = &m.sound().name;
+    if !m.played {
+        return format!("Press a key on the keyboard strip (or A to K) to play {name}");
+    }
+    let page = m.page();
+    let tour = page == 0 || !(0..4).any(|i| m.turned.contains(&(m.mode, page, i)));
+    for (i, hue) in Hue::ALL.iter().enumerate().filter(|_| tour) {
+        if m.turned.contains(&(m.mode, page, i)) {
+            continue;
+        }
+        if let Slot::Param(p) = m.encoder_slot(i) {
+            let s = m.sound();
+            let what = if page == 0 { format!("{} {}", engine_label(s.engine), p.name(s)) } else { p.name(s).into() };
+            return format!("Turn the {} encoder to change {what}", hue.name());
+        }
+    }
+    match page {
+        0 => "Press T2 for the envelope; keys 1-8 pick other sounds".into(),
+        1 => "SHIFT then T1 changes the engine; keys 1-8 pick sounds".into(),
+        _ => "Keys 1-8 pick a sound; SHIFT then a key loads another".into(),
+    }
+}
+
+fn overlay(m: &Model, o: Overlay) -> String {
+    match o {
+        Overlay::Menu { .. } => "Tap a task to do it; MENU or Esc closes this list".into(),
+        Overlay::Choose { what, .. } => {
+            let key = lists::confirm_key(what);
+            match what {
+                Chooser::Sound { .. } => format!("Tap a sound twice, or highlight it and press {key}"),
+                _ => format!("Tap a row twice, or turn the blue encoder and press {key}"),
+            }
+        }
+        Overlay::Settings { sel } => {
+            let rows = settings_page::rows(m);
+            let Some((row, r)) = rows.get(sel) else { return "Tap a row, then tap it again to choose it".into() };
+            match row {
+                Row::Output(_) if m.audio.is_err() => "Tap an output, then tap it again to play through it".into(),
+                Row::Output(_) | Row::Midi(_) | Row::Input(_) if r.mark => {
+                    "In use now; Esc closes settings, then play a key".into()
+                }
+                Row::Output(_) | Row::Midi(_) | Row::Input(_) => format!("Tap {} again to choose it", short(&r.label)),
+                Row::Buffer | Row::InputChannels | Row::KeyVelocity | Row::TouchVelocity | Row::Takeover => {
+                    format!("Left and Right, or a tap, change {}", r.label.to_lowercase())
+                }
+                _ => "Tap a row, then tap it again to choose it".into(),
+            }
+        }
+    }
+}
+
+fn short(s: &str) -> String {
+    if s.chars().count() > 28 { format!("{}...", s.chars().take(25).collect::<String>()) } else { s.into() }
+}

@@ -1,0 +1,23 @@
+//! The instrument's surface as a model: state, actions, the coach line, the MENU sheet and the
+//! lists. Nothing here draws or opens a device.
+
+mod coach;
+mod lists;
+mod menu;
+mod model;
+mod params;
+mod screens;
+pub mod settings_page;
+mod takeover;
+mod types;
+mod view;
+
+pub use coach::line as coach_line;
+pub use lists::ListRow;
+pub use menu::{Cmd, entries as menu_entries, run as run_cmd};
+pub use model::{ENCODER_CCS, Model, OCTAVES, SAVE_DELAY, SAVE_HOLD, SOFTEST, TouchVelocity, note_name};
+pub use params::{Param, fm_ratio};
+pub use screens::{Encoder, Slot};
+pub use takeover::{Knob, Takeover};
+pub use types::{Action, Chooser, Control, Hue, Mode, Overlay, RowAction, Source};
+pub use view::{Light, ListView, View};

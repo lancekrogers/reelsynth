@@ -1,0 +1,8 @@
+//! The instrument's panel, its window and its per-user files.
+
+pub mod dirs;
+pub mod host;
+pub mod panel;
+pub mod session;
+pub mod settings;
+pub mod ui;

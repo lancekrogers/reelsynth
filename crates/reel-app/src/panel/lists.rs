@@ -1,0 +1,321 @@
+use super::menu;
+use super::model::Model;
+use super::params::{effect_label, engine_label, modulator_label};
+use super::settings_page;
+use super::types::{Chooser, Overlay, RowAction};
+use reel_core::{Bank, EffectKind, ModKind, Module, Presets, Sound, Stamp};
+use reel_dsp::Kind;
+use std::path::PathBuf;
+
+/// A row of a list on screen.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ListRow {
+    pub label: String,
+    /// Drawn at the right: a value, or the keys that do the same.
+    pub detail: String,
+    pub heading: bool,
+    /// In use now.
+    pub mark: bool,
+    /// Shown, but cannot be used (a missing device).
+    pub dim: bool,
+    /// Left/Right change its value.
+    pub value: bool,
+}
+
+impl ListRow {
+    pub fn heading(label: &str) -> ListRow {
+        ListRow { label: label.into(), heading: true, ..ListRow::default() }
+    }
+}
+
+/// A whole sound the sound chooser offers.
+#[derive(Clone, Debug)]
+pub struct Choice {
+    pub label: String,
+    pub sound: Option<Sound>,
+    pub file: Option<PathBuf>,
+}
+
+/// The list shown over the screen: its title and rows.
+pub fn rows(m: &Model) -> Option<(String, Vec<ListRow>)> {
+    match m.overlay? {
+        Overlay::Menu { .. } => Some(("MENU".into(), menu::entries(m).into_iter().map(|(_, r)| r).collect())),
+        Overlay::Settings { .. } => {
+            Some(("Settings".into(), settings_page::rows(m).into_iter().map(|(_, r)| r).collect()))
+        }
+        Overlay::Choose { what, .. } => Some(chooser_rows(m, what)),
+    }
+}
+
+fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
+    let s = m.sound();
+    let pick = |label: &str, mark: bool| ListRow { label: label.into(), mark, ..ListRow::default() };
+    match what {
+        Chooser::Engine => (
+            "Engine (keeps envelope, effect, modulator)".into(),
+            Kind::ALL.map(|k| pick(engine_label(k), k == s.engine)).to_vec(),
+        ),
+        Chooser::Effect => {
+            ("Effect".into(), EffectKind::ALL.map(|k| pick(effect_label(k), k == s.effect.kind)).to_vec())
+        }
+        Chooser::Modulator => {
+            ("Modulator".into(), ModKind::ALL.map(|k| pick(modulator_label(k), k == s.modulator.kind)).to_vec())
+        }
+        Chooser::Sound { slot } => (
+            format!("Whole sound for key {}", slot + 1),
+            m.choices
+                .iter()
+                .map(|c| match &c.sound {
+                    Some(snd) => {
+                        let current = m.bank().slot(slot).sound.name == snd.name;
+                        ListRow { label: c.label.clone(), mark: current, ..ListRow::default() }
+                    }
+                    None => ListRow::heading(&c.label),
+                })
+                .collect(),
+        ),
+    }
+}
+
+pub fn selected(m: &Model) -> Option<usize> {
+    match m.overlay? {
+        Overlay::Menu { sel } | Overlay::Settings { sel } | Overlay::Choose { sel, .. } => Some(sel),
+    }
+}
+
+fn set_selected(m: &mut Model, i: usize) {
+    if let Some(Overlay::Menu { sel } | Overlay::Settings { sel } | Overlay::Choose { sel, .. }) = m.overlay.as_mut() {
+        *sel = i;
+    }
+}
+
+/// The first row at or after `from` (in the direction `dir`) that is not a heading.
+fn usable(list: &[ListRow], from: i64, dir: i64) -> Option<usize> {
+    let mut i = from;
+    while i >= 0 && (i as usize) < list.len() {
+        if !list[i as usize].heading {
+            return Some(i as usize);
+        }
+        i += dir;
+    }
+    None
+}
+
+pub fn toggle_menu(m: &mut Model) {
+    if matches!(m.overlay, Some(Overlay::Menu { .. })) {
+        m.overlay = None;
+        m.status = "MENU closed".into();
+        return;
+    }
+    m.help = false;
+    m.overlay = Some(Overlay::Menu { sel: 0 });
+    let first = rows(m).and_then(|(_, r)| usable(&r, 0, 1)).unwrap_or(0);
+    set_selected(m, first);
+    m.status = "MENU: tap a task to do it".into();
+}
+
+pub fn open_chooser(m: &mut Model, what: Chooser) {
+    if let Chooser::Sound { .. } = what {
+        m.choices = sound_choices(m);
+    }
+    m.help = false;
+    m.overlay = Some(Overlay::Choose { what, sel: 0 });
+    let list = rows(m).map(|(_, r)| r).unwrap_or_default();
+    let sel = list.iter().position(|r| r.mark).or_else(|| usable(&list, 0, 1)).unwrap_or(0);
+    set_selected(m, sel);
+    let confirm = confirm_key(what);
+    m.status = format!("Turn the blue encoder or tap a row, then press {confirm} to use it");
+}
+
+pub fn confirm_key(what: Chooser) -> String {
+    match what {
+        Chooser::Engine => "T1".into(),
+        Chooser::Effect => "T3".into(),
+        Chooser::Modulator => "T4".into(),
+        Chooser::Sound { slot } => format!("key {}", slot + 1),
+    }
+}
+
+fn sound_choices(m: &Model) -> Vec<Choice> {
+    let mut out = vec![Choice { label: "Starting sounds".into(), sound: None, file: None }];
+    for bank in [Bank::synth(), Bank::drum()] {
+        for slot in bank.slots() {
+            out.push(Choice { label: slot.sound.name.clone(), sound: Some(slot.sound.clone()), file: None });
+        }
+    }
+    let saved = m.dirs.as_ref().and_then(|d| Presets::open(&d.sounds()).ok()).and_then(|p| p.list().ok());
+    if let Some((ok, _bad)) = saved
+        && !ok.is_empty()
+    {
+        out.push(Choice { label: "Saved sounds".into(), sound: None, file: None });
+        for (path, s) in ok {
+            out.push(Choice { label: s.name.clone(), sound: Some(s), file: Some(path) });
+        }
+    }
+    out
+}
+
+/// T1, T3 or T4 confirms the engine, effect or modulator chooser.
+pub fn t_confirms(m: &mut Model, i: usize) -> bool {
+    match m.overlay {
+        Some(Overlay::Choose { what: Chooser::Engine, .. }) if i == 0 => confirm(m),
+        Some(Overlay::Choose { what: Chooser::Effect, .. }) if i == 2 => confirm(m),
+        Some(Overlay::Choose { what: Chooser::Modulator, .. }) if i == 3 => confirm(m),
+        _ => return false,
+    }
+    true
+}
+
+/// The same sound key again confirms the sound chooser.
+pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
+    if let Some(Overlay::Choose { what: Chooser::Sound { slot }, .. }) = m.overlay
+        && slot == i
+    {
+        confirm(m);
+        return true;
+    }
+    false
+}
+
+/// Pressing an encoder confirms a chooser or uses the highlighted row of a list.
+pub fn encoder_press(m: &mut Model, i: usize) {
+    if m.overlay.is_some() {
+        row(m, RowAction::Activate);
+    } else {
+        m.status = format!(
+            "Pressing the {} encoder confirms a choice in a list; there is nothing to confirm here",
+            super::types::Hue::ALL[i.min(3)].name()
+        );
+    }
+}
+
+/// An encoder turned over a list: the blue one moves the highlight, the green one changes a
+/// value. False when no list is open.
+pub fn turn(m: &mut Model, i: usize, steps: i32) -> bool {
+    if m.overlay.is_none() {
+        return false;
+    }
+    match i {
+        0 => row(m, RowAction::Move(steps)),
+        1 if matches!(m.overlay, Some(Overlay::Settings { .. })) => row(m, RowAction::Change(steps.signum())),
+        _ => m.status = "The blue encoder moves through the list".into(),
+    }
+    true
+}
+
+pub fn row(m: &mut Model, action: RowAction) {
+    let Some((_, list)) = rows(m) else {
+        m.status = "No list is open".into();
+        return;
+    };
+    let sel = selected(m).unwrap_or(0);
+    match action {
+        RowAction::Move(d) => {
+            let dir = d.signum() as i64;
+            let mut at = sel as i64;
+            for _ in 0..d.unsigned_abs() {
+                match usable(&list, at + dir, dir) {
+                    Some(n) => at = n as i64,
+                    None => break,
+                }
+            }
+            set_selected(m, at as usize);
+        }
+        RowAction::Tap(i) if i < list.len() && !list[i].heading => {
+            let menu = matches!(m.overlay, Some(Overlay::Menu { .. }));
+            if menu || i == sel {
+                set_selected(m, i);
+                use_row(m, i, list[i].value);
+            } else {
+                set_selected(m, i);
+                m.status = format!("{}: tap again to use it", list[i].label);
+            }
+        }
+        RowAction::Tap(_) => {}
+        RowAction::Change(d) => match m.overlay {
+            Some(Overlay::Settings { .. }) => settings_page::change(m, sel, d),
+            _ => m.status = "Left and Right change values on the settings page; here Up and Down move".into(),
+        },
+        RowAction::Activate => use_row(m, sel, false),
+    }
+}
+
+fn use_row(m: &mut Model, i: usize, value: bool) {
+    match m.overlay {
+        Some(Overlay::Menu { .. }) => {
+            if let Some((cmd, r)) = menu::entries(m).get(i).cloned()
+                && !r.heading
+            {
+                menu::run(m, cmd);
+            }
+        }
+        Some(Overlay::Settings { .. }) if value => settings_page::change(m, i, 1),
+        Some(Overlay::Settings { .. }) => settings_page::activate(m, i),
+        Some(Overlay::Choose { .. }) => confirm(m),
+        None => {}
+    }
+}
+
+fn confirm(m: &mut Model) {
+    let Some(Overlay::Choose { what, sel }) = m.overlay else { return };
+    m.overlay = None;
+    let slot = m.bank().selected();
+    match what {
+        Chooser::Engine => {
+            let kind = Kind::ALL[sel.min(2)];
+            let _ = m.bank_mut().swap_engine(slot, kind);
+            m.status = format!("Engine: {}; envelope, effect and modulator kept", engine_label(kind));
+            m.pages[m.mode.index()] = 0;
+        }
+        Chooser::Effect => {
+            let kind = EffectKind::ALL[sel.min(2)];
+            m.bank_mut().edit(|s| {
+                s.effect = if s.effect.kind == kind { s.effect } else { Module { on: true, ..Module::off(kind) } }
+            });
+            m.status = format!("Effect: {} (effects sound in a later version)", effect_label(kind));
+            m.pages[m.mode.index()] = 2;
+        }
+        Chooser::Modulator => {
+            let kind = ModKind::ALL[sel.min(2)];
+            m.bank_mut().edit(|s| {
+                s.modulator =
+                    if s.modulator.kind == kind { s.modulator } else { Module { on: true, ..Module::off(kind) } }
+            });
+            m.status = format!("Modulator: {} (modulators sound in a later version)", modulator_label(kind));
+            m.pages[m.mode.index()] = 3;
+        }
+        Chooser::Sound { slot } => {
+            let Some(c) = m.choices.get(sel).cloned() else { return };
+            let Some(sound) = c.sound else { return };
+            let name = sound.name.clone();
+            let _ = m.bank_mut().load(slot, sound, c.file);
+            m.bank_mut().select(slot);
+            m.status = format!("Loaded {name} into key {}", slot + 1);
+        }
+    }
+    m.send_sound();
+    m.changed();
+}
+
+pub fn randomise(m: &mut Model) {
+    let i = m.bank().selected();
+    let seed = (m.now * 1000.0) as u64 ^ (i as u64) << 32 ^ 0x5eed;
+    let _ = m.bank_mut().randomise(i, seed);
+    m.send_sound();
+    m.status = "Random engine, effect and modulator values; envelope kept (SHIFT + mode key undoes)".into();
+    m.changed();
+}
+
+/// Saves the sound in slot `i` of the bank playing now, named from the date and time.
+pub fn save_sound(m: &mut Model, i: usize) {
+    let Some(dirs) = m.dirs.clone() else {
+        m.status = "Cannot save: no folder for sounds is set".into();
+        return;
+    };
+    let result = Presets::open(&dirs.sounds()).and_then(|p| m.bank_mut().save(i, &p, None, Stamp::now_utc()));
+    m.status = match result {
+        Ok(_) => format!("Saved sound {} as {}", i + 1, m.bank().slot(i).sound.name),
+        Err(e) => format!("Cannot save: {e}"),
+    };
+    m.changed();
+}

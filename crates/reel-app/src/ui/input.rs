@@ -1,0 +1,320 @@
+//! Turns window events into panel actions. Each finger, the mouse and each key holds what it
+//! pressed until it lets go. While fingers are on the screen, the mouse egui emulates from the
+//! first finger is ignored, so a touch never plays twice.
+
+use super::draw;
+use super::layout::Layout;
+use crate::panel::{Action, Control, RowAction, Source, View};
+use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchPhase};
+use std::collections::HashMap;
+
+/// Points of vertical drag per encoder step.
+pub const DRAG_STEP: f32 = 8.0;
+/// Movement before a press counts as a drag rather than a tap.
+pub const SLOP: f32 = 6.0;
+/// Points of wheel scroll per encoder step.
+pub const WHEEL_STEP: f32 = 24.0;
+/// Seconds after the last touch during which mouse events are taken as the emulated finger.
+const TOUCH_QUIET: f64 = 0.5;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Grab {
+    Key(i32),
+    Control(Control),
+    Encoder { i: usize, start: f32, steps: i32, moved: bool },
+    List { start: f32, scroll: f32, moved: bool },
+    Nothing,
+}
+
+#[derive(Default)]
+pub struct PanelInput {
+    grabs: HashMap<Source, Grab>,
+    keys: HashMap<Key, Source>,
+    shift: bool,
+    wheel: f32,
+    last_touch: Option<f64>,
+    hover: Option<Pos2>,
+    pub list_scroll: f32,
+}
+
+const NOTE_KEYS: [Key; 17] = [
+    Key::A,
+    Key::W,
+    Key::S,
+    Key::E,
+    Key::D,
+    Key::F,
+    Key::T,
+    Key::G,
+    Key::Y,
+    Key::H,
+    Key::U,
+    Key::J,
+    Key::K,
+    Key::O,
+    Key::L,
+    Key::P,
+    Key::Semicolon,
+];
+
+const ENCODER_KEYS: [(Key, usize, i32); 8] = [
+    (Key::C, 0, -1),
+    (Key::V, 0, 1),
+    (Key::B, 1, -1),
+    (Key::N, 1, 1),
+    (Key::M, 2, -1),
+    (Key::Comma, 2, 1),
+    (Key::Period, 3, -1),
+    (Key::Slash, 3, 1),
+];
+
+/// The panel control a computer key stands for.
+pub fn control_key(key: Key) -> Option<Control> {
+    use crate::panel::Mode;
+    Some(match key {
+        Key::F1 => Control::T(0),
+        Key::F2 => Control::T(1),
+        Key::F3 => Control::T(2),
+        Key::F4 => Control::T(3),
+        Key::F5 => Control::Mode(Mode::Synth),
+        Key::F6 => Control::Mode(Mode::Drum),
+        Key::F7 => Control::Mode(Mode::Tape),
+        Key::F8 => Control::Mode(Mode::Mixer),
+        Key::Tab => Control::Menu,
+        Key::Escape => Control::Back,
+        Key::Backtick => Control::Help,
+        Key::Z => Control::OctaveDown,
+        Key::X => Control::OctaveUp,
+        Key::Num1 => Control::Sound(0),
+        Key::Num2 => Control::Sound(1),
+        Key::Num3 => Control::Sound(2),
+        Key::Num4 => Control::Sound(3),
+        Key::Num5 => Control::Sound(4),
+        Key::Num6 => Control::Sound(5),
+        Key::Num7 => Control::Sound(6),
+        Key::Num8 => Control::Sound(7),
+        _ => return None,
+    })
+}
+
+/// The semitone a note key plays above the strip's first C.
+pub fn note_key(key: Key) -> Option<i32> {
+    NOTE_KEYS.iter().position(|k| *k == key).map(|i| i as i32)
+}
+
+fn plain(m: &Modifiers) -> bool {
+    !(m.ctrl || m.alt || m.command || m.mac_cmd || m.shift)
+}
+
+impl PanelInput {
+    /// Lets go of everything held (focus lost).
+    pub fn release_all(&mut self) -> Vec<Action> {
+        let mut out = Vec::new();
+        for (src, g) in self.grabs.drain() {
+            match g {
+                Grab::Key(_) => out.push(Action::KeyUp { source: src }),
+                Grab::Control(c) => out.push(Action::Release(c)),
+                _ => {}
+            }
+        }
+        for (_, src) in self.keys.drain() {
+            out.push(Action::KeyUp { source: src });
+        }
+        if self.shift {
+            self.shift = false;
+            out.push(Action::Release(Control::Shift));
+        }
+        out
+    }
+
+    pub fn handle(&mut self, events: &[Event], mods: Modifiers, now: f64, l: &Layout, v: &View) -> Vec<Action> {
+        let mut out = Vec::new();
+        let touching = events.iter().any(|e| matches!(e, Event::Touch { .. }));
+        if touching {
+            self.last_touch = Some(now);
+        }
+        let quiet = self.last_touch.is_some_and(|t| now - t < TOUCH_QUIET)
+            || self.grabs.keys().any(|s| matches!(s, Source::Touch(_)));
+        for e in events {
+            if let Event::PointerMoved(p) | Event::PointerButton { pos: p, .. } | Event::Touch { pos: p, .. } = e {
+                self.hover = Some(*p);
+            }
+            match e {
+                Event::Touch { id, phase, pos, .. } => {
+                    let src = Source::Touch(id.0);
+                    match phase {
+                        TouchPhase::Start => self.down(src, *pos, l, v, &mut out),
+                        TouchPhase::Move => self.moved(src, *pos, l, v, &mut out),
+                        TouchPhase::End | TouchPhase::Cancel => self.up(src, *pos, l, v, &mut out),
+                    }
+                }
+                Event::PointerButton { pos, button: PointerButton::Primary, pressed, .. } if !quiet => {
+                    if *pressed {
+                        self.down(Source::Mouse, *pos, l, v, &mut out);
+                    } else {
+                        self.up(Source::Mouse, *pos, l, v, &mut out);
+                    }
+                }
+                Event::PointerMoved(pos) if !quiet => self.moved(Source::Mouse, *pos, l, v, &mut out),
+                Event::MouseWheel { unit, delta, .. } => self.wheel(*unit, delta.y, l, v, &mut out),
+                Event::Key { key, pressed, repeat, modifiers, .. } => {
+                    self.modifiers(modifiers, &mut out);
+                    self.key(*key, *pressed, *repeat, modifiers, v, &mut out);
+                }
+                Event::WindowFocused(false) => out.extend(self.release_all()),
+                _ => {}
+            }
+        }
+        self.modifiers(&mods, &mut out);
+        out
+    }
+
+    /// SHIFT on the computer keyboard works like the panel's SHIFT: held, or tapped to latch.
+    pub fn modifiers(&mut self, m: &Modifiers, out: &mut Vec<Action>) {
+        if m.shift != self.shift {
+            self.shift = m.shift;
+            out.push(if m.shift { Action::Press(Control::Shift) } else { Action::Release(Control::Shift) });
+        }
+    }
+
+    fn down(&mut self, src: Source, p: Pos2, l: &Layout, v: &View, out: &mut Vec<Action>) {
+        let grab = if v.list.is_some() && l.sheet.contains(p) {
+            Grab::List { start: p.y, scroll: self.list_scroll, moved: false }
+        } else if let Some((key, at)) = l.key_at(p) {
+            out.push(Action::KeyDown { key, source: src, position: Some(at) });
+            Grab::Key(key)
+        } else if let Some(i) = l.encoder_at(p) {
+            Grab::Encoder { i, start: p.y, steps: 0, moved: false }
+        } else if let Some(c) = l.control_at(p) {
+            out.push(Action::Press(c));
+            Grab::Control(c)
+        } else {
+            Grab::Nothing
+        };
+        self.grabs.insert(src, grab);
+    }
+
+    fn moved(&mut self, src: Source, p: Pos2, l: &Layout, v: &View, out: &mut Vec<Action>) {
+        let Some(g) = self.grabs.get_mut(&src) else { return };
+        match g {
+            Grab::Key(k) => {
+                if let Some((key, at)) = l.key_at(p)
+                    && key != *k
+                {
+                    *k = key;
+                    out.push(Action::KeySlide { key, source: src, position: Some(at) });
+                }
+            }
+            Grab::Encoder { i, start, steps, moved } => {
+                let dy = *start - p.y;
+                if dy.abs() > SLOP {
+                    *moved = true;
+                }
+                let want = (dy / DRAG_STEP).trunc() as i32;
+                if want != *steps {
+                    out.push(Action::Turn { encoder: *i, steps: want - *steps });
+                    *steps = want;
+                }
+            }
+            Grab::List { start, scroll, moved } => {
+                let dy = *start - p.y;
+                if dy.abs() > SLOP {
+                    *moved = true;
+                }
+                if *moved && let Some(list) = &v.list {
+                    self.list_scroll = draw::clamp_scroll(l, list, *scroll + dy);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn up(&mut self, src: Source, p: Pos2, l: &Layout, v: &View, out: &mut Vec<Action>) {
+        match self.grabs.remove(&src) {
+            Some(Grab::Key(_)) => out.push(Action::KeyUp { source: src }),
+            Some(Grab::Control(c)) => out.push(Action::Release(c)),
+            Some(Grab::Encoder { i, moved: false, .. }) => {
+                out.push(Action::Press(Control::Encoder(i)));
+                out.push(Action::Release(Control::Encoder(i)));
+            }
+            Some(Grab::List { moved: false, .. }) => {
+                if let Some(list) = &v.list
+                    && let Some(i) = draw::row_at(l, list, self.list_scroll, p)
+                {
+                    out.push(Action::Row(RowAction::Tap(i)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn wheel(&mut self, unit: MouseWheelUnit, dy: f32, l: &Layout, v: &View, out: &mut Vec<Action>) {
+        let points = match unit {
+            MouseWheelUnit::Point => dy,
+            MouseWheelUnit::Line => dy * WHEEL_STEP,
+            MouseWheelUnit::Page => dy * WHEEL_STEP * 10.0,
+        };
+        let pointer = self.hover;
+        if let Some(list) = &v.list
+            && pointer.is_none_or(|p| l.sheet.contains(p))
+        {
+            self.list_scroll = draw::clamp_scroll(l, list, self.list_scroll - points);
+            return;
+        }
+        let Some(i) = pointer.and_then(|p| l.encoder_at(p)) else { return };
+        self.wheel += points;
+        let steps = (self.wheel / WHEEL_STEP).trunc() as i32;
+        if steps != 0 {
+            self.wheel -= steps as f32 * WHEEL_STEP;
+            out.push(Action::Turn { encoder: i, steps });
+        }
+    }
+
+    fn key(&mut self, key: Key, pressed: bool, repeat: bool, m: &Modifiers, v: &View, out: &mut Vec<Action>) {
+        if m.ctrl || m.alt || m.command || m.mac_cmd {
+            return;
+        }
+        if let Some((_, i, d)) = ENCODER_KEYS.iter().find(|(k, _, _)| *k == key) {
+            if pressed {
+                out.push(Action::Turn { encoder: *i, steps: *d });
+            }
+            return;
+        }
+        let list = v.list.is_some();
+        let row = match key {
+            Key::ArrowUp if list => Some(RowAction::Move(-1)),
+            Key::ArrowDown if list => Some(RowAction::Move(1)),
+            Key::ArrowLeft if list => Some(RowAction::Change(-1)),
+            Key::ArrowRight if list => Some(RowAction::Change(1)),
+            Key::Enter if list => Some(RowAction::Activate),
+            _ => None,
+        };
+        if let Some(r) = row {
+            if pressed {
+                out.push(Action::Row(r));
+            }
+            return;
+        }
+        let control = match key {
+            Key::ArrowLeft => Some(Control::OctaveDown),
+            Key::ArrowRight => Some(Control::OctaveUp),
+            Key::Enter => Some(Control::Encoder(0)),
+            k => control_key(k),
+        };
+        if let Some(c) = control {
+            if repeat {
+                return;
+            }
+            out.push(if pressed { Action::Press(c) } else { Action::Release(c) });
+            return;
+        }
+        let Some(semi) = note_key(key) else { return };
+        let src = Source::Key(semi as u32);
+        if pressed && !repeat && plain(m) && !self.keys.contains_key(&key) {
+            self.keys.insert(key, src);
+            out.push(Action::KeyDown { key: semi, source: src, position: None });
+        } else if !pressed && let Some(src) = self.keys.remove(&key) {
+            out.push(Action::KeyUp { source: src });
+        }
+    }
+}

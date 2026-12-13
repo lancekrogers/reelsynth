@@ -1,0 +1,558 @@
+use super::lists::{self, Choice};
+use super::params::{Param, engine_label};
+use super::screens::{self, Slot};
+use super::takeover::{Knob, Takeover};
+use super::types::{Action, Chooser, Control, Mode, Overlay, Source};
+use crate::dirs::Dirs;
+use crate::host::{DeviceLists, Host};
+use crate::settings::Settings;
+use reel_audio::{MidiEvent, OutputInfo};
+use reel_core::{Command, Sound, Sounds};
+
+/// How a touch or click on a key sets its velocity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TouchVelocity {
+    /// Every touch plays at full velocity.
+    Full,
+    /// Higher on the key is louder; never below `SOFTEST`.
+    Position,
+}
+
+/// The quietest velocity a touch can play in position mode.
+pub const SOFTEST: f32 = 0.25;
+/// A sound key held this long saves the sound.
+pub const SAVE_HOLD: f64 = 2.0;
+/// Settings and the sounds are written this long after the last change.
+pub const SAVE_DELAY: f64 = 1.0;
+/// MIDI controllers that drive the four encoders of the screen shown.
+pub const ENCODER_CCS: [u8; 4] = [46, 47, 48, 49];
+pub const OCTAVES: std::ops::RangeInclusive<i32> = -4..=4;
+
+/// The instrument's surface as state plus commands. The window only draws its view and feeds
+/// it actions.
+pub struct Model {
+    pub mode: Mode,
+    /// Synth or drum: whose sound the keys play in tape and mixer mode too.
+    pub sound_mode: Mode,
+    pub pages: [usize; 4],
+    pub sounds: Sounds,
+    pub octave: i32,
+    pub shift_held: bool,
+    pub shift_latched: bool,
+    shift_used: bool,
+    latched_at_press: bool,
+    pub help: bool,
+    help_pressed: Option<f64>,
+    pub overlay: Option<Overlay>,
+    pub status: String,
+    pub turned: Vec<(Mode, usize, usize)>,
+    pub played: bool,
+    pub last_note: Option<(u8, f32)>,
+    held: Vec<(Source, u8)>,
+    pub settings: Settings,
+    pub audio: Result<OutputInfo, String>,
+    /// The MIDI input: None off, else its name or why it is not open.
+    pub midi: Option<Result<String, String>>,
+    pub(super) host: Box<dyn Host>,
+    pub now: f64,
+    changed_at: Option<f64>,
+    pub dirs: Option<Dirs>,
+    pub(super) choices: Vec<Choice>,
+    pub(super) devices: DeviceLists,
+    knobs: [Knob; 4],
+    knob_target: Option<(Mode, usize, bool)>,
+    sound_key: Option<(usize, f64)>,
+    pub mod_wheel: f32,
+    pub level: f32,
+    pub save_error: Option<String>,
+}
+
+impl Model {
+    /// A fresh panel over `host`, without stored settings, and no output opened yet.
+    pub fn new(host: Box<dyn Host>) -> Model {
+        Model {
+            mode: Mode::Synth,
+            sound_mode: Mode::Synth,
+            pages: [0; 4],
+            sounds: Sounds::default(),
+            octave: 0,
+            shift_held: false,
+            shift_latched: false,
+            shift_used: false,
+            latched_at_press: false,
+            help: false,
+            help_pressed: None,
+            overlay: None,
+            status: String::new(),
+            turned: Vec::new(),
+            played: false,
+            last_note: None,
+            held: Vec::new(),
+            settings: Settings::default(),
+            audio: Err("no output opened yet".into()),
+            midi: None,
+            host,
+            now: 0.0,
+            changed_at: None,
+            dirs: None,
+            choices: Vec::new(),
+            devices: DeviceLists::default(),
+            knobs: [Knob::default(); 4],
+            knob_target: None,
+            sound_key: None,
+            mod_wheel: 0.0,
+            level: 0.0,
+            save_error: None,
+        }
+    }
+
+    pub fn shift(&self) -> bool {
+        self.shift_held || self.shift_latched
+    }
+
+    pub fn page(&self) -> usize {
+        self.pages[self.mode.index()]
+    }
+
+    pub fn bank(&self) -> &reel_core::Bank {
+        if self.sound_mode == Mode::Drum { &self.sounds.drum } else { &self.sounds.synth }
+    }
+
+    pub(super) fn bank_mut(&mut self) -> &mut reel_core::Bank {
+        if self.sound_mode == Mode::Drum { &mut self.sounds.drum } else { &mut self.sounds.synth }
+    }
+
+    /// The sound the keys play.
+    pub fn sound(&self) -> &Sound {
+        self.bank().sound()
+    }
+
+    /// The MIDI note at the left of the keyboard strip.
+    pub fn base_note(&self) -> i32 {
+        60 + 12 * self.octave
+    }
+
+    pub fn touch_velocity(&self) -> TouchVelocity {
+        match self.settings.get("touch.velocity") {
+            Some("position") => TouchVelocity::Position,
+            _ => TouchVelocity::Full,
+        }
+    }
+
+    pub fn key_velocity(&self) -> f32 {
+        self.settings.number("keys.velocity").map_or(1.0, |v| (v as f32 / 100.0).clamp(0.1, 1.0))
+    }
+
+    pub fn takeover(&self) -> Takeover {
+        self.settings.get("takeover").and_then(Takeover::from_name).unwrap_or(Takeover::Scaled)
+    }
+
+    pub(super) fn changed(&mut self) {
+        self.changed_at = Some(self.now);
+    }
+
+    pub(super) fn send(&mut self, cmd: Command) -> bool {
+        self.host.send(cmd)
+    }
+
+    /// Tells the instrument which sound the keys play now.
+    pub(super) fn send_sound(&mut self) {
+        let s = self.sound();
+        let cmd = Command::Sound { engine: s.engine, params: s.params, env: s.env, play: s.play };
+        self.send(cmd);
+    }
+
+    pub fn act(&mut self, action: Action) {
+        match action {
+            Action::Press(c) => self.press(c),
+            Action::Release(c) => self.release(c),
+            Action::Turn { encoder, steps } => self.turn(encoder.min(3), steps),
+            Action::KeyDown { key, source, position } => self.key_down(key, source, position),
+            Action::KeyUp { source } => self.key_up(source),
+            Action::KeySlide { key, source, position } => {
+                self.key_up(source);
+                self.key_down(key, source, position);
+            }
+            Action::Row(r) => lists::row(self, r),
+            Action::Tick(now) => self.tick(now),
+        }
+    }
+
+    fn press(&mut self, c: Control) {
+        if c == Control::Shift {
+            self.shift_held = true;
+            self.shift_used = false;
+            self.latched_at_press = self.shift_latched;
+            return;
+        }
+        if c == Control::Help {
+            if self.help {
+                self.help = false;
+                self.help_pressed = None;
+            } else {
+                self.help = true;
+                self.help_pressed = Some(self.now);
+            }
+            return;
+        }
+        let shift = self.shift();
+        if self.shift_held {
+            self.shift_used = true;
+        }
+        self.shift_latched = false;
+        match c {
+            Control::Mode(m) => self.mode_key(m, shift),
+            Control::T(i) => self.t_key(i.min(3), shift),
+            Control::Sound(i) => self.sound_key_down(i.min(7), shift),
+            Control::OctaveDown => self.octave_by(-1),
+            Control::OctaveUp => self.octave_by(1),
+            Control::Encoder(i) => lists::encoder_press(self, i),
+            Control::Menu => lists::toggle_menu(self),
+            Control::Back => self.back(),
+            Control::Shift | Control::Help => {}
+        }
+    }
+
+    fn release(&mut self, c: Control) {
+        match c {
+            Control::Shift if self.shift_held => {
+                self.shift_held = false;
+                if !self.shift_used {
+                    self.shift_latched = !self.latched_at_press;
+                    self.status = if self.shift_latched {
+                        "SHIFT latched for the next control".into()
+                    } else {
+                        "SHIFT released".into()
+                    };
+                }
+            }
+            Control::Help => {
+                if self.help_pressed.is_some_and(|t| self.now - t > 0.5) {
+                    self.help = false;
+                }
+                self.help_pressed = None;
+            }
+            Control::Sound(i) if self.sound_key.is_some_and(|(k, _)| k == i) => self.sound_key = None,
+            _ => {}
+        }
+    }
+
+    fn back(&mut self) {
+        if self.help {
+            self.help = false;
+        } else if self.overlay.take().is_some() {
+            self.status = "Closed".into();
+        } else if self.shift_latched {
+            self.shift_latched = false;
+            self.status = "SHIFT released".into();
+        } else {
+            self.status = "Nothing is open to close".into();
+        }
+    }
+
+    fn mode_key(&mut self, m: Mode, shift: bool) {
+        if shift {
+            match m {
+                Mode::Synth | Mode::Drum => self.revert(m),
+                Mode::Tape => self.status = format!("Tape erase: {}", screens::TAPE_LATER),
+                Mode::Mixer => self.status = format!("Sound path: {}", screens::MIXER_LATER),
+            }
+            return;
+        }
+        self.overlay = None;
+        self.mode = m;
+        if m.has_sounds() && self.sound_mode != m {
+            self.sound_mode = m;
+            self.send_sound();
+        }
+        self.status = match m {
+            Mode::Synth | Mode::Drum => format!("{} mode: {}", m.label(), self.sound().name),
+            Mode::Tape => format!("Tape mode: {}; the keys still play {}", screens::TAPE_LATER, self.sound().name),
+            Mode::Mixer => format!("Mixer mode: {}", screens::MIXER_LATER),
+        };
+        self.changed();
+    }
+
+    pub(super) fn revert(&mut self, m: Mode) {
+        let was = self.sound_mode;
+        self.sound_mode = m;
+        let i = self.bank().selected();
+        let _ = self.bank_mut().revert(i);
+        self.sound_mode = was;
+        if m == self.sound_mode {
+            self.send_sound();
+        }
+        let bank = if m == Mode::Drum { &self.sounds.drum } else { &self.sounds.synth };
+        self.status = format!("Reverted {} sound {} to its last save: {}", m.name(), i + 1, bank.sound().name);
+        self.changed();
+    }
+
+    fn t_key(&mut self, i: usize, shift: bool) {
+        if lists::t_confirms(self, i) {
+            return;
+        }
+        if !self.mode.has_sounds() {
+            if shift {
+                self.status = format!("SHIFT + T{}: {}", i + 1, self.later_reason());
+                return;
+            }
+            self.pages[self.mode.index()] = i;
+            self.overlay = None;
+            self.status = format!("{}: {}", self.mode.pages()[i], self.later_reason());
+            self.changed();
+            return;
+        }
+        if shift {
+            match i {
+                0 => lists::open_chooser(self, Chooser::Engine),
+                1 => {
+                    self.pages[self.mode.index()] = 1;
+                    self.shift_latched = true;
+                    self.status = "Play mode: SHIFT stays latched; tap SHIFT to go back to the envelope".into();
+                }
+                2 => lists::open_chooser(self, Chooser::Effect),
+                _ => lists::open_chooser(self, Chooser::Modulator),
+            }
+            return;
+        }
+        self.overlay = None;
+        if self.page() == i {
+            match i {
+                2 => self.toggle_module(true),
+                3 => self.toggle_module(false),
+                _ => self.status = format!("This is the {} screen", self.mode.pages()[i]),
+            }
+            return;
+        }
+        self.pages[self.mode.index()] = i;
+        let s = self.sound();
+        self.status = match i {
+            0 => format!("{} engine of {}", engine_label(s.engine), s.name),
+            1 => "Envelope: attack, decay, sustain, release".into(),
+            2 => format!("Effect: press T3 again to turn it {}", if s.effect.on { "off" } else { "on" }),
+            _ => format!("Modulator: press T4 again to turn it {}", if s.modulator.on { "off" } else { "on" }),
+        };
+        self.changed();
+    }
+
+    pub(super) fn later_reason(&self) -> &'static str {
+        if self.mode == Mode::Tape { screens::TAPE_LATER } else { screens::MIXER_LATER }
+    }
+
+    pub(super) fn toggle_module(&mut self, effect: bool) {
+        let mut on = false;
+        self.bank_mut().edit(|s| {
+            if effect {
+                s.effect.on = !s.effect.on;
+                on = s.effect.on;
+            } else {
+                s.modulator.on = !s.modulator.on;
+                on = s.modulator.on;
+            }
+        });
+        let what = if effect { "Effect" } else { "Modulator" };
+        let state = if on { "on" } else { "off" };
+        let plural = if effect { "effects" } else { "modulators" };
+        self.status = format!("{what} {state}; kept with the sound ({plural} sound in a later version)");
+        self.changed();
+    }
+
+    fn sound_key_down(&mut self, i: usize, shift: bool) {
+        if lists::sound_key_confirms(self, i) {
+            return;
+        }
+        if !self.mode.has_sounds() {
+            self.status = format!("Keys 1-8 are tape tricks in {} mode: {}", self.mode.name(), screens::TAPE_LATER);
+            return;
+        }
+        if shift {
+            lists::open_chooser(self, Chooser::Sound { slot: i });
+            return;
+        }
+        self.overlay = None;
+        self.bank_mut().select(i);
+        self.send_sound();
+        self.sound_key = Some((i, self.now));
+        self.status = format!("Sound {}: {} (hold the key 2 s to save it)", i + 1, self.sound().name);
+        self.changed();
+    }
+
+    fn octave_by(&mut self, d: i32) {
+        let next = self.octave + d;
+        if !OCTAVES.contains(&next) {
+            self.status = format!("The keyboard is already at its {} octave", if d < 0 { "lowest" } else { "highest" });
+            return;
+        }
+        self.octave = next;
+        self.status = format!("Keyboard starts at {}", note_name(self.base_note()));
+        self.changed();
+    }
+
+    /// The parameter encoder `i` changes now, or why it changes nothing.
+    pub fn encoder_slot(&self, i: usize) -> Slot {
+        let r = screens::row(self.mode, self.page());
+        match (r.shifted, self.shift()) {
+            (Some(sh), true) => sh[i].clone(),
+            _ => r.main[i].clone(),
+        }
+    }
+
+    fn turn(&mut self, i: usize, steps: i32) {
+        if steps == 0 {
+            return;
+        }
+        if lists::turn(self, i, steps) {
+            return;
+        }
+        let fine = self.shift() && screens::row(self.mode, self.page()).shifted.is_none();
+        if self.shift_held {
+            self.shift_used = true;
+        }
+        match self.encoder_slot(i) {
+            Slot::Dead { name, why } => self.status = format!("{name}: {why}"),
+            Slot::Param(p) => self.turn_param(i, p, steps, fine),
+        }
+    }
+
+    fn turn_param(&mut self, i: usize, p: Param, steps: i32, fine: bool) {
+        let mut moved = false;
+        self.bank_mut().edit(|s| moved = p.turn(s, steps, fine));
+        let s = self.sound();
+        let (name, text) = (p.name(s), p.text(s));
+        if !moved {
+            let end = if steps < 0 { "lowest" } else { "highest" };
+            self.status = format!("{name} is already at its {end} ({text})");
+            return;
+        }
+        self.status = format!("{name} {text}{}", self.module_note(p));
+        let key = (self.mode, self.page(), i);
+        if !self.turned.contains(&key) {
+            self.turned.push(key);
+        }
+        self.send_sound();
+        self.changed();
+    }
+
+    fn module_note(&self, p: Param) -> &'static str {
+        match p {
+            Param::Effect(_) => " (kept with the sound; effects sound in a later version)",
+            Param::Modulator(_) => " (kept with the sound; modulators sound in a later version)",
+            _ => "",
+        }
+    }
+
+    fn velocity(&self, source: Source, position: Option<f32>) -> f32 {
+        match source {
+            Source::Key(_) => self.key_velocity(),
+            Source::Midi => 1.0,
+            Source::Touch(_) | Source::Mouse => match (self.touch_velocity(), position) {
+                (TouchVelocity::Position, Some(p)) if p.is_finite() => 1.0 - (1.0 - SOFTEST) * p.clamp(0.0, 1.0),
+                _ => 1.0,
+            },
+        }
+    }
+
+    fn key_down(&mut self, key: i32, source: Source, position: Option<f32>) {
+        if self.held.iter().any(|(s, _)| *s == source) {
+            return;
+        }
+        let note = (self.base_note() + key).clamp(0, 127) as u8;
+        let velocity = self.velocity(source, position);
+        let sounded = self.send(Command::NoteOn { note, velocity });
+        self.held.push((source, note));
+        self.played = true;
+        self.last_note = Some((note, velocity));
+        self.status = match &self.audio {
+            Ok(_) if sounded => format!("{} at velocity {:.0}", note_name(note as i32), velocity * 100.0),
+            Ok(_) => "No sound: the audio queue is full".into(),
+            Err(why) => format!("No sound: {why}. MENU, then Settings, chooses an output"),
+        };
+    }
+
+    fn key_up(&mut self, source: Source) {
+        if let Some(i) = self.held.iter().position(|(s, _)| *s == source) {
+            let (_, note) = self.held.remove(i);
+            if !self.held.iter().any(|(_, n)| *n == note) {
+                self.send(Command::NoteOff { note });
+            }
+        }
+    }
+
+    /// Notes held now, for lighting keys.
+    pub fn held_notes(&self) -> Vec<u8> {
+        self.held.iter().map(|(_, n)| *n).collect()
+    }
+
+    /// Lets go of every held note (the window lost focus).
+    pub fn release_all(&mut self) {
+        for (_, note) in std::mem::take(&mut self.held) {
+            self.send(Command::NoteOff { note });
+        }
+        self.shift_held = false;
+    }
+
+    fn tick(&mut self, now: f64) {
+        self.now = now;
+        if let Some((i, t)) = self.sound_key
+            && now - t >= SAVE_HOLD
+        {
+            self.sound_key = None;
+            lists::save_sound(self, i);
+        }
+        for e in self.host.take_midi() {
+            self.midi_event(e);
+        }
+        self.level = self.host.peak().max(self.level * 0.8);
+        if self.changed_at.is_some_and(|t| now - t >= SAVE_DELAY) {
+            self.save_now();
+        }
+    }
+
+    fn midi_event(&mut self, e: MidiEvent) {
+        match e {
+            MidiEvent::NoteOn { note, velocity, .. } => {
+                self.played = true;
+                self.last_note = Some((note, velocity as f32 / 127.0));
+                self.status = format!("MIDI {} at velocity {:.0}", note_name(note as i32), velocity as f32 / 1.27);
+            }
+            MidiEvent::ControlChange { controller: 1, value, .. } => self.mod_wheel = value as f32 / 127.0,
+            MidiEvent::ControlChange { controller, value, .. } => {
+                if let Some(i) = ENCODER_CCS.iter().position(|c| *c == controller) {
+                    self.knob(i, value as f32 / 127.0);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn knob(&mut self, i: usize, to: f32) {
+        let target = (self.mode, self.page(), self.shift());
+        if self.knob_target != Some(target) {
+            self.knobs = [Knob::default(); 4];
+            self.knob_target = Some(target);
+        }
+        let Slot::Param(p) = self.encoder_slot(i) else { return };
+        let now = p.position(self.sound());
+        let mode = self.takeover();
+        if let Some(v) = self.knobs[i].moved(mode, now, to) {
+            self.bank_mut().edit(|s| p.set_position(s, v));
+            let s = self.sound();
+            self.status = format!("{} {}", p.name(s), p.text(s));
+            self.send_sound();
+            self.changed();
+        }
+    }
+
+    /// Writes settings and sounds now if anything changed.
+    pub fn save_now(&mut self) {
+        self.changed_at = None;
+        if let Some(dirs) = self.dirs.clone() {
+            self.save_error = crate::session::save(self, &dirs).err();
+        }
+    }
+}
+
+pub fn note_name(note: i32) -> String {
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    format!("{}{}", NAMES[note.rem_euclid(12) as usize], note.div_euclid(12) - 1)
+}
