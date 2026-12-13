@@ -21,8 +21,9 @@ pub trait Host {
     /// Opens the output, closing any open one first.
     fn open_output(&mut self, opts: &OutputOptions) -> Result<OutputInfo, String>;
     fn close_output(&mut self);
-    /// Opens the MIDI input with `id`, closing any open one first; returns its name.
-    fn open_midi(&mut self, id: &str) -> Result<String, String>;
+    /// Opens the MIDI input with `id`, closing any open one first; returns its name. With a
+    /// channel (0 to 15), messages on other channels are ignored.
+    fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String>;
     fn close_midi(&mut self);
     /// Sends a command to the instrument; false when no output is open or the queue is full.
     fn send(&mut self, cmd: Command) -> bool;
@@ -31,6 +32,18 @@ pub trait Host {
     fn take_midi(&mut self) -> Vec<MidiEvent>;
     /// The loudest output sample since the last call.
     fn peak(&mut self) -> f32;
+}
+
+/// Whether a message is on the chosen channel (every channel when none is chosen).
+pub fn on_channel(e: &MidiEvent, channel: Option<u8>) -> bool {
+    let c = match e {
+        MidiEvent::NoteOn { channel, .. }
+        | MidiEvent::NoteOff { channel, .. }
+        | MidiEvent::ControlChange { channel, .. }
+        | MidiEvent::PitchBend { channel, .. } => *channel,
+        MidiEvent::Other => return false,
+    };
+    channel.is_none_or(|want| want == c)
 }
 
 /// What the MIDI thread plays at once, without waiting for the panel.
@@ -100,11 +113,14 @@ impl Host for DeviceHost {
         self.output = None;
     }
 
-    fn open_midi(&mut self, id: &str) -> Result<String, String> {
+    fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String> {
         self.close_midi();
         let (mut tx, rx) = rtrb::RingBuffer::new(1024);
         let aux = self.aux.clone();
         let conn = reel_audio::open_midi_input(id, move |e| {
+            if !on_channel(&e, channel) {
+                return;
+            }
             if let Some(c) = midi_command(e)
                 && let Ok(mut slot) = aux.lock()
                 && let Some(s) = slot.as_mut()
@@ -158,6 +174,7 @@ pub struct Fake {
     senders: Option<Senders<Command>>,
     pub opened: Vec<OutputOptions>,
     pub midi_open: Option<String>,
+    pub midi_channel: Option<u8>,
     pub midi_queue: Vec<MidiEvent>,
     pub sent: Vec<Command>,
     /// Output ids that fail to start.
@@ -184,7 +201,7 @@ impl FakeHost {
     /// for the panel.
     pub fn midi_in(&self, e: MidiEvent) {
         let mut f = self.0.borrow_mut();
-        if f.midi_open.is_none() {
+        if f.midi_open.is_none() || !on_channel(&e, f.midi_channel) {
             return;
         }
         if let (Some(c), Some(s)) = (midi_command(e), f.senders.as_mut()) {
@@ -246,8 +263,9 @@ impl Host for FakeHost {
         f.senders = None;
     }
 
-    fn open_midi(&mut self, id: &str) -> Result<String, String> {
+    fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String> {
         let mut f = self.0.borrow_mut();
+        f.midi_channel = channel;
         let found = f.lists.midi.iter().find(|d| d.id == id).cloned();
         match found {
             Some(d) => {

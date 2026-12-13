@@ -74,7 +74,12 @@ fn overlay(m: &Model, o: Overlay) -> String {
                     "In use now; MENU closes settings, then play a key".into()
                 }
                 Row::Output(_) | Row::Midi(_) | Row::Input(_) => format!("Tap {} again to choose it", short(&r.label)),
-                Row::Buffer | Row::InputChannels | Row::KeyVelocity | Row::TouchVelocity | Row::Takeover => {
+                Row::Buffer
+                | Row::InputChannels
+                | Row::MidiChannel
+                | Row::KeyVelocity
+                | Row::TouchVelocity
+                | Row::Takeover => {
                     format!("Left and Right, or a tap, change {}", r.label.to_lowercase())
                 }
                 _ => "Tap a row, then tap it again to choose it".into(),

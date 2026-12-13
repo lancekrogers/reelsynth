@@ -260,3 +260,28 @@ fn a_midi_note_with_no_output_says_why() {
     m.act(Action::Tick(1.0));
     assert!(m.status.starts_with("No sound:"), "{}", m.status);
 }
+
+#[test]
+fn a_chosen_midi_channel_ignores_the_others() {
+    let mut r = Rig::new();
+    r.m.settings.set("midi.input", Some("fake-midi-1"));
+    reel_app::panel::settings_page::apply_midi(&mut r.m);
+    r.host.midi_in(MidiEvent::NoteOn { channel: 5, note: 50, velocity: 100 });
+    r.m.act(Action::Tick(1.0));
+    assert_eq!(r.m.last_note.map(|n| n.0), Some(50), "every channel by default");
+    reel_app::panel::settings_page::open(&mut r.m);
+    let rows = reel_app::panel::settings_page::rows(&r.m);
+    let ch = rows.iter().position(|(row, _)| *row == reel_app::panel::settings_page::Row::MidiChannel).unwrap();
+    assert_eq!(rows[ch].1.detail, "every channel");
+    reel_app::panel::settings_page::change(&mut r.m, ch, 2);
+    assert_eq!(reel_app::panel::settings_page::rows(&r.m)[ch].1.detail, "2");
+    r.host.midi_in(MidiEvent::NoteOn { channel: 0, note: 52, velocity: 100 });
+    r.host.midi_in(MidiEvent::ControlChange { channel: 0, controller: 46, value: 0 });
+    r.m.act(Action::Tick(1.1));
+    assert_eq!(r.m.last_note.map(|n| n.0), Some(50), "channel 1 is ignored when 2 is chosen");
+    r.host.midi_in(MidiEvent::NoteOn { channel: 1, note: 53, velocity: 100 });
+    r.m.act(Action::Tick(1.2));
+    assert_eq!(r.m.last_note.map(|n| n.0), Some(53));
+    reel_app::panel::settings_page::change(&mut r.m, ch, -2);
+    assert_eq!(reel_app::panel::settings_page::rows(&r.m)[ch].1.detail, "every channel");
+}

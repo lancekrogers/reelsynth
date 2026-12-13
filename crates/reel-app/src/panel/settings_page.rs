@@ -13,6 +13,7 @@ pub enum Row {
     Input(Option<String>),
     InputChannels,
     Midi(Option<String>),
+    MidiChannel,
     KeyVelocity,
     TouchVelocity,
     Takeover,
@@ -82,6 +83,7 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     out.push((Row::Heading, ListRow::heading("MIDI keyboard")));
     let midi = s.get("midi.input").filter(|v| *v != "off");
     device_rows(&mut out, &m.devices.midi, midi, s.get("midi.label"), ("Off", "no MIDI input"), Row::Midi);
+    out.push((Row::MidiChannel, value("MIDI channel", channel_text(midi_channel(m)))));
     out.push((Row::Heading, ListRow::heading("Playing")));
     out.push((Row::KeyVelocity, value("Computer key velocity", format!("{:.0}", m.key_velocity() * 100.0))));
     let tv = match m.touch_velocity() {
@@ -135,13 +137,25 @@ pub fn apply_output(m: &mut Model) {
 }
 
 /// Opens the MIDI input the settings name, if any.
+/// The MIDI channel listened to, 0 to 15; none means every channel.
+pub fn midi_channel(m: &Model) -> Option<u8> {
+    m.settings.number("midi.channel").filter(|c| (1.0..=16.0).contains(c)).map(|c| c as u8 - 1)
+}
+
+fn channel_text(c: Option<u8>) -> String {
+    c.map_or("every channel".into(), |c| (c + 1).to_string())
+}
+
 pub fn apply_midi(m: &mut Model) {
     m.midi = match m.settings.get("midi.input").filter(|v| *v != "off").map(str::to_string) {
         None => {
             m.host.close_midi();
             None
         }
-        Some(id) => Some(m.host.open_midi(&id)),
+        Some(id) => {
+            let channel = midi_channel(m);
+            Some(m.host.open_midi(&id, channel))
+        }
     };
 }
 
@@ -181,7 +195,9 @@ pub fn activate(m: &mut Model, i: usize) {
             m.overlay = None;
             m.status = "Settings closed".into();
         }
-        Row::Buffer | Row::InputChannels | Row::KeyVelocity | Row::TouchVelocity | Row::Takeover => change(m, i, 1),
+        Row::Buffer | Row::InputChannels | Row::MidiChannel | Row::KeyVelocity | Row::TouchVelocity | Row::Takeover => {
+            change(m, i, 1)
+        }
         Row::Heading | Row::OutputState => m.status = "This row only shows what is in use".into(),
     }
     m.changed();
@@ -209,6 +225,13 @@ pub fn change(m: &mut Model, i: usize, d: i32) {
             let first = 2 * step(pairs, at) + 1;
             m.settings.set("input.first", Some(&first.to_string()));
             m.status = format!("Input channels {}", channels(m));
+        }
+        Row::MidiChannel => {
+            let at = midi_channel(m).map_or(0, |c| c as i64 + 1);
+            let next = (at + d as i64).rem_euclid(17);
+            m.settings.set("midi.channel", Some(&if next == 0 { "all".to_string() } else { next.to_string() }));
+            apply_midi(m);
+            m.status = format!("MIDI channel: {}", channel_text(midi_channel(m)));
         }
         Row::KeyVelocity => {
             let v = ((m.key_velocity() * 10.0).round() as i32 + d).clamp(1, 10) * 10;
