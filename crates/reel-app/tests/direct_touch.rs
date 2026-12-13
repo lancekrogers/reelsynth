@@ -42,6 +42,8 @@ struct Rig {
     t0: Instant,
     ms: u64,
     focused: bool,
+    size: egui::Vec2,
+    origin: Option<Pos2>,
 }
 
 impl Rig {
@@ -70,6 +72,8 @@ impl Rig {
             t0: Instant::now(),
             ms: 0,
             focused: true,
+            size: vec2(SIZE[0], SIZE[1]),
+            origin: None,
         };
         r.step(vec![opened()], vec![]);
         r.step(vec![], vec![]);
@@ -86,7 +90,7 @@ impl Rig {
             self.tx.send(msg).unwrap();
         }
         let view = View::of(&self.m);
-        let vp = Viewport { size: vec2(SIZE[0], SIZE[1]), ppp: 1.0, focused: self.focused, origin: None };
+        let vp = Viewport { size: self.size, ppp: 1.0, focused: self.focused, origin: self.origin };
         let now = self.now();
         let ins = (&mut self.input, &self.l, &view);
         let mut actions = self.direct.frame(&self.ctx, (vp, false), now, &events, ins, &mut self.m);
@@ -116,6 +120,19 @@ impl Rig {
     fn fingers(&mut self, fingers: &[(u64, Phase, Pos2)]) -> Vec<Action> {
         let msg = self.dev(fingers);
         self.step(vec![msg], vec![])
+    }
+
+    /// One finger down and up on both paths, as the compositor passes it on.
+    fn tap(&mut self, id: u64, p: Pos2) -> Vec<Action> {
+        let down = self.dev(&[(id, Phase::Down, p)]);
+        let mut a = self.step(vec![down], vec![win(id, TouchPhase::Start, p)]);
+        let up = self.dev(&[(id, Phase::Up, p)]);
+        a.extend(self.step(vec![up], vec![win(id, TouchPhase::End, p)]));
+        a
+    }
+
+    fn badge(&self) -> String {
+        self.direct.badge().unwrap_or_default()
     }
 
     fn key(&self, k: i32) -> Pos2 {
@@ -370,4 +387,203 @@ fn a_plain_panel_has_no_direct_path() {
     let host = FakeHost::with(lists());
     let p = open(&tmp, &host);
     assert!(p.direct.is_none());
+}
+
+fn calibrate(r: &mut Rig) {
+    for (i, p) in spread(r).into_iter().enumerate() {
+        r.tap(100 + i as u64, p);
+    }
+    r.step(vec![], vec![]);
+    assert!(r.direct.touch.owns(), "{}", r.badge());
+}
+
+#[test]
+fn uncalibrated_the_window_plays_and_the_note_counts_the_taps() {
+    let mut r = Rig::new(None);
+    assert_eq!(r.badge(), "touch: calibrating 0/4, tap spread-out places");
+    let k = r.key(3);
+    let a = r.tap(1, k);
+    assert!(matches!(a[..], [Action::KeyDown { key: 3, source: Source::Touch(1), .. }, Action::KeyUp { .. }]), "{a:?}");
+    assert_eq!(r.badge(), "touch: calibrating 1/4, tap spread-out places");
+}
+
+#[test]
+fn both_paths_reporting_one_finger_play_it_once() {
+    let mut r = Rig::new(None);
+    calibrate(&mut r);
+    let k = r.key(5);
+    let a = r.tap(7, k);
+    assert!(matches!(a[..], [Action::KeyDown { key: 5, .. }, Action::KeyUp { .. }]), "{a:?}");
+    assert_eq!(a[1], Action::KeyUp { source: direct(7) });
+}
+
+#[test]
+fn the_path_that_plays_changes_only_with_every_finger_up() {
+    let mut r = Rig::new(None);
+    let spots = spread(&r);
+    for (i, p) in spots[..3].iter().enumerate() {
+        r.tap(100 + i as u64, *p);
+    }
+    let held = spots[3];
+    let down = r.dev(&[(50, Phase::Down, held)]);
+    r.step(vec![down], vec![win(50, TouchPhase::Start, held)]);
+    r.step(vec![], vec![]);
+    assert!(r.direct.touch.calib.fitted().is_some());
+    assert!(!r.direct.touch.owns(), "a finger is still down");
+    r.step(vec![], vec![win(50, TouchPhase::End, held)]);
+    r.step(vec![], vec![]);
+    assert!(!r.direct.touch.owns(), "the device still sees the finger");
+    let up = r.dev(&[(50, Phase::Up, held)]);
+    r.step(vec![up], vec![]);
+    r.step(vec![], vec![]);
+    assert!(r.direct.touch.owns());
+}
+
+#[test]
+fn taps_along_the_keyboard_alone_ask_for_spread() {
+    let mut r = Rig::new(None);
+    for (i, k) in [0, 4, 7, 11, 2].into_iter().enumerate() {
+        let p = r.key(k);
+        r.tap(100 + i as u64, p);
+    }
+    assert!(r.direct.touch.calib.fitted().is_none(), "keys sit in a line");
+    assert_eq!(r.badge(), "touch: calibrating, spread the taps out");
+    let spots = spread(&r);
+    r.tap(200, spots[2]);
+    r.tap(201, spots[3]);
+    r.step(vec![], vec![]);
+    assert_eq!(r.badge(), "touch: direct");
+}
+
+/// Two fingers at once on two keys: the window sees them there; the device's, by a wrong saved
+/// fit, land outside the window. Chords never pair for calibration, so only the misses tell.
+fn chord_missing(r: &mut Rig, ids: [u64; 2], keys: [i32; 2]) {
+    let (a, b) = (r.key(keys[0]), r.key(keys[1]));
+    let down = r.dev(&[(ids[0], Phase::Down, a), (ids[1], Phase::Down, b)]);
+    r.step(vec![down], vec![win(ids[0], TouchPhase::Start, a), win(ids[1], TouchPhase::Start, b)]);
+    let up = r.dev(&[(ids[0], Phase::Up, a), (ids[1], Phase::Up, b)]);
+    r.step(vec![up], vec![win(ids[0], TouchPhase::End, a), win(ids[1], TouchPhase::End, b)]);
+}
+
+#[test]
+fn device_touches_that_keep_missing_while_the_window_lands_on_keys_drop_the_saved_fit() {
+    let wrong = Affine { row_x: [800.0, 0.0, 3000.0], row_y: [0.0, 480.0, 0.0] };
+    let other = Geometry::new(NAME, vec2(900.0, 700.0), 1.0, true);
+    let tmp = TempDir::new("direct-miss");
+    let host = FakeHost::with(lists());
+    let mut m = open(&tmp, &host).model;
+    saved::put(&mut m.settings, &other, &truth(), 0.1);
+    saved::put(&mut m.settings, &geometry(), &wrong, 0.2);
+    let mut r = Rig::over(tmp, host, m);
+    assert_eq!(r.badge(), "touch: direct (saved)");
+    chord_missing(&mut r, [1, 2], [2, 4]);
+    assert_eq!(r.badge(), "touch: direct (saved)", "two misses are not enough");
+    assert!(r.m.held_notes().is_empty() && !r.m.played, "nothing played: the device owns");
+    chord_missing(&mut r, [3, 4], [7, 9]);
+    assert_eq!(r.badge(), "touch: recalibrating 0/4, touches missed the panel");
+    assert!(saved::find(&r.m.settings, &geometry()).is_none(), "forgotten");
+    assert!(saved::find(&r.m.settings, &other).is_some(), "other geometries stay");
+    let file = std::fs::read_to_string(r.tmp.dirs().settings_file()).unwrap();
+    assert_eq!(file.matches("touch.fit.").count(), 1, "{file}");
+    r.step(vec![], vec![]);
+    assert!(!r.direct.touch.owns());
+    let k = r.key(5);
+    let a = r.tap(9, k);
+    assert!(matches!(a[..], [Action::KeyDown { source: Source::Touch(9), .. }, ..]), "the window plays: {a:?}");
+}
+
+#[test]
+fn taps_off_the_panel_with_a_good_fit_keep_it() {
+    let mut r = Rig::new(Some(truth()));
+    let blank = pos2(2.0, 2.0);
+    assert!(reel_app::ui::hit_name(&r.l, &View::of(&r.m), blank).is_none(), "a corner with nothing");
+    for i in 0..5 {
+        r.tap(30 + i, blank);
+    }
+    assert_eq!(r.badge(), "touch: direct", "agreeing taps confirm the saved fit");
+    assert!(r.direct.touch.owns());
+}
+
+#[test]
+fn a_fit_is_only_restored_for_the_size_and_place_it_was_learned_at() {
+    let mut r = Rig::new(None);
+    r.origin = Some(pos2(40.0, 30.0));
+    r.step(vec![], vec![]);
+    calibrate(&mut r);
+    let (tmp, host, m) = (std::mem::replace(&mut r.tmp, TempDir::new("spare")), r.host.clone(), r.m);
+    let mut here = Rig::over(tmp, host.clone(), m);
+    here.origin = Some(pos2(40.0, 30.0));
+    here.step(vec![], vec![]);
+    assert_eq!(here.badge(), "touch: direct (saved)");
+    here.origin = Some(pos2(400.0, 30.0));
+    here.step(vec![], vec![]);
+    assert_eq!(here.badge(), "touch: calibrating 0/4, tap spread-out places", "same size, moved");
+    here.origin = Some(pos2(40.0, 30.0));
+    here.step(vec![], vec![]);
+    here.step(vec![], vec![]);
+    assert_eq!(here.badge(), "touch: direct (saved)", "back where it was");
+    here.size = vec2(820.0, 480.0);
+    here.step(vec![], vec![]);
+    assert_eq!(here.badge(), "touch: calibrating 0/4, tap spread-out places", "nothing kept for this size");
+}
+
+#[test]
+fn a_direct_finger_taps_a_menu_row_and_a_drag_is_not_a_tap() {
+    let mut r = Rig::new(Some(truth()));
+    let menu = r.control(Control::Menu);
+    r.fingers(&[(1, Phase::Down, menu)]);
+    r.fingers(&[(1, Phase::Up, menu)]);
+    let list = View::of(&r.m).list.expect("MENU lists");
+    let row = reel_app::ui::row_on_screen(&r.l, &list, r.input.list_scroll, 1).unwrap().center();
+    r.fingers(&[(2, Phase::Down, row)]);
+    let a = r.fingers(&[(2, Phase::Up, row)]);
+    assert!(a.contains(&Action::Row(reel_app::panel::RowAction::Tap(1))), "{a:?}");
+    let list = View::of(&r.m).list.expect("still a list");
+    let row = reel_app::ui::row_on_screen(&r.l, &list, r.input.list_scroll, 0).unwrap().center();
+    r.fingers(&[(3, Phase::Down, row)]);
+    r.fingers(&[(3, Phase::Move, row - vec2(0.0, 40.0))]);
+    let a = r.fingers(&[(3, Phase::Up, row - vec2(0.0, 40.0))]);
+    assert!(!a.iter().any(|a| matches!(a, Action::Row(_))), "{a:?}");
+}
+
+#[test]
+fn the_touch_log_names_what_each_finger_landed_on() {
+    let mut r = Rig::new(Some(truth()));
+    let file = r.tmp.0.join("touch.log");
+    let (tx, rx) = channel();
+    r.direct = DirectTouch::with(Touch::with_source(rx)).logging(&file);
+    r.tx = tx;
+    r.step(vec![opened()], vec![]);
+    r.step(vec![], vec![]);
+    let (k, blank) = (r.key(4), pos2(2.0, 2.0));
+    r.fingers(&[(1, Phase::Down, k), (2, Phase::Down, blank)]);
+    r.fingers(&[(1, Phase::Up, k), (2, Phase::Up, blank)]);
+    let text = std::fs::read_to_string(&file).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 5, "{text}");
+    assert!(lines[0].starts_with("# seconds"));
+    assert!(lines[1].contains(" down id=1 ") && lines[1].ends_with(" hit=key_4"), "{}", lines[1]);
+    assert!(lines[2].contains(" down id=2 ") && lines[2].ends_with(" hit=-"), "{}", lines[2]);
+    assert!(lines[3].contains(" up id=1 "));
+    assert!(!text.contains(NAME) && !text.contains("event5"), "no device name or path");
+}
+
+#[test]
+fn the_note_leaves_the_coach_line_room_at_every_size() {
+    for (name, size) in SIZES {
+        let tmp = TempDir::new("direct-badge");
+        let host = FakeHost::with(lists());
+        let mut p = open(&tmp, &host);
+        let (tx, rx) = channel();
+        let mut d = DirectTouch::with(Touch::with_source(rx));
+        d.touch.calib.drop_fit("the saved fit did not match");
+        p.direct = Some(d);
+        tx.send(opened()).unwrap();
+        let (texts, _) = shot(&mut p, size, vec![], None, "");
+        let coach = reel_app::panel::coach_line(&p.model);
+        let line = texts.iter().find(|t| t.text == coach).expect("coach line drawn");
+        let note = texts.iter().find(|t| t.text.starts_with("touch: recalibrating")).expect("note drawn");
+        assert!(line.rect.right() < note.rect.left(), "{name}: {line:?} overlaps {note:?}");
+        assert_fits(&texts, &format!("touch note at {name}"));
+    }
 }

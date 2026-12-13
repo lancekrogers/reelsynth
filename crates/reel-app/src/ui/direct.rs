@@ -66,13 +66,21 @@ impl Misses {
 impl DirectTouch {
     pub fn new(options: Options) -> Self {
         let log = options.log.clone();
-        let mut direct = Self::with(Touch::new(options));
-        direct.log = log.map(|path| TouchLog::open(&path));
-        direct
+        let direct = Self::with(Touch::new(options));
+        match log {
+            Some(path) => direct.logging(&path),
+            None => direct,
+        }
     }
 
     pub fn with(touch: Touch) -> Self {
         Self { touch, looked: None, kept: None, misses: Misses::default(), log: None }
+    }
+
+    /// Appends a line per contact down and up to `path`.
+    pub fn logging(mut self, path: &std::path::Path) -> Self {
+        self.log = Some(TouchLog::open(path));
+        self
     }
 
     /// Once a frame, before `PanelInput::handle` with the same events. The actions are the

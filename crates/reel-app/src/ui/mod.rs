@@ -83,10 +83,8 @@ impl Panel {
         self.follow_list(&layout, &view);
         self.texts.clear();
         let mut pen = paint::Pen { painter: ui.painter(), log: &mut self.texts };
-        draw::draw(&mut pen, &layout, &view, self.input.list_scroll);
-        if let Some(badge) = self.direct.as_ref().and_then(DirectTouch::badge) {
-            draw::badge(&mut pen, &layout, &badge);
-        }
+        let badge = self.direct.as_ref().and_then(DirectTouch::badge);
+        draw::draw(&mut pen, &layout, &view, self.input.list_scroll, badge.as_deref());
         self.layout = Some(layout);
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }

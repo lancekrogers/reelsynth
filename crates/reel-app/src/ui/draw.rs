@@ -13,9 +13,10 @@ fn colours(l: Light) -> (Color32, Color32) {
     }
 }
 
-pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32) {
+/// The panel; `badge` is the touch path's note, shown at the right end of the coach line.
+pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32, badge: Option<&str>) {
     pen.painter.rect_filled(l.screen, CornerRadius::ZERO, BG);
-    coach(pen, l, v);
+    coach(pen, l, v, badge);
     for (c, r) in l.controls() {
         let (fill, text) = colours(v.light(c));
         let label = match c {
@@ -59,18 +60,18 @@ fn type_sheet(pen: &mut Pen, l: &Layout, n: &crate::panel::naming::Naming) {
     }
 }
 
-fn coach(pen: &mut Pen, l: &Layout, v: &View) {
-    pen.painter.rect_filled(l.coach, CornerRadius::same(6), Color32::from_rgb(38, 44, 58));
+fn coach(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
     let rows = if l.portrait { 3 } else { 1 };
-    pen.text(l.coach.shrink2(vec2(10.0, 2.0)), &v.coach, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, rows);
-}
-
-/// The touch path's note, at the right end of the coach line.
-pub fn badge(pen: &mut Pen, l: &Layout, text: &str) {
-    let c = l.coach;
-    let r = Rect::from_min_max(pos2(c.right() - (c.width() * 0.4).min(l.unit * 18.0), c.top()), c.max);
-    pen.painter.rect_filled(r, CornerRadius::same(6), SCREEN);
-    pen.text(r.shrink2(vec2(8.0, 2.0)), text, l.unit * 0.85, DIM, Align2::RIGHT_CENTER, 2);
+    let mut line = l.coach;
+    if let Some(text) = badge {
+        let w = (line.width() * 0.4).min(l.unit * 18.0);
+        let r = Rect::from_min_max(pos2(line.right() - w, line.top()), line.max);
+        line.max.x = r.left() - 6.0;
+        pen.painter.rect_filled(r, CornerRadius::same(6), SCREEN);
+        pen.text(r.shrink2(vec2(8.0, 2.0)), text, l.unit * 0.85, DIM, Align2::RIGHT_CENTER, rows.max(2));
+    }
+    pen.painter.rect_filled(line, CornerRadius::same(6), Color32::from_rgb(38, 44, 58));
+    pen.text(line.shrink2(vec2(10.0, 2.0)), &v.coach, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, rows);
 }
 
 fn display(pen: &mut Pen, l: &Layout, v: &View) {
