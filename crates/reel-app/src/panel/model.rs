@@ -191,6 +191,11 @@ impl Model {
         self.settings.number("keys.velocity").map_or(1.0, |v| (v as f32 / 100.0).clamp(0.1, 1.0))
     }
 
+    /// The look chosen in settings, or the default one.
+    pub fn skin(&self) -> super::types::Skin {
+        self.settings.get("panel.skin").and_then(super::types::Skin::from_id).unwrap_or(super::types::Skin::DEFAULT)
+    }
+
     pub fn takeover(&self) -> Takeover {
         self.settings.get("takeover").and_then(Takeover::from_name).unwrap_or(Takeover::Scaled)
     }
@@ -211,9 +216,11 @@ impl Model {
     }
 
     pub fn act(&mut self, action: Action) {
+        super::types::hardware_names(self.skin() != super::types::Skin::Studio);
         match action {
             Action::Press(c) => self.press(c),
             Action::Release(c) => self.release(c),
+            Action::Turn { encoder: super::types::VOLUME, steps } => super::hardware::volume(self, steps),
             Action::Turn { encoder, steps } => self.turn(encoder.min(3), steps),
             Action::KeyDown { key, source, position } => self.key_down(key, source, position),
             Action::KeyUp { source } => self.key_up(source),
@@ -246,6 +253,14 @@ impl Model {
             }
             return;
         }
+        if c == Control::Help && self.shift() {
+            if self.shift_held {
+                self.shift_used = true;
+            }
+            self.shift_latched = false;
+            lists::toggle_menu(self);
+            return;
+        }
         if c == Control::Help {
             if self.help {
                 self.help = false;
@@ -261,6 +276,9 @@ impl Model {
             self.shift_used = true;
         }
         self.shift_latched = false;
+        if super::hardware::combo_arrow(self, c) {
+            return;
+        }
         if self.tape.erasing && !matches!(c, Control::T(_)) {
             self.tape.erasing = false;
             self.status = "Erase cancelled".into();
@@ -269,7 +287,16 @@ impl Model {
             }
         }
         match c {
+            Control::Mode(Mode::Tape) if !shift && self.mode == Mode::Tape && self.overlay.is_none() => {
+                self.tape.combo_held = true;
+                super::hardware::tape_again(self);
+            }
+            Control::Mode(Mode::Tape) if !shift => {
+                self.tape.combo_held = true;
+                self.mode_key(Mode::Tape, false);
+            }
             Control::Mode(m) => self.mode_key(m, shift),
+            Control::Output => super::hardware::output(self, shift),
             Control::T(i) => self.t_key(i.min(3), shift),
             Control::Sound(i) if matches!(self.mode, Mode::Tape | Mode::Mixer) && self.overlay.is_none() => {
                 tape_keys::trick(self, i.min(7), shift)
@@ -281,6 +308,9 @@ impl Model {
             Control::OctaveUp if self.mode == Mode::Tape => tape_keys::arrow(self, 1, shift),
             Control::OctaveDown => self.octave_by(-1),
             Control::OctaveUp => self.octave_by(1),
+            Control::Encoder(super::types::VOLUME) => {
+                self.status = format!("Volume {:.0}: turn the knob; 80 is as mixed", self.mixer.mix.volume)
+            }
             Control::Encoder(i) => lists::encoder_press(self, i),
             Control::Menu => lists::toggle_menu(self),
             Control::Back => self.back(),
@@ -333,6 +363,7 @@ impl Model {
                 self.help_pressed = None;
             }
             Control::Sound(i) if self.sound_key.is_some_and(|(k, _)| k == i) => self.sound_key = None,
+            Control::Mode(Mode::Tape) => self.tape.combo_held = false,
             _ => tape_keys::release(self, c),
         }
     }
@@ -363,7 +394,7 @@ impl Model {
         if shift {
             match m {
                 Mode::Synth | Mode::Drum => self.revert(m),
-                Mode::Tape => tape_keys::erase_prompt(self),
+                Mode::Tape => super::browser::open(self),
                 Mode::Mixer => super::mixer::open_path(self),
             }
             return;
@@ -644,6 +675,7 @@ impl Model {
             self.send(Command::NoteOff { note });
         }
         self.shift_held = false;
+        self.tape.combo_held = false;
         super::sequencer::end_entry(self);
         tape_keys::release_all(self);
         if let Some(s) = self.sampling.as_mut().filter(|s| s.holder.is_some()) {

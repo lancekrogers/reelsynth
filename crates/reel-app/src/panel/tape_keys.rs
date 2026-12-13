@@ -12,7 +12,7 @@ pub(super) fn press(m: &mut Model, c: Control, shift: bool) {
         m.tape.stop_latched = false;
     }
     match c {
-        Control::Rec => rec(m, shift),
+        Control::Rec => rec(m, false),
         Control::Play => play(m, shift),
         Control::Stop => stop(m),
         Control::Lift | Control::Drop | Control::Split => edit(m, c, shift),
@@ -88,6 +88,11 @@ fn stop_wind(m: &mut Model) {
     m.tape.wind_latched = false;
     send(m, TapeCmd::Wind(0));
     m.status = format!("Tape at {}", clock(m.tape.live.head));
+}
+
+/// SHIFT then REC arms like REC alone, as on the hardware; the reels-still recording is a MENU row.
+pub(super) fn rec_still(m: &mut Model) {
+    rec(m, true);
 }
 
 fn rec(m: &mut Model, shift: bool) {

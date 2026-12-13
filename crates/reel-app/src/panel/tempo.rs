@@ -103,7 +103,10 @@ fn tap(m: &mut Model) {
         return;
     }
     if m.tempo.midi_clock {
-        m.status = "The tempo follows the MIDI clock: turn the green encoder for the internal clock".into();
+        m.status = format!(
+            "The tempo follows the MIDI clock: turn the {} encoder for the internal clock",
+            super::types::Hue::Green.name()
+        );
         return;
     }
     let span = taps[taps.len() - 1] - taps[0];

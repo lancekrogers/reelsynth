@@ -263,6 +263,43 @@ fn play(p: &Painter, r: Rect, mode: PlayMode, glide: f32, bend: f32, volume: f32
     p.rect_filled(vol, 2.0, hue(Hue::Orange));
 }
 
+/// Two reels that turn with the tape, the full one shrinking as it plays onto the other, the
+/// tape between them with the loop's in and out, and the head.
+pub fn reels(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView, _time: f32) {
+    if r.height() < 12.0 {
+        return;
+    }
+    let rad = (r.height() * 0.46).min(r.width() * 0.16);
+    let (a, b) = (pos2(r.left() + r.width() * 0.26, r.center().y), pos2(r.left() + r.width() * 0.74, r.center().y));
+    let turn = -t.seconds * 1.3;
+    for (c, full) in [(a, 1.0 - t.wound), (b, t.wound)] {
+        let hub = rad * 0.32;
+        let pack = hub + (rad - hub) * (0.25 + 0.75 * full);
+        p.circle_filled(c, pack, Color32::from_rgb(58, 60, 64));
+        p.circle_stroke(c, rad, Stroke::new(1.0, DIM));
+        p.circle_filled(c, hub, TEXT);
+        for k in 0..3 {
+            let ang = turn + k as f32 * TAU / 3.0;
+            let tip = c + vec2(ang.cos(), ang.sin()) * hub * 0.8;
+            line(p, vec![c, tip], 2.0, SCREEN_INK);
+        }
+    }
+    let y = r.bottom() - 1.0;
+    line(p, vec![pos2(a.x, y), pos2(b.x, y)], 1.0, DIM);
+    let x = |f: f32| a.x + f.clamp(0.0, 1.0) * (b.x - a.x);
+    if let Some((i, o, on)) = t.loop_span {
+        let c = if on { hue(Hue::Green) } else { DIM };
+        for f in [i, o] {
+            p.circle_filled(pos2(x(f), y), 3.0, c);
+        }
+    }
+    if (0.0..=1.0).contains(&t.head) {
+        p.circle_filled(pos2(x(t.head), y), 2.5, TEXT);
+    }
+}
+
+const SCREEN_INK: Color32 = Color32::from_rgb(12, 12, 14);
+
 fn tape(p: &Painter, r: Rect) {
     let r = r.shrink(10.0);
     let rad = (r.height() * 0.28).min(r.width() * 0.15);
@@ -277,7 +314,7 @@ fn tape(p: &Painter, r: Rect) {
     }
 }
 
-fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
+pub fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
     let lane_h = r.height() / 4.0;
     let x = |f: f32| r.left() + f.clamp(0.0, 1.0) * r.width();
     for b in &t.bars {

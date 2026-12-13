@@ -48,6 +48,9 @@ pub struct Mix {
     pub eq: EqSet,
     pub fx: Module<EffectKind>,
     pub out: MasterOut,
+    /// What reaches the speakers, 0 to 99 with 80 at unity; mixdowns and sampling are taken
+    /// before it.
+    pub volume: f32,
 }
 
 impl Default for Mix {
@@ -57,6 +60,7 @@ impl Default for Mix {
             eq: EqSet { values: [0.5; 3], amount: 1.0, on: [true; 3] },
             fx: Module::off(EffectKind::Reverb),
             out: MasterOut { left: UNITY_LEVEL, right: UNITY_LEVEL, drive: 0.0, release: 0.5, link: true },
+            volume: UNITY_LEVEL,
         }
     }
 }
@@ -135,6 +139,7 @@ pub struct Master {
     fx: Effects,
     drive: Drive,
     gain: [f32; 2],
+    monitor: f32,
     glide: f32,
 }
 
@@ -145,6 +150,7 @@ impl Master {
             fx: Effects::new(rate),
             drive: Drive::new(rate),
             gain: [1.0; 2],
+            monitor: 1.0,
             glide: 1.0 - (-1.0 / (0.01 * rate.max(1.0))).exp(),
         }
     }
@@ -173,6 +179,20 @@ impl Master {
             raise(&s.out[0], peak[0]);
             raise(&s.out[1], peak[1]);
             raise(&s.reduction, -self.drive.take_reduction());
+        }
+    }
+
+    /// Scales `buf` by the volume, gliding to it; at unity `buf` is left as it was.
+    pub fn volume(&mut self, volume: f32, buf: &mut [Frame]) {
+        let target = level_gain(volume);
+        if self.monitor == target && target == 1.0 {
+            return;
+        }
+        for f in buf.iter_mut() {
+            let g = self.monitor + (target - self.monitor) * self.glide;
+            self.monitor = if (g - target).abs() < 1e-5 { target } else { g };
+            f[0] *= self.monitor;
+            f[1] *= self.monitor;
         }
     }
 }

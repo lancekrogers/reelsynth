@@ -52,6 +52,10 @@ struct Watch {
 /// The tape as the panel holds it: the take lists, where they live, and the transport settings.
 pub struct TapeState {
     pub tape: Tape,
+    /// TAPE was tapped again in tape mode: the arrows undo and redo until another key.
+    pub combo: bool,
+    /// TAPE is held: the arrows undo and redo while it is.
+    pub combo_held: bool,
     /// Where tapes are kept; none when the panel has no data folder.
     pub home: Option<PathBuf>,
     pub id: Option<String>,
@@ -87,6 +91,8 @@ impl Default for TapeState {
     fn default() -> Self {
         TapeState {
             tape: Tape::new(Tape::default().capacity),
+            combo: false,
+            combo_held: false,
             home: None,
             id: None,
             speed: 1.0,
@@ -545,6 +551,9 @@ pub struct TapeView {
     pub lifted: String,
     /// Where bars start, as fractions of the width, while the tempo follows the tape.
     pub bars: Vec<f32>,
+    /// Seconds into the tape, and how much of it is wound onto the right reel (0 to 1).
+    pub seconds: f32,
+    pub wound: f32,
 }
 
 pub fn picture(m: &Model) -> TapeView {
@@ -575,6 +584,8 @@ pub fn picture(m: &Model) -> TapeView {
         right: clock(start + span),
         lifted: lifted_words(&t.tape),
         bars: bars(m, start, span),
+        seconds: (l.head / RATE as f64) as f32,
+        wound: (l.head / t.tape.capacity.max(1) as f64).clamp(0.0, 1.0) as f32,
     }
 }
 

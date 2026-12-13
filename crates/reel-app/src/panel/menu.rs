@@ -288,10 +288,10 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::Sample => super::sampling::open(m, 0),
         Cmd::Help => press(m, Control::Help),
         Cmd::Settings => super::settings_page::open(m),
-        Cmd::TapeErase => shifted(m, Control::Mode(Mode::Tape)),
+        Cmd::TapeErase => super::tape_keys::erase_prompt(m),
         Cmd::SoundPath => shifted(m, Control::Mode(Mode::Mixer)),
         Cmd::Tape(c) => press(m, c),
-        Cmd::RecStill => shifted(m, Control::Rec),
+        Cmd::RecStill => super::tape_keys::rec_still(m),
         Cmd::PlayBackwards => shifted(m, Control::Play),
         Cmd::CountIn => {
             m.tape.count_in = !m.tape.count_in;
@@ -329,10 +329,10 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::Tape(Control::Play), row("Play the tape (again: stop)", "PLAY, or Space")));
     out.push((Cmd::Tape(Control::Stop), row("Stop the tape", "STOP")));
     let undo = m.tape.undo_name().unwrap_or_else(|| "Undo (nothing to undo yet)".into());
-    out.push((Cmd::Tape(Control::Undo), row(&undo, "MENU, or Ctrl+Z")));
+    out.push((Cmd::Tape(Control::Undo), row(&undo, "TAPE then <<, or Ctrl+Z")));
     let redo = m.tape.redo_name().unwrap_or_else(|| "Redo (nothing to redo)".into());
-    out.push((Cmd::Tape(Control::Redo), row(&redo, "MENU, or Ctrl+Shift+Z")));
-    out.push((Cmd::RecStill, row("Record with the reels still, moved by blue", "SHIFT then REC, or Shift+R")));
+    out.push((Cmd::Tape(Control::Redo), row(&redo, "TAPE then >>, or Ctrl+Shift+Z")));
+    out.push((Cmd::RecStill, row("Record with the reels still, moved by blue", "MENU only")));
     out.push((Cmd::PlayBackwards, row("Play the tape backwards", "SHIFT then PLAY")));
     let count = if m.tape.count_in { "on" } else { "off" };
     out.push((Cmd::CountIn, row(&format!("Count-in before recording ({count})"), "MENU only")));
@@ -359,8 +359,8 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::Tape(Control::Split), row("Split the take at the head", "SPLIT, or -")));
     out.push((Cmd::Join, row("Join the take with the next one", "SHIFT then SPLIT")));
     out.push((Cmd::Slide, row("Slide the take under the head", "SHIFT and turn blue")));
-    out.push((Cmd::TapeErase, row("Erase a track", "SHIFT then TAPE, or Shift+F7")));
-    out.push((Cmd::Tapes, row("Tapes: load, new, rename, erase; style", "MENU only")));
+    out.push((Cmd::TapeErase, row("Erase a track", "MENU only")));
+    out.push((Cmd::Tapes, row("Tapes: load, new, rename, erase; style", "SHIFT then TAPE")));
     h(out, "Loop and tricks");
     out.push((Cmd::Tape(Control::Sound(0)), row("Set loop in at the head", "key 1")));
     out.push((Cmd::Tape(Control::Sound(1)), row("Set loop out at the head", "key 2")));

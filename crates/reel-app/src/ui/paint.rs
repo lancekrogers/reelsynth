@@ -11,7 +11,27 @@ pub const DARK_TEXT: Color32 = Color32::from_rgb(20, 22, 26);
 pub const ARMED: Color32 = Color32::from_rgb(242, 196, 64);
 pub const WARN: Color32 = Color32::from_rgb(236, 98, 84);
 
+#[cfg(not(feature = "release"))]
+thread_local! {
+    static HARDWARE_HUES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The screen colours that follow the hardware layout's encoders, for what is drawn next.
+#[cfg(not(feature = "release"))]
+pub fn hardware_hues(on: bool) {
+    HARDWARE_HUES.with(|h| h.set(on));
+}
+
 pub fn hue(h: Hue) -> Color32 {
+    #[cfg(not(feature = "release"))]
+    if HARDWARE_HUES.with(|c| c.get()) {
+        return match h {
+            Hue::Blue => Color32::from_rgb(86, 128, 255),
+            Hue::Green => Color32::from_rgb(226, 182, 96),
+            Hue::Violet => Color32::from_rgb(208, 208, 210),
+            Hue::Orange => Color32::from_rgb(255, 108, 52),
+        };
+    }
     match h {
         Hue::Blue => Color32::from_rgb(64, 132, 236),
         Hue::Green => Color32::from_rgb(76, 184, 104),

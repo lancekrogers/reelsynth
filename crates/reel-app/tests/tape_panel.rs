@@ -88,7 +88,7 @@ fn recording_that_holds_nothing_says_why() {
     assert!(b.m.status.contains("record level is 0"), "{}", b.m.status);
     b.m.act(Action::Turn { encoder: 3, steps: 50 });
 
-    b.shifted(Control::Rec);
+    reel_app::panel::run_cmd(&mut b.m, reel_app::panel::Cmd::RecStill);
     b.pull(0.2);
     b.press(Control::Stop);
     b.settle();
@@ -170,7 +170,7 @@ fn lift_drop_split_join_erase_undo_and_redo_from_the_panel() {
     b.pull(0.05);
     assert!((b.head() - (take.1 - take.0) as f64).abs() < 2.0, "the head moved to the drop's end");
     assert_eq!(b.m.tape.undo_name().unwrap(), "Undo 5/5: drop on track 3");
-    b.shifted(Control::Mode(Mode::Tape));
+    reel_app::panel::run_cmd(&mut b.m, reel_app::panel::Cmd::TapeErase);
     b.press(Control::T(2));
     assert!(b.takes(2).is_empty(), "{}", b.m.status);
     b.press(Control::Undo);
@@ -284,7 +284,7 @@ fn speed_and_reverse_from_the_panel() {
 #[test]
 fn reels_still_recording_follows_the_blue_encoder_and_slide_stops_at_a_neighbour() {
     let mut b = tape_bench("tp-still");
-    b.shifted(Control::Rec);
+    reel_app::panel::run_cmd(&mut b.m, reel_app::panel::Cmd::RecStill);
     b.note(true);
     b.pull(0.05);
     for _ in 0..10 {

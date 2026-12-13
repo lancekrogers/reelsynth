@@ -12,19 +12,29 @@ test *args:
 fmt:
     cargo fmt --all
 
-# Clippy on every target, warnings are errors
+# Clippy on every target, warnings are errors; the build for sale too
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p reel-app --all-targets --features release -- -D warnings
+
+# The app's tests in the build for sale: the studio look only
+test-release *args:
+    cargo test -p reel-app --features release {{args}}
 
 # Formatting check, lint and tests: run before every commit
 check:
     cargo fmt --all --check
     just lint
     just test
+    just test-release
 
 # Open the instrument's window (plays through the chosen output)
 run *args:
     cargo run -p reel-app --release -- {{args}}
+
+# Open the build for sale: the studio look only
+run-release *args:
+    cargo run -p reel-app --release --features release -- {{args}}
 
 # The offline measurements for the target machine: CPU, tape speeds, tape switching, memory
 [positional-arguments]

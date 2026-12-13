@@ -15,6 +15,14 @@ fn colours(l: Light) -> (Color32, Color32) {
 
 /// The panel; `badge` is the touch path's note, shown at the right end of the coach line.
 pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32, badge: Option<&str>) {
+    #[cfg(not(feature = "release"))]
+    if l.skin == crate::panel::Skin::Device {
+        hardware_hues(true);
+        super::device::draw(pen, l, v, badge);
+        overlays(pen, l, v, list_scroll);
+        hardware_hues(false);
+        return;
+    }
     pen.painter.rect_filled(l.screen, CornerRadius::ZERO, BG);
     coach(pen, l, v, badge);
     for (c, r) in l.controls() {
@@ -36,6 +44,10 @@ pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32, badge: Option
         encoder(pen, *r, v, i, l.unit);
     }
     keyboard(pen, l, v);
+    overlays(pen, l, v, list_scroll);
+}
+
+fn overlays(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32) {
     if let Some(list) = &v.list {
         sheet(pen, l, list, list_scroll);
     }
@@ -74,28 +86,48 @@ fn coach(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
     pen.text(line.shrink2(vec2(10.0, 2.0)), &v.coach, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, rows);
 }
 
-fn display(pen: &mut Pen, l: &Layout, v: &View) {
+/// The sound or the lifted take named beside the display's title.
+pub(super) fn display_name(v: &View) -> String {
+    match &v.tape {
+        Some(t) => t.lifted.clone(),
+        None if v.selected_sound.is_some() || v.mode.has_sounds() => v.sound_name.clone(),
+        None => String::new(),
+    }
+}
+
+pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     let d = l.display;
     pen.frame(d, SCREEN, KEY);
-    let inner = d.shrink(8.0);
+    let inner = d.shrink(if l.grid() { 4.0 } else { 8.0 });
     let head_h = l.unit * 1.5;
     let head = Rect::from_min_size(inner.min, vec2(inner.width(), head_h));
     let (left, right) = (
         Rect::from_min_max(head.min, pos2(head.center().x - 4.0, head.bottom())),
         Rect::from_min_max(pos2(head.center().x + 4.0, head.top()), head.max),
     );
-    pen.text(left, &v.title, l.unit * 1.05, TEXT, Align2::LEFT_CENTER, 1);
-    let name = match &v.tape {
-        Some(t) => t.lifted.clone(),
-        None if v.selected_sound.is_some() || v.mode.has_sounds() => v.sound_name.clone(),
-        None => String::new(),
-    };
-    pen.text(right, &name, l.unit * 0.9, DIM, Align2::RIGHT_CENTER, 1);
+    if l.grid() {
+        pen.text(if v.audio_ok { head } else { left }, &v.title, l.unit, TEXT, Align2::LEFT_CENTER, 1);
+        if !v.audio_ok {
+            pen.text(right, "no output", l.unit * 0.85, WARN, Align2::RIGHT_CENTER, 1);
+        }
+    } else {
+        pen.text(left, &v.title, l.unit * 1.05, TEXT, Align2::LEFT_CENTER, 1);
+    }
+    if !l.grid() {
+        pen.text(right, &display_name(v), l.unit * 0.9, DIM, Align2::RIGHT_CENTER, 1);
+    }
     let foot_h = l.unit * 2.7;
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_h), inner.max);
     let pic = l.picture();
-    if pic.height() > 20.0 {
+    if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
+        let top = Rect::from_min_max(pic.min, pos2(pic.right(), l.lanes().top() - 2.0));
+        pictures::reels(pen.painter, top, t, v.time as f32);
+        pictures::lanes(pen.painter, l.lanes(), t);
+    } else if pic.height() > 20.0 {
         pictures::draw(pen.painter, pic, v, l.unit);
+    }
+    if l.grid() {
+        return;
     }
     let vel_w = (inner.width() * 0.28).min(140.0);
     let status = Rect::from_min_max(foot.min, pos2(foot.right() - vel_w - 6.0, foot.bottom()));
@@ -162,10 +194,13 @@ fn sheet(pen: &mut Pen, l: &Layout, list: &ListView, scroll: f32) {
     let s = l.sheet;
     pen.painter.rect_filled(s.expand(1.0), CornerRadius::ZERO, BG);
     pen.painter.rect_filled(s, CornerRadius::same(8), Color32::from_rgb(30, 34, 42));
-    let title =
-        Rect::from_min_max(s.min + vec2(12.0, 0.0), pos2(l.sheet_close.left() - 6.0, s.top() + l.sheet_title()));
+    let inside = s.contains_rect(l.sheet_close);
+    let right = if inside { l.sheet_close.left() - 6.0 } else { s.right() - 12.0 };
+    let title = Rect::from_min_max(s.min + vec2(12.0, 0.0), pos2(right, s.top() + l.sheet_title()));
     pen.text(title, &list.title, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, 1);
-    pen.button(l.sheet_close.shrink(4.0), "Close", KEY, TEXT, l.unit);
+    if inside {
+        pen.button(l.sheet_close.shrink(4.0), "Close", KEY, TEXT, l.unit);
+    }
     let body = Rect::from_min_max(pos2(s.left(), body_top(l)), s.max);
     let painter = pen.painter.with_clip_rect(body);
     let mut inner = Pen { painter: &painter, log: &mut *pen.log };

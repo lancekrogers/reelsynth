@@ -1,4 +1,4 @@
-use crate::panel::{Control, EXTRA, Mode, TRANSPORT};
+use crate::panel::{Control, EXTRA, Mode, Skin, TRANSPORT};
 use egui::{Pos2, Rect, pos2, vec2};
 
 /// The smallest side of anything a finger presses, in points.
@@ -34,6 +34,12 @@ pub struct Layout {
     /// Text size in points.
     pub unit: f32,
     pub portrait: bool,
+    pub skin: Skin,
+    /// The output key, the volume knob, the speaker and the panel's body: the hardware layout's.
+    pub output: Rect,
+    pub volume: Rect,
+    pub speaker: Rect,
+    pub body: Rect,
 }
 
 /// `n` rects side by side across `r` with `gap` between them.
@@ -63,9 +69,15 @@ fn cut_bottom(r: Rect, h: f32, gap: f32) -> (Rect, Rect) {
 }
 
 impl Layout {
-    pub fn new(screen: Rect) -> Layout {
-        let mut l =
-            if screen.width() >= screen.height() { Layout::landscape(screen) } else { Layout::portrait(screen) };
+    pub fn new(screen: Rect, skin: Skin) -> Layout {
+        let wide = screen.width() >= screen.height();
+        let mut l = match skin {
+            #[cfg(not(feature = "release"))]
+            Skin::Device if wide => super::grid::layout(screen),
+            _ if wide => Layout::landscape(screen),
+            _ => Layout::portrait(screen),
+        };
+        l.skin = skin;
         let s = l.sheet;
         l.sheet_close = Rect::from_min_size(pos2(s.right() - 96.0, s.top()), vec2(96.0, l.sheet_title()));
         l
@@ -127,6 +139,11 @@ impl Layout {
             sheet_close: Rect::NOTHING,
             unit,
             portrait: false,
+            skin: Skin::Studio,
+            output: Rect::NOTHING,
+            volume: Rect::NOTHING,
+            speaker: Rect::NOTHING,
+            body: Rect::NOTHING,
         }
     }
 
@@ -166,6 +183,11 @@ impl Layout {
             sheet_close: Rect::NOTHING,
             unit,
             portrait: true,
+            skin: Skin::Studio,
+            output: Rect::NOTHING,
+            volume: Rect::NOTHING,
+            speaker: Rect::NOTHING,
+            body: Rect::NOTHING,
         }
     }
 
@@ -184,7 +206,19 @@ impl Layout {
         ]);
         v.extend(TRANSPORT.iter().zip(self.transport).map(|(c, r)| (*c, r)));
         v.extend(EXTRA.iter().zip(self.extra).map(|(c, r)| (*c, r)));
+        if self.output.is_positive() {
+            v.push((Control::Output, self.output));
+        }
         v
+    }
+
+    /// Whether this is the hardware's grid, with its keys where the hardware has them.
+    pub fn grid(&self) -> bool {
+        #[cfg(not(feature = "release"))]
+        if self.skin == Skin::Device && !self.portrait {
+            return true;
+        }
+        false
     }
 
     pub fn control_at(&self, p: Pos2) -> Option<Control> {
@@ -192,12 +226,17 @@ impl Layout {
     }
 
     pub fn encoder_at(&self, p: Pos2) -> Option<usize> {
-        self.encoders.iter().position(|r| r.contains(p))
+        let knob = self.volume.contains(p).then_some(crate::panel::VOLUME);
+        self.encoders.iter().position(|r| r.contains(p)).or(knob)
     }
 
     /// The keys of the strip: semitones above its first C, the rect, and whether it is black.
     /// Black keys are listed first so they win where they overlap white keys.
     pub fn keys(&self) -> Vec<(i32, Rect, bool)> {
+        #[cfg(not(feature = "release"))]
+        if self.grid() {
+            return super::grid::keys(self);
+        }
         let k = self.keyboard;
         let whites = ((k.width() / 70.0).floor() as usize).clamp(7, 15);
         let w = k.width() / whites as f32;
@@ -230,6 +269,11 @@ impl Layout {
 
     /// Where the display draws its picture (the tape's lanes in tape mode).
     pub fn picture(&self) -> Rect {
+        if self.grid() {
+            let inner = self.display.shrink(4.0);
+            let (top, bottom) = (inner.top() + self.unit * 1.2, inner.bottom() - self.unit * 1.9);
+            return Rect::from_min_max(pos2(inner.left(), top), pos2(inner.right(), bottom.max(top)));
+        }
         let inner = self.display.shrink(8.0);
         let top = inner.top() + self.unit * 1.5 + 4.0;
         let bottom = inner.bottom() - self.unit * 2.7 - 4.0;
@@ -237,8 +281,17 @@ impl Layout {
     }
 
     /// The tape lane under `p` and how far across the picture it is, 0 to 1.
-    pub fn lane_at(&self, p: Pos2) -> Option<(usize, f32)> {
+    /// Where the tape's four lanes are drawn: the picture, or under the reels on the grid.
+    pub fn lanes(&self) -> Rect {
         let r = self.picture();
+        if !self.grid() {
+            return r;
+        }
+        Rect::from_min_max(pos2(r.left(), r.top() + r.height() * 0.5), r.max)
+    }
+
+    pub fn lane_at(&self, p: Pos2) -> Option<(usize, f32)> {
+        let r = self.lanes();
         if !r.contains(p) || r.height() <= 20.0 {
             return None;
         }

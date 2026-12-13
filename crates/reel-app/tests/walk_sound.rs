@@ -14,7 +14,7 @@ fn play_a_sound_and_change_it() {
     assert_eq!(w.p.model.last_note.map(|n| n.1), Some(1.0), "a tap plays at full velocity");
 
     let before = w.p.model.sound().params;
-    for (i, colour) in ["blue", "green", "violet", "orange"].into_iter().enumerate() {
+    for (i, colour) in reel_app::panel::Hue::ALL.map(|h| h.name()).into_iter().enumerate() {
         w.step(&format!("turn-{colour}"), &format!("{colour} encoder"), Press::Encoder(i, 1));
         assert_ne!(w.p.model.sound().params[i], before[i], "the {colour} encoder changed its value");
     }
@@ -34,7 +34,7 @@ fn play_a_sound_and_change_it() {
     assert_eq!(w.p.model.sound().env, env, "the engine swap keeps the envelope");
     assert!(w.p.model.overlay.is_none());
     assert!(w.coach().contains("String"), "the coach tours the new engine: {}", w.coach());
-    for (i, colour) in ["blue", "green", "violet", "orange"].into_iter().enumerate() {
+    for (i, colour) in reel_app::panel::Hue::ALL.map(|h| h.name()).into_iter().enumerate() {
         w.step(&format!("string-{colour}"), &format!("{colour} encoder"), Press::Encoder(i, 1));
     }
 

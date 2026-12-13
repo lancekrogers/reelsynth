@@ -67,7 +67,7 @@ impl Rig {
             input: PanelInput::default(),
             direct: DirectTouch::with(Touch::with_source(rx)),
             tx,
-            l: Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(SIZE[0], SIZE[1]))),
+            l: Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(SIZE[0], SIZE[1])), reel_app::panel::Skin::Studio),
             ctx: egui::Context::default(),
             t0: Instant::now(),
             ms: 0,
@@ -352,7 +352,7 @@ fn the_panel_reads_the_touchscreen_it_is_given() {
     let (tx, rx) = channel();
     p.direct = Some(DirectTouch::with(Touch::with_source(rx)));
     tx.send(opened()).unwrap();
-    let l = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(SIZE[0], SIZE[1])));
+    let l = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(SIZE[0], SIZE[1])), p.model.skin());
     let keys: Vec<Pos2> =
         [0, 4, 7].iter().map(|k| l.keys().into_iter().find(|(n, _, _)| n == k).unwrap().1.center()).collect();
     let mut frame = 0;

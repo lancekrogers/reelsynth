@@ -236,7 +236,10 @@ fn finish(m: &mut Model) {
     let (started, raw_peak, source) = (s.started, s.raw_peak, s.source);
     let trouble = m.host.input_trouble();
     if !started {
-        m.status = "Nothing was louder than the threshold: turn the green encoder down and try again".into();
+        m.status = format!(
+            "Nothing was louder than the threshold: turn the {} encoder down and try again",
+            super::types::Hue::Green.name()
+        );
         return;
     }
     if (take.len() as f32) < SHORTEST * rate as f32 {

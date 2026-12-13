@@ -201,9 +201,21 @@ impl Walk {
         self.steps.push(format!("{:02}\t{name}\t{}\t{}", self.n, self.coach(), self.p.model.status));
     }
 
+    /// Whether `c` is drawn on the panel as an icon: the hardware layout names its keys by icon
+    /// and place, not text.
+    pub fn on_panel(&self, c: Control) -> bool {
+        self.layout.skin != reel_app::panel::Skin::Studio && self.layout.controls().iter().any(|(k, _)| *k == c)
+    }
+
     /// Presses what `hint` (on screen now) says, then draws the result.
     pub fn step(&mut self, name: &str, hint: &str, press: Press) {
-        assert!(self.shows(hint), "step {name}: nothing on screen says {hint:?}; coach says {:?}", self.coach());
+        let named = |c: &Control| c.label().contains(hint) || hint.starts_with(&format!("{} ", c.label()));
+        let icon = matches!(&press, Press::Control(c) if self.on_panel(*c) && named(c));
+        assert!(
+            self.shows(hint) || icon,
+            "step {name}: nothing on screen says {hint:?}; coach says {:?}",
+            self.coach()
+        );
         let l = &self.layout;
         let events = match press {
             Press::Control(Control::Menu) if self.p.model.overlay.is_some() => click(l.sheet_close.center()),

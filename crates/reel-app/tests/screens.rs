@@ -112,13 +112,11 @@ fn every_screen_renders_at_three_sizes_and_its_text_fits() {
             setup(&mut p.model);
             let (texts, layout) = shot(&mut p, size, vec![], dir.as_deref(), &format!("{name}-{size_name}"));
             assert_fits(&texts, &format!("{name} at {size_name}"));
-            let coach = texts
-                .iter()
-                .find(|t| t.text == p.model.status || t.rect == layout.coach.shrink2(egui::vec2(10.0, 2.0)));
-            assert!(coach.is_some(), "{name} at {size_name}: the coach line is drawn");
-            if size_name == "800x480" {
-                let line = texts.iter().find(|t| t.rect == layout.coach.shrink2(egui::vec2(10.0, 2.0))).unwrap();
-                assert_eq!(line.rows, 1, "{name}: the coach line is one line at 800x480: {:?}", line.text);
+            let said = reel_app::panel::coach_line(&p.model);
+            let line = texts.iter().find(|t| t.text == said && layout.coach.contains_rect(t.rect));
+            assert!(line.is_some(), "{name} at {size_name}: the coach line is drawn");
+            if size_name == "800x480" && layout.skin == reel_app::panel::Skin::Studio {
+                assert_eq!(line.unwrap().rows, 1, "{name}: the coach line is one line at 800x480: {said:?}");
             }
         }
     }
@@ -126,8 +124,12 @@ fn every_screen_renders_at_three_sizes_and_its_text_fits() {
 
 #[test]
 fn every_touch_target_is_at_least_44_points() {
-    for (size_name, size) in SIZES {
-        let l = reel_app::ui::Layout::new(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0], size[1])));
+    for (size_name, size, skin) in
+        SIZES.iter().flat_map(|(n, s)| reel_app::panel::Skin::ALL.iter().map(move |k| (n, s, *k)))
+    {
+        let size_name = format!("{size_name} {skin:?}");
+        let l =
+            reel_app::ui::Layout::new(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0], size[1])), skin);
         for (c, r) in l.controls() {
             assert!(r.width() >= MIN_TARGET && r.height() >= MIN_TARGET, "{c:?} at {size_name}: {r:?}");
         }

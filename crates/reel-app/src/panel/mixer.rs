@@ -79,6 +79,9 @@ pub fn from_settings(s: &crate::settings::Settings) -> Mix {
         o.release = num(v[3], 0.0, 1.0, 0.5);
         o.link = v[4] != 0.0;
     }
+    if let Some(v) = s.number("mix.volume") {
+        mix.volume = num(v as f32, 0.0, MAX_LEVEL, UNITY_LEVEL);
+    }
     mix
 }
 
@@ -107,6 +110,7 @@ fn store(mix: &Mix, s: &mut crate::settings::Settings) {
     let o = &mix.out;
     let out = format!("{},{},{},{},{}", o.left, o.right, o.drive, o.release, b(o.link));
     s.set("mix.out", Some(&out));
+    s.set("mix.volume", Some(&mix.volume.to_string()));
 }
 
 /// Tells the callback the mix.

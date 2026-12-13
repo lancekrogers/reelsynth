@@ -8,7 +8,7 @@ use reel_audio::MidiEvent;
 use reel_core::Command;
 
 fn layout() -> Layout {
-    Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 480.0)))
+    Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 480.0)), reel_app::panel::Skin::Studio)
 }
 
 struct Rig {
@@ -441,7 +441,7 @@ fn the_display_names_the_last_note_and_its_velocity_with_help_held_too() {
 #[test]
 fn the_strip_shows_seven_to_fifteen_white_keys_and_octaves_shift_four_each_way() {
     let whites = |w: f32| {
-        let l = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(w, 800.0)));
+        let l = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(w, 800.0)), reel_app::panel::Skin::Studio);
         l.keys().iter().filter(|k| !k.2).count()
     };
     assert_eq!(whites(400.0), 7, "a narrow window keeps an octave");

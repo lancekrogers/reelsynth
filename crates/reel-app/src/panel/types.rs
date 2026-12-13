@@ -51,6 +51,15 @@ impl Mode {
     }
 }
 
+thread_local! {
+    static HARDWARE_NAMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Encoder colours are named as the hardware layout paints them, for this thread's model.
+pub fn hardware_names(on: bool) {
+    HARDWARE_NAMES.with(|h| h.set(on));
+}
+
 /// The colour role of each encoder, left to right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hue {
@@ -64,6 +73,15 @@ impl Hue {
     pub const ALL: [Hue; 4] = [Hue::Blue, Hue::Green, Hue::Violet, Hue::Orange];
 
     pub fn name(self) -> &'static str {
+        #[cfg(not(feature = "release"))]
+        if HARDWARE_NAMES.with(|h| h.get()) {
+            return match self {
+                Hue::Blue => "blue",
+                Hue::Green => "ochre",
+                Hue::Violet => "gray",
+                Hue::Orange => "orange",
+            };
+        }
         match self {
             Hue::Blue => "blue",
             Hue::Green => "green",
@@ -107,6 +125,55 @@ pub enum Control {
     Tempo,
     /// Starts and stops the sequencer.
     Seq,
+    /// The output key: mixdowns; with SHIFT, settings.
+    Output,
+}
+
+/// The encoder number the volume knob turns as.
+pub const VOLUME: usize = 4;
+
+/// How the panel looks and where its keys sit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Skin {
+    #[cfg(not(feature = "release"))]
+    Device,
+    Studio,
+}
+
+impl Skin {
+    #[cfg(not(feature = "release"))]
+    pub const ALL: &[Skin] = &[Skin::Device, Skin::Studio];
+    #[cfg(feature = "release")]
+    pub const ALL: &[Skin] = &[Skin::Studio];
+    #[cfg(not(feature = "release"))]
+    pub const DEFAULT: Skin = Skin::Device;
+    #[cfg(feature = "release")]
+    pub const DEFAULT: Skin = Skin::Studio;
+
+    pub fn id(self) -> &'static str {
+        match self {
+            #[cfg(not(feature = "release"))]
+            Skin::Device => "hardware",
+            Skin::Studio => "studio",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            #[cfg(not(feature = "release"))]
+            Skin::Device => "Hardware layout (white keys on a grid)",
+            Skin::Studio => "Studio (dark, labelled buttons)",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Option<Skin> {
+        Skin::ALL.iter().copied().find(|k| k.id() == s)
+    }
+
+    /// More than one look to choose from.
+    pub fn choice() -> bool {
+        Skin::ALL.len() > 1
+    }
 }
 
 /// The transport and edit buttons, in their row's order.
@@ -125,7 +192,7 @@ impl Control {
         v.extend((0..4).map(Control::Encoder));
         v.extend(TRANSPORT);
         v.extend(EXTRA);
-        v.extend([Control::ToStart, Control::ToEnd, Control::Undo, Control::Redo]);
+        v.extend([Control::ToStart, Control::ToEnd, Control::Undo, Control::Redo, Control::Output]);
         v
     }
 
@@ -140,6 +207,7 @@ impl Control {
             Control::Sound(i) => format!("{}", i + 1),
             Control::OctaveDown => "OCT -".into(),
             Control::OctaveUp => "OCT +".into(),
+            Control::Encoder(VOLUME) => "volume knob".into(),
             Control::Encoder(i) => format!("{} encoder", Hue::ALL[i.min(3)].name()),
             Control::Back => "BACK".into(),
             Control::Rec => "REC".into(),
@@ -155,6 +223,7 @@ impl Control {
             Control::Sample => "SAMPLE".into(),
             Control::Tempo => "TEMPO".into(),
             Control::Seq => "SEQ".into(),
+            Control::Output => "OUT".into(),
         }
     }
 }

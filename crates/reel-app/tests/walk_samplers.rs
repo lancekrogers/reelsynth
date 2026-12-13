@@ -328,7 +328,7 @@ fn a_wav_file_plays_on_one_tap_and_loads_on_the_second() {
     std::fs::write(folder.join("broken.wav"), b"RIFF0000WAVEjunk").unwrap();
     w.p.model.settings.set("samples.folder", Some(folder.to_str().unwrap()));
 
-    assert!(w.coach().contains("SAMPLE") || w.shows("SAMPLE"));
+    assert!(w.coach().contains("SAMPLE") || w.shows("SAMPLE") || w.on_panel(Control::Sample));
     w.step("shift", "SHIFT", Press::Control(Control::Shift));
     w.step("shift-sample", "SAMPLE", Press::Control(Control::Sample));
     assert!(matches!(w.p.model.overlay, Some(Overlay::Files { .. })));

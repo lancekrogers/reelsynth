@@ -257,9 +257,10 @@ pub fn coach(m: &Model) -> Option<String> {
         let k = m.slice;
         if !slice_set(s, k) {
             let name = key_name(m, k);
+            let (g, v) = (super::types::Hue::Green.name(), super::types::Hue::Violet.name());
             return Some(match m.clip {
-                Some(_) => format!("{name} has no slice: DROP puts the lifted one here, or turn green and violet"),
-                None => format!("{name} has no slice: turn green for its in and violet for its out"),
+                Some(_) => format!("{name} has no slice: DROP puts the lifted one here, or turn {g} and {v}"),
+                None => format!("{name} has no slice: turn {g} for its in and {v} for its out"),
             });
         }
         return Some(format!("Editing {}: tap a key to pick its slice; LIFT then DROP copies a slice", key_name(m, k)));

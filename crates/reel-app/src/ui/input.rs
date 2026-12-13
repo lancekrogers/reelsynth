@@ -189,7 +189,21 @@ pub fn control_key(key: Key) -> Option<Control> {
         Key::F9 => Control::Sample,
         Key::F10 => Control::Tempo,
         Key::F11 => Control::Seq,
+        Key::Backslash => Control::Output,
         _ => return None,
+    })
+}
+
+/// With Alt (Option), the number row stands for the hardware's row of keys from the left:
+/// 1 to 4 the modes, 5 to 8 T1 to T4, 9 the sequencer.
+pub fn row_key(key: Key) -> Option<Control> {
+    use crate::panel::Mode;
+    let digits = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+    let i = digits.iter().position(|k| *k == key)?;
+    Some(match i {
+        0..4 => Control::Mode(Mode::ALL[i]),
+        4..8 => Control::T(i - 4),
+        _ => Control::Seq,
     })
 }
 
@@ -413,7 +427,7 @@ impl PanelInput {
                 }
             }
             Grab::Lane(lane) => {
-                let r = l.picture();
+                let r = l.lanes();
                 let at = ((p.x - r.left()) / r.width().max(1.0)).clamp(0.0, 1.0);
                 out.push(Action::TapeTouch { lane: *lane, at, first: false });
             }
@@ -500,10 +514,22 @@ impl PanelInput {
             return;
         }
         if m.alt {
+            let arrow = match key {
+                Key::ArrowLeft => Some(Control::OctaveDown),
+                Key::ArrowRight => Some(Control::OctaveUp),
+                _ => None,
+            };
+            if let Some(c) = row_key(key).or(arrow) {
+                self.press_key(key, c, repeat, out);
+            }
             return;
         }
         if let Some((_, i, d)) = ENCODER_KEYS.iter().find(|(k, _, _)| *k == key) {
             out.push(Action::Turn { encoder: *i, steps: *d });
+            return;
+        }
+        if let Some(d) = [Key::OpenBracket, Key::CloseBracket].iter().position(|k| *k == key) {
+            out.push(Action::Turn { encoder: crate::panel::VOLUME, steps: 2 * d as i32 - 1 });
             return;
         }
         let list = v.list.is_some();
@@ -522,14 +548,13 @@ impl PanelInput {
         let control = match key {
             Key::ArrowLeft => Some(Control::OctaveDown),
             Key::ArrowRight => Some(Control::OctaveUp),
+            Key::ArrowUp => Some(Control::Lift),
+            Key::ArrowDown => Some(Control::Drop),
             Key::Enter => Some(Control::Encoder(0)),
             k => control_key(k),
         };
         if let Some(c) = control {
-            if !repeat && !self.held_controls.contains_key(&key) {
-                self.held_controls.insert(key, c);
-                out.push(Action::Press(c));
-            }
+            self.press_key(key, c, repeat, out);
             return;
         }
         let Some(semi) = note_key(key) else { return };
@@ -537,6 +562,13 @@ impl PanelInput {
         if !repeat && plain(m) && !self.keys.contains_key(&key) {
             self.keys.insert(key, src);
             out.push(Action::KeyDown { key: semi, source: src, position: None });
+        }
+    }
+
+    fn press_key(&mut self, key: Key, c: Control, repeat: bool, out: &mut Vec<Action>) {
+        if !repeat && !self.held_controls.contains_key(&key) {
+            self.held_controls.insert(key, c);
+            out.push(Action::Press(c));
         }
     }
 

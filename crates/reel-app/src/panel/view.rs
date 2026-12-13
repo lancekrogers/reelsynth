@@ -66,10 +66,15 @@ pub struct View {
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
     pub mixer: Option<super::mixer::MixerView>,
+    /// The volume knob, 0 to 1.
+    pub volume: f32,
+    /// TAPE was pressed in tape mode: the arrows undo and redo.
+    pub tape_combo: bool,
 }
 
 impl View {
     pub fn of(m: &Model) -> View {
+        super::types::hardware_names(m.skin() != super::types::Skin::Studio);
         let shift = m.shift();
         let page = m.page();
         let s = m.sound().clone();
@@ -90,6 +95,8 @@ impl View {
         });
         let sounds = m.mode.has_sounds();
         View {
+            volume: m.mixer.mix.volume / reel_dsp::mix::MAX_LEVEL,
+            tape_combo: m.tape.combo,
             coach: coach::line(m),
             status: m.status.clone(),
             title: if m.sampling.is_some() && m.overlay.is_none() {

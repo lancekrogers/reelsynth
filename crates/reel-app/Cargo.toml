@@ -13,6 +13,10 @@ path = "src/main.rs"
 name = "reel-bench"
 path = "src/bin/reel-bench.rs"
 
+[features]
+# The build for sale: the studio look only, nothing laid out after a hardware panel.
+release = []
+
 [dependencies]
 reel-dsp.workspace = true
 reel-tape.workspace = true

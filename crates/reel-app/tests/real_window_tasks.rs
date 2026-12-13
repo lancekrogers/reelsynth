@@ -62,7 +62,7 @@ fn reset(g: &mut Glue, mode: Mode) {
         g.seconds(0.1);
         let lanes = g.view().tape.expect("the tape picture").lanes;
         if let Some((a, b, _)) = lanes[0].first() {
-            let r = g.layout().picture();
+            let r = g.layout().lanes();
             let at = egui::pos2(r.left() + r.width() * (a + b) / 2.0, r.top() + r.height() / 8.0);
             g.click(at);
             g.seconds(0.1);

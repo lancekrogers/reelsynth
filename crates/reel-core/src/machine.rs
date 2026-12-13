@@ -302,6 +302,7 @@ impl Render for Machine {
                 m[0] += c[0];
                 m[1] += c[1];
             }
+            self.master.volume(self.mix.volume, &mut self.mixed[..frames]);
             for (frame, m) in chunk.chunks_mut(channels).zip(&self.mixed[..frames]) {
                 if channels == 1 {
                     frame[0] = 0.5 * (m[0] + m[1]);

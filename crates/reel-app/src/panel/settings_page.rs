@@ -18,6 +18,7 @@ pub enum Row {
     KeyVelocity,
     TouchVelocity,
     Takeover,
+    Look,
     Refresh,
     Close,
 }
@@ -139,6 +140,9 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     };
     out.push((Row::TouchVelocity, value("Touch and click velocity", tv.into())));
     out.push((Row::Takeover, value("MIDI knobs meet a value by", m.takeover().name().into())));
+    if super::types::Skin::choice() {
+        out.push((Row::Look, value("Panel look", m.skin().label().into())));
+    }
     out.push((Row::Heading, ListRow::heading("Sound input (for sampling)")));
     let input = s.get("input.device");
     device_rows(
@@ -296,9 +300,13 @@ pub fn activate(m: &mut Model, i: usize) {
             m.overlay = None;
             m.status = "Settings closed".into();
         }
-        Row::Buffer | Row::InputChannels | Row::MidiChannel | Row::KeyVelocity | Row::TouchVelocity | Row::Takeover => {
-            change(m, i, 1)
-        }
+        Row::Buffer
+        | Row::InputChannels
+        | Row::MidiChannel
+        | Row::KeyVelocity
+        | Row::TouchVelocity
+        | Row::Takeover
+        | Row::Look => change(m, i, 1),
         Row::Heading | Row::OutputState => m.status = "This row only shows what is in use".into(),
     }
     m.changed();
@@ -348,6 +356,13 @@ pub fn change(m: &mut Model, i: usize, d: i32) {
             } else {
                 "Higher on a key plays louder; the lowest point plays at 25".into()
             };
+        }
+        Row::Look => {
+            let all = super::types::Skin::ALL;
+            let at = all.iter().position(|k| *k == m.skin()).unwrap_or(0);
+            let next = all[(at as i64 + d as i64).rem_euclid(all.len() as i64) as usize];
+            m.settings.set("panel.skin", Some(next.id()));
+            m.status = format!("Panel look: {}", next.label());
         }
         Row::Takeover => {
             let at = Takeover::ALL.iter().position(|t| *t == m.takeover()).unwrap_or(0);

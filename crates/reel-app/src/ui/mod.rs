@@ -1,8 +1,12 @@
 //! The window side: layout, drawing, pictures, input and offscreen rendering. It draws the
 //! panel model's view and feeds it actions; it holds no instrument state of its own.
 
+#[cfg(not(feature = "release"))]
+mod device;
 mod direct;
 mod draw;
+#[cfg(not(feature = "release"))]
+mod grid;
 mod input;
 mod layout;
 mod mix_pictures;
@@ -59,8 +63,8 @@ impl Panel {
     pub fn show(&mut self, ui: &mut Ui) {
         let screen = ui.max_rect();
         let layout = match self.layout.take() {
-            Some(l) if l.screen == screen => l,
-            _ => Layout::new(screen),
+            Some(l) if l.screen == screen && l.skin == self.model.skin() => l,
+            _ => Layout::new(screen, self.model.skin()),
         };
         let (events, mods, now) = ui.input(|i| (i.events.clone(), i.modifiers, i.time));
         if self.clock {
