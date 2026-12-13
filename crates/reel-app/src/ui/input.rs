@@ -43,6 +43,8 @@ pub struct PanelInput {
     shift: bool,
     command: bool,
     wheel: f32,
+    /// The encoder the wheel's leftover movement belongs to.
+    wheel_on: Option<usize>,
     last_touch: Option<f64>,
     hover: Option<Pos2>,
     pub list_scroll: f32,
@@ -266,7 +268,10 @@ impl PanelInput {
                     Some(Grab::Control(c)) => out.push(Action::Release(c)),
                     _ => {}
                 },
-                Event::MouseWheel { unit, delta, .. } => self.wheel(*unit, delta.y, l, v, &mut out),
+                Event::MouseWheel { unit, delta, modifiers, .. } => {
+                    let dy = if delta.y == 0.0 && modifiers.shift { delta.x } else { delta.y };
+                    self.wheel(*unit, dy, l, v, &mut out);
+                }
                 Event::Key { key, physical_key, pressed, repeat, modifiers } => {
                     self.modifiers(modifiers, v.typing, &mut out);
                     self.key(physical_key.unwrap_or(*key), *pressed, *repeat, modifiers, v, &mut out);
@@ -458,6 +463,10 @@ impl PanelInput {
             return;
         }
         let Some(i) = pointer.and_then(|p| l.encoder_at(p)) else { return };
+        if self.wheel_on != Some(i) {
+            self.wheel_on = Some(i);
+            self.wheel = 0.0;
+        }
         self.wheel += points;
         let steps = (self.wheel / WHEEL_STEP).trunc() as i32;
         if steps != 0 {
