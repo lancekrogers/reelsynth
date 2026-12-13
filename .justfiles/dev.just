@@ -21,3 +21,7 @@ check:
     cargo fmt --all --check
     just lint
     just test
+
+# Open the instrument's window (plays through the chosen output)
+run *args:
+    cargo run -p reel-app --release -- {{args}}

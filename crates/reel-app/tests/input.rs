@@ -1,0 +1,248 @@
+mod common;
+use common::*;
+use egui::{Event, Key, Modifiers, MouseWheelUnit, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
+use reel_app::host::FakeHost;
+use reel_app::panel::{Action, Control, Model, Source, TouchVelocity, View};
+use reel_app::ui::{DRAG_STEP, Layout, PanelInput, SLOP, WHEEL_STEP};
+use reel_audio::MidiEvent;
+use reel_core::Command;
+
+fn layout() -> Layout {
+    Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 480.0)))
+}
+
+struct Rig {
+    _tmp: TempDir,
+    host: FakeHost,
+    m: Model,
+    input: PanelInput,
+    l: Layout,
+    t: f64,
+}
+
+impl Rig {
+    fn new() -> Rig {
+        let tmp = TempDir::new("input");
+        let host = FakeHost::with(lists());
+        let m = open(&tmp, &host).model;
+        Rig { _tmp: tmp, host, m, input: PanelInput::default(), l: layout(), t: 0.0 }
+    }
+
+    fn feed_with(&mut self, events: Vec<Event>, mods: Modifiers) -> Vec<Action> {
+        self.t += 0.016;
+        let v = View::of(&self.m);
+        let actions = self.input.handle(&events, mods, self.t, &self.l, &v);
+        for a in &actions {
+            self.m.act(a.clone());
+        }
+        actions
+    }
+
+    fn feed(&mut self, events: Vec<Event>) -> Vec<Action> {
+        self.feed_with(events, Modifiers::NONE)
+    }
+
+    fn turns(actions: &[Action]) -> i32 {
+        actions.iter().map(|a| if let Action::Turn { steps, .. } = a { *steps } else { 0 }).sum()
+    }
+
+    fn key_rect(&self, k: i32) -> Rect {
+        self.l.keys().into_iter().find(|(n, _, _)| *n == k).unwrap().1
+    }
+}
+
+fn touch(id: u64, phase: TouchPhase, pos: Pos2) -> Event {
+    Event::Touch { device_id: TouchDeviceId(1), id: TouchId(id), phase, pos, force: Some(0.0) }
+}
+
+fn downs(a: &[Action]) -> usize {
+    a.iter().filter(|a| matches!(a, Action::KeyDown { .. })).count()
+}
+
+#[test]
+fn a_vertical_drag_turns_one_step_per_eight_points_and_a_tap_confirms() {
+    let mut r = Rig::new();
+    let c = r.l.encoders[1].center();
+    let a = r.feed(drag(c, 3.0 * DRAG_STEP + 1.0));
+    assert_eq!(Rig::turns(&a), 3);
+    assert!(a.iter().all(|a| matches!(a, Action::Turn { encoder: 1, .. })));
+    let a = r.feed(drag(c, -(2.0 * DRAG_STEP + 1.0)));
+    assert_eq!(Rig::turns(&a), -2);
+    let a = r.feed(drag(c, SLOP - 1.0));
+    assert_eq!(Rig::turns(&a), 0);
+    assert!(a.contains(&Action::Press(Control::Encoder(1))), "a small wobble is still a tap: {a:?}");
+    let a = r.feed(click(c));
+    assert_eq!(a, vec![Action::Press(Control::Encoder(1)), Action::Release(Control::Encoder(1))]);
+}
+
+#[test]
+fn the_wheel_turns_the_encoder_under_the_pointer() {
+    let mut r = Rig::new();
+    let c = r.l.encoders[2].center();
+    let wheel = |unit, y| Event::MouseWheel {
+        unit,
+        delta: vec2(0.0, y),
+        phase: TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    };
+    let a = r.feed(vec![Event::PointerMoved(c), wheel(MouseWheelUnit::Point, 2.0 * WHEEL_STEP)]);
+    assert_eq!(a, vec![Action::Turn { encoder: 2, steps: 2 }]);
+    let a = r.feed(vec![wheel(MouseWheelUnit::Line, -1.0)]);
+    assert_eq!(a, vec![Action::Turn { encoder: 2, steps: -1 }]);
+    let a =
+        r.feed(vec![wheel(MouseWheelUnit::Point, WHEEL_STEP * 0.4), wheel(MouseWheelUnit::Point, WHEEL_STEP * 0.7)]);
+    assert_eq!(Rig::turns(&a), 1, "small scrolls add up");
+    let a = r.feed(vec![Event::PointerMoved(r.l.display.center()), wheel(MouseWheelUnit::Point, 100.0)]);
+    assert!(a.is_empty(), "the wheel away from an encoder turns nothing");
+}
+
+#[test]
+fn four_key_pairs_turn_the_encoders() {
+    let mut r = Rig::new();
+    let pairs = [(Key::C, Key::V), (Key::B, Key::N), (Key::M, Key::Comma), (Key::Period, Key::Slash)];
+    for (i, (down, up)) in pairs.into_iter().enumerate() {
+        assert_eq!(r.feed(key(up, Modifiers::NONE)), vec![Action::Turn { encoder: i, steps: 1 }]);
+        assert_eq!(r.feed(key(down, Modifiers::NONE)), vec![Action::Turn { encoder: i, steps: -1 }]);
+    }
+}
+
+#[test]
+fn computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers() {
+    let mut r = Rig::new();
+    let row = [Key::A, Key::W, Key::S, Key::E, Key::D, Key::F, Key::T, Key::G, Key::Y, Key::H, Key::U, Key::J, Key::K];
+    for (semi, k) in row.into_iter().enumerate() {
+        let a = r.feed(key(k, Modifiers::NONE));
+        assert_eq!(a[0], Action::KeyDown { key: semi as i32, source: Source::Key(semi as u32), position: None });
+        assert_eq!(r.m.last_note.unwrap().0 as i32, 60 + semi as i32);
+    }
+    let press = |k, repeat, modifiers| Event::Key { key: k, physical_key: None, pressed: true, repeat, modifiers };
+    let a = r.feed(vec![press(Key::A, false, Modifiers::NONE), press(Key::A, true, Modifiers::NONE)]);
+    assert_eq!(downs(&a), 1, "key repeat does not play again");
+    r.feed(vec![Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    for mods in [Modifiers::CTRL, Modifiers::ALT, Modifiers::COMMAND, Modifiers::SHIFT] {
+        let a = r.feed_with(vec![press(Key::S, false, mods)], mods);
+        assert_eq!(downs(&a), 0, "{mods:?}+S plays nothing");
+    }
+    r.feed(vec![]);
+    let a = r.feed(key(Key::X, Modifiers::NONE));
+    assert!(a.contains(&Action::Press(Control::OctaveUp)));
+    r.feed(key(Key::A, Modifiers::NONE));
+    assert_eq!(r.m.last_note.unwrap().0, 72);
+}
+
+#[test]
+fn shift_on_the_computer_keyboard_is_the_panel_shift() {
+    let mut r = Rig::new();
+    let a = r.feed_with(vec![], Modifiers::SHIFT);
+    assert_eq!(a, vec![Action::Press(Control::Shift)]);
+    let a = r.feed(vec![]);
+    assert_eq!(a, vec![Action::Release(Control::Shift)]);
+    assert!(r.m.shift_latched, "a Shift tap latches");
+    r.feed_with(vec![], Modifiers::SHIFT);
+    r.feed_with(key(Key::F1, Modifiers::SHIFT), Modifiers::SHIFT);
+    r.feed(vec![]);
+    assert!(r.m.overlay.is_some(), "Shift+F1 opens the engine chooser");
+}
+
+#[test]
+fn one_note_per_finger_and_the_emulated_mouse_is_ignored() {
+    let mut r = Rig::new();
+    let (k0, k4) = (r.key_rect(0).center(), r.key_rect(4).center());
+    let mut events = vec![touch(1, TouchPhase::Start, k0)];
+    events.extend(click(k0).into_iter().take(2));
+    let a = r.feed(events);
+    assert_eq!(downs(&a), 1, "the finger and the mouse egui makes from it play once: {a:?}");
+    let a = r.feed(vec![touch(2, TouchPhase::Start, k4)]);
+    assert_eq!(downs(&a), 1);
+    assert_eq!(r.m.held_notes().len(), 2);
+    r.feed(vec![touch(1, TouchPhase::End, k0)]);
+    assert_eq!(r.m.held_notes(), vec![64]);
+    let a = r.feed(vec![touch(2, TouchPhase::Move, r.key_rect(5).center())]);
+    assert!(matches!(a[..], [Action::KeySlide { key: 5, .. }]), "sliding a finger moves the note: {a:?}");
+    r.feed(vec![touch(2, TouchPhase::Cancel, k4)]);
+    assert!(r.m.held_notes().is_empty());
+}
+
+#[test]
+fn a_touch_without_pressure_plays_loud_and_position_mode_reads_height() {
+    let mut r = Rig::new();
+    let k = r.key_rect(0);
+    r.feed(vec![touch(1, TouchPhase::Start, pos2(k.center().x, k.bottom() - 2.0))]);
+    assert_eq!(r.m.last_note.unwrap().1, 1.0, "force 0 and the bottom of a key still play at full velocity");
+    r.feed(vec![touch(1, TouchPhase::End, k.center())]);
+    r.m.settings.set("touch.velocity", Some("position"));
+    assert_eq!(r.m.touch_velocity(), TouchVelocity::Position);
+    let mut v = Vec::new();
+    for y in [k.top() + 1.0, k.center().y, k.bottom() - 1.0] {
+        r.feed(vec![touch(1, TouchPhase::Start, pos2(k.center().x, y))]);
+        v.push(r.m.last_note.unwrap().1);
+        r.feed(vec![touch(1, TouchPhase::End, pos2(k.center().x, y))]);
+    }
+    assert!(v[0] > 0.95 && v[0] > v[1] && v[1] > v[2] && v[2] >= 0.25, "{v:?}");
+    assert!(View::of(&r.m).velocity.unwrap().contains("vel"), "the velocity used is shown");
+}
+
+#[test]
+fn a_pointer_leaving_the_window_or_focus_lost_releases_notes() {
+    let mut r = Rig::new();
+    let k = r.key_rect(2).center();
+    r.feed(click(k).into_iter().take(2).collect());
+    assert_eq!(r.m.held_notes().len(), 1);
+    r.feed(vec![Event::PointerGone]);
+    assert!(r.m.held_notes().is_empty(), "a mouse that leaves mid-press lets the note go");
+    r.feed(key(Key::A, Modifiers::NONE).into_iter().take(1).collect());
+    r.feed(vec![touch(3, TouchPhase::Start, r.key_rect(7).center())]);
+    assert_eq!(r.m.held_notes().len(), 2);
+    r.feed(vec![Event::WindowFocused(false)]);
+    assert!(r.m.held_notes().is_empty());
+}
+
+#[test]
+fn turning_while_a_note_is_held_keeps_it_sounding() {
+    let mut r = Rig::new();
+    r.feed(key(Key::A, Modifiers::NONE).into_iter().take(1).collect());
+    r.host.render(4800);
+    for _ in 0..5 {
+        r.feed(key(Key::V, Modifiers::NONE));
+    }
+    let out = r.host.render(4800);
+    let peak = out.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(peak > 0.01, "the note goes on while the sound changes: peak {peak}");
+}
+
+#[test]
+fn midi_is_off_until_chosen_then_plays_bends_and_moves_encoders() {
+    let mut r = Rig::new();
+    assert!(r.host.0.borrow().midi_open.is_none(), "no MIDI port is opened before one is chosen");
+    r.host.midi_in(MidiEvent::NoteOn { channel: 0, note: 60, velocity: 100 });
+    r.m.act(Action::Tick(1.0));
+    assert!(!r.m.played);
+    r.m.settings.set("midi.input", Some("fake-midi-1"));
+    reel_app::panel::settings_page::apply_midi(&mut r.m);
+    assert_eq!(r.host.0.borrow().midi_open.as_deref(), Some("fake-midi-1"));
+    r.host.midi_in(MidiEvent::NoteOn { channel: 0, note: 62, velocity: 64 });
+    r.host.midi_in(MidiEvent::PitchBend { channel: 0, value: 16383 });
+    r.m.act(Action::Tick(1.1));
+    assert_eq!(r.m.last_note.map(|n| n.0), Some(62));
+    assert!(r.m.status.contains("D4"), "{}", r.m.status);
+    let before = r.m.sound().params[0];
+    r.host.midi_in(MidiEvent::ControlChange { channel: 0, controller: 46, value: 127 });
+    r.host.midi_in(MidiEvent::ControlChange { channel: 0, controller: 46, value: 120 });
+    r.m.act(Action::Tick(1.2));
+    assert_ne!(r.m.sound().params[0], before, "CC 46 moves the blue encoder");
+    r.host.midi_in(MidiEvent::ControlChange { channel: 0, controller: 1, value: 127 });
+    r.m.act(Action::Tick(1.3));
+    assert_eq!(r.m.mod_wheel, 1.0, "the mod wheel is kept for the modulator");
+    let sent = &r.host.0.borrow().sent;
+    assert!(
+        !sent.iter().any(|c| matches!(c, Command::Bend(_))),
+        "MIDI bend goes straight to the audio, not through the panel"
+    );
+}

@@ -120,3 +120,17 @@ fn no_pixel_is_left_undrawn_or_broken() {
         assert_eq!(black, 0, "{name}: {black} pixels left black (a hole or a broken shape)");
     }
 }
+
+#[test]
+fn the_window_opens_with_no_audio_device_and_says_why() {
+    let tmp = TempDir::new("noaudio");
+    let host = FakeHost::with(Default::default());
+    let mut p = open(&tmp, &host);
+    let dir = png_dir("screens");
+    for (size_name, size) in SIZES {
+        let (texts, _) = shot(&mut p, size, vec![], dir.as_deref(), &format!("no-output-{size_name}"));
+        assert_fits(&texts, size_name);
+        assert!(texts.iter().any(|t| t.text.contains("No sound output")), "{size_name}: the coach says why");
+        assert!(texts.iter().any(|t| t.text == "no output"), "{size_name}: the display says so");
+    }
+}

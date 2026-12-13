@@ -1,5 +1,6 @@
 //! The instrument's panel, its window and its per-user files.
 
+pub mod app;
 pub mod dirs;
 pub mod host;
 pub mod panel;
