@@ -30,7 +30,9 @@ enum Grab {
 pub struct PanelInput {
     grabs: HashMap<Source, Grab>,
     keys: HashMap<Key, Source>,
+    held_controls: HashMap<Key, Control>,
     shift: bool,
+    command: bool,
     wheel: f32,
     last_touch: Option<f64>,
     hover: Option<Pos2>,
@@ -117,9 +119,7 @@ impl PanelInput {
                 _ => {}
             }
         }
-        for (_, src) in self.keys.drain() {
-            out.push(Action::KeyUp { source: src });
-        }
+        self.release_keys(&mut out);
         if self.shift {
             self.shift = false;
             out.push(Action::Release(Control::Shift));
@@ -162,9 +162,9 @@ impl PanelInput {
                     _ => {}
                 },
                 Event::MouseWheel { unit, delta, .. } => self.wheel(*unit, delta.y, l, v, &mut out),
-                Event::Key { key, pressed, repeat, modifiers, .. } => {
+                Event::Key { key, physical_key, pressed, repeat, modifiers } => {
                     self.modifiers(modifiers, &mut out);
-                    self.key(*key, *pressed, *repeat, modifiers, v, &mut out);
+                    self.key(physical_key.unwrap_or(*key), *pressed, *repeat, modifiers, v, &mut out);
                 }
                 Event::WindowFocused(false) => out.extend(self.release_all()),
                 _ => {}
@@ -176,6 +176,11 @@ impl PanelInput {
 
     /// SHIFT on the computer keyboard works like the panel's SHIFT: held, or tapped to latch.
     pub fn modifiers(&mut self, m: &Modifiers, out: &mut Vec<Action>) {
+        let command = m.ctrl || m.alt || m.command || m.mac_cmd;
+        if command && !self.command {
+            self.release_keys(out);
+        }
+        self.command = command;
         if m.shift != self.shift {
             self.shift = m.shift;
             out.push(if m.shift { Action::Press(Control::Shift) } else { Action::Release(Control::Shift) });
@@ -276,13 +281,19 @@ impl PanelInput {
     }
 
     fn key(&mut self, key: Key, pressed: bool, repeat: bool, m: &Modifiers, v: &View, out: &mut Vec<Action>) {
+        if !pressed {
+            if let Some(c) = self.held_controls.remove(&key) {
+                out.push(Action::Release(c));
+            } else if let Some(src) = self.keys.remove(&key) {
+                out.push(Action::KeyUp { source: src });
+            }
+            return;
+        }
         if m.ctrl || m.alt || m.command || m.mac_cmd {
             return;
         }
         if let Some((_, i, d)) = ENCODER_KEYS.iter().find(|(k, _, _)| *k == key) {
-            if pressed {
-                out.push(Action::Turn { encoder: *i, steps: *d });
-            }
+            out.push(Action::Turn { encoder: *i, steps: *d });
             return;
         }
         let list = v.list.is_some();
@@ -295,9 +306,7 @@ impl PanelInput {
             _ => None,
         };
         if let Some(r) = row {
-            if pressed {
-                out.push(Action::Row(r));
-            }
+            out.push(Action::Row(r));
             return;
         }
         let control = match key {
@@ -307,18 +316,26 @@ impl PanelInput {
             k => control_key(k),
         };
         if let Some(c) = control {
-            if repeat {
-                return;
+            if !repeat && !self.held_controls.contains_key(&key) {
+                self.held_controls.insert(key, c);
+                out.push(Action::Press(c));
             }
-            out.push(if pressed { Action::Press(c) } else { Action::Release(c) });
             return;
         }
         let Some(semi) = note_key(key) else { return };
         let src = Source::Key(semi as u32);
-        if pressed && !repeat && plain(m) && !self.keys.contains_key(&key) {
+        if !repeat && plain(m) && !self.keys.contains_key(&key) {
             self.keys.insert(key, src);
             out.push(Action::KeyDown { key: semi, source: src, position: None });
-        } else if !pressed && let Some(src) = self.keys.remove(&key) {
+        }
+    }
+
+    /// Lets go of every computer key held: a key-up may never come once Ctrl, Alt or Cmd is down.
+    fn release_keys(&mut self, out: &mut Vec<Action>) {
+        for (_, c) in self.held_controls.drain() {
+            out.push(Action::Release(c));
+        }
+        for (_, src) in self.keys.drain() {
             out.push(Action::KeyUp { source: src });
         }
     }

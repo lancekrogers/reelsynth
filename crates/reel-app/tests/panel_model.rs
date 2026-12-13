@@ -192,3 +192,47 @@ fn menu_rows_fit_and_are_tall_enough_at_every_size() {
     }
     let _ = Layout::new;
 }
+
+#[test]
+fn the_play_mode_row_changes_play_mode_glide_bend_and_volume() {
+    let tmp = TempDir::new("play");
+    let host = FakeHost::with(lists());
+    let mut m = open(&tmp, &host).model;
+    press(&mut m, Control::T(1));
+    press(&mut m, Control::Shift);
+    let before = m.sound().play;
+    m.act(Action::Turn { encoder: 0, steps: 1 });
+    assert_eq!(View::of(&m).encoders[0].value, "mono");
+    m.act(Action::Turn { encoder: 1, steps: 20 });
+    m.act(Action::Turn { encoder: 2, steps: 3 });
+    m.act(Action::Turn { encoder: 3, steps: -10 });
+    let after = m.sound().play;
+    assert_ne!(after.mode, before.mode);
+    assert!(
+        after.portamento > before.portamento && after.bend_range > before.bend_range && after.volume < before.volume
+    );
+    let last = host.0.borrow().sent.iter().rev().find_map(|c| match c {
+        reel_core::Command::Sound { play, .. } => Some(*play),
+        _ => None,
+    });
+    assert_eq!(last, Some(after), "the instrument gets the new play settings");
+    assert!(m.shift_latched, "turning keeps the play-mode row");
+}
+
+#[test]
+fn the_sound_chooser_loads_a_whole_sound_into_the_key() {
+    let tmp = TempDir::new("chooser");
+    let mut m = model(&tmp);
+    press(&mut m, Control::Shift);
+    press(&mut m, Control::Sound(0));
+    assert!(matches!(m.overlay, Some(Overlay::Choose { what: Chooser::Sound { slot: 0 }, .. })));
+    let rows = View::of(&m).list.unwrap().rows;
+    let i = rows.iter().position(|r| r.label == "bright pluck").unwrap();
+    m.act(Action::Row(reel_app::panel::RowAction::Tap(i)));
+    assert_eq!(m.sound().name, "soft sine", "the first tap only highlights");
+    m.act(Action::Row(reel_app::panel::RowAction::Tap(i)));
+    assert!(m.overlay.is_none());
+    assert_eq!(m.sound().name, "bright pluck");
+    assert_eq!(m.sound().engine, reel_dsp::Kind::String, "engine, envelope and all come with it");
+    assert_eq!(m.bank().selected(), 0);
+}

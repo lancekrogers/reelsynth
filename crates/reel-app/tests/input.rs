@@ -285,3 +285,82 @@ fn a_chosen_midi_channel_ignores_the_others() {
     reel_app::panel::settings_page::change(&mut r.m, ch, -2);
     assert_eq!(reel_app::panel::settings_page::rows(&r.m)[ch].1.detail, "every channel");
 }
+
+fn ev(k: Key, physical: Option<Key>, pressed: bool, modifiers: Modifiers) -> Event {
+    Event::Key { key: k, physical_key: physical, pressed, repeat: false, modifiers }
+}
+
+#[test]
+fn ctrl_alt_or_cmd_let_go_of_held_keys_and_releases_always_count() {
+    let mut r = Rig::new();
+    r.feed(vec![ev(Key::A, Some(Key::A), true, Modifiers::NONE)]);
+    assert_eq!(r.m.held_notes().len(), 1);
+    let a = r.feed_with(vec![], Modifiers::CTRL);
+    assert!(a.iter().any(|a| matches!(a, Action::KeyUp { .. })), "Ctrl going down lets the note go: {a:?}");
+    assert!(r.m.held_notes().is_empty());
+    let a = r.feed_with(vec![ev(Key::A, Some(Key::A), false, Modifiers::CTRL)], Modifiers::CTRL);
+    assert!(a.is_empty(), "no second release: {a:?}");
+    r.feed(vec![]);
+    r.feed(vec![ev(Key::A, Some(Key::A), true, Modifiers::NONE)]);
+    assert_eq!(r.m.held_notes().len(), 1, "A plays again afterwards");
+    let a = r.feed_with(vec![ev(Key::A, Some(Key::A), false, Modifiers::ALT)], Modifiers::ALT);
+    assert!(a.iter().any(|a| matches!(a, Action::KeyUp { .. })));
+    assert!(r.m.held_notes().is_empty(), "a release with a modifier down still counts");
+
+    r.feed(vec![]);
+    r.feed(vec![ev(Key::Num1, Some(Key::Num1), true, Modifiers::NONE)]);
+    let a = r.feed_with(vec![], Modifiers::COMMAND);
+    assert!(a.contains(&Action::Release(Control::Sound(0))));
+    let t = r.m.now;
+    r.m.act(Action::Tick(t + reel_app::panel::SAVE_HOLD + 1.0));
+    assert!(!r.m.status.to_lowercase().contains("saved"), "Cmd during a hold does not save: {}", r.m.status);
+}
+
+#[test]
+fn keys_are_read_by_position_so_shift_does_not_change_them() {
+    let mut r = Rig::new();
+    let a = r.feed_with(vec![ev(Key::Exclamationmark, Some(Key::Num1), true, Modifiers::SHIFT)], Modifiers::SHIFT);
+    assert!(a.contains(&Action::Press(Control::Sound(0))), "{a:?}");
+    r.feed_with(vec![ev(Key::Exclamationmark, Some(Key::Num1), false, Modifiers::SHIFT)], Modifiers::SHIFT);
+    r.feed(vec![]);
+    assert!(matches!(
+        r.m.overlay,
+        Some(reel_app::panel::Overlay::Choose { what: reel_app::panel::Chooser::Sound { slot: 0 }, .. })
+    ));
+    r.feed(key(Key::Escape, Modifiers::NONE));
+    let before = r.m.sound().params[3];
+    r.feed_with(vec![ev(Key::Questionmark, Some(Key::Slash), true, Modifiers::SHIFT)], Modifiers::SHIFT);
+    r.feed(vec![]);
+    let fine = r.m.sound().params[3] - before;
+    assert!(fine > 0.0 && fine < 0.02, "Shift and slash turn the orange encoder a fine step: {fine}");
+}
+
+#[test]
+fn list_keys_move_change_and_choose() {
+    let mut r = Rig::new();
+    reel_app::panel::run_cmd(&mut r.m, reel_app::panel::Cmd::Settings);
+    let sel = |m: &Model| match m.overlay {
+        Some(reel_app::panel::Overlay::Settings { sel }) => sel,
+        _ => usize::MAX,
+    };
+    let start = sel(&r.m);
+    r.feed(key(Key::ArrowDown, Modifiers::NONE));
+    assert_eq!(sel(&r.m), start + 1);
+    r.feed(key(Key::ArrowUp, Modifiers::NONE));
+    assert_eq!(sel(&r.m), start);
+    r.feed(key(Key::ArrowDown, Modifiers::NONE));
+    r.feed(key(Key::ArrowDown, Modifiers::NONE));
+    r.feed(key(Key::Enter, Modifiers::NONE));
+    assert_eq!(r.m.audio.as_ref().unwrap().id, "fake:usb-out", "Enter chooses the highlighted output");
+    r.feed(key(Key::ArrowDown, Modifiers::NONE));
+    let buffer = sel(&r.m);
+    r.feed(key(Key::ArrowRight, Modifiers::NONE));
+    assert_eq!(r.m.settings.get("output.buffer"), Some("64"), "Right changes the value");
+    r.feed(key(Key::ArrowLeft, Modifiers::NONE));
+    assert_eq!(sel(&r.m), buffer);
+    assert_eq!(r.m.settings.get("output.buffer"), Some("default"));
+    r.feed(key(Key::Escape, Modifiers::NONE));
+    assert!(r.m.overlay.is_none());
+    r.feed(key(Key::ArrowRight, Modifiers::NONE));
+    assert_eq!(r.m.octave, 1, "with no list open, Right is an octave up");
+}
