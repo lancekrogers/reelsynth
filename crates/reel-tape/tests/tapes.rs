@@ -1,0 +1,198 @@
+use reel_tape::*;
+use std::fs;
+use std::path::Path;
+
+mod common;
+use common::{TempDir, noise, sine};
+
+fn edited_tape(folder: &Path) -> Tape {
+    let mut t = Tape::create(folder, "round trip").unwrap();
+    t.record(0, 0.0, &sine(440.0, 1.0, 0.4), |_| 1.0, WriteModel::Resampled);
+    t.record(1, 20_000.5, &noise(30_000, 1), |n| 0.8 + n as f64 / 100_000.0, WriteModel::Resampled);
+    t.record(0, 10_000.0, &noise(5000, 2), |_| -1.0, WriteModel::Resampled);
+    t.split(0, 30_000);
+    t.lift(0, 35_000);
+    t.drop_at(3, 70_000);
+    t.split(1, 40_000);
+    t.style = Style::WORN;
+    t.head = 12_345.678_901_234_567;
+    t
+}
+
+#[test]
+fn saved_tape_loads_into_a_new_instance_identically() {
+    let dir = TempDir::new("roundtrip");
+    let folder = dir.path().join("tape-1");
+    let mut a = edited_tape(&folder);
+    a.save().unwrap();
+    let render = a.play(0.0, 120_000, |_| 1.3);
+    let (mut b, report) = Tape::open(&folder).unwrap();
+    assert!(report.problems.is_empty() && report.missing.is_empty() && report.orphans.is_empty(), "{report:?}");
+    assert_eq!(b.name, "round trip");
+    assert_eq!(b.head, a.head);
+    assert_eq!(b.style, Style::WORN);
+    assert_eq!(b.tracks, a.tracks);
+    assert_eq!(b.lifted(), a.lifted());
+    assert_eq!(b.undo_steps(), a.undo_steps());
+    assert_eq!(b.play(0.0, 120_000, |_| 1.3), render);
+    for _ in 0..3 {
+        assert!(a.undo() && b.undo());
+        assert_eq!(b.tracks, a.tracks);
+        assert_eq!(b.play(0.0, 120_000, |_| 1.0), a.play(0.0, 120_000, |_| 1.0));
+    }
+    assert!(b.redo());
+    assert_eq!(b.redo_steps().len(), 2);
+    b.save().unwrap();
+    let (c, _) = Tape::open(&folder).unwrap();
+    assert_eq!(c.redo_steps(), b.redo_steps());
+    assert_eq!(c.tracks, b.tracks);
+}
+
+#[test]
+fn a_damaged_manifest_is_moved_aside_and_its_audio_kept() {
+    let dir = TempDir::new("corrupt");
+    let folder = dir.path().join("tape-1");
+    let mut t = edited_tape(&folder);
+    t.save().unwrap();
+    let chunks = t.store().ids().unwrap();
+    let manifest = folder.join(MANIFEST_FILE);
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, text.replace("take 0 ", "take x ")).unwrap();
+    let (mut t, report) = Tape::open(&folder).unwrap();
+    assert_eq!(report.problems.len(), 1, "{report:?}");
+    assert!(report.problems[0].contains("line"), "{}", report.problems[0]);
+    assert!(folder.join(format!("{MANIFEST_FILE}.bad")).exists());
+    assert!(t.tracks.iter().all(|tr| tr.takes.is_empty()));
+    assert_eq!(report.orphans, chunks);
+    t.set_history_caps(2, 0);
+    for k in 0..5 {
+        t.record(0, 0.0, &noise(1000, k), |_| 1.0, WriteModel::Resampled);
+    }
+    t.save().unwrap();
+    for id in &chunks {
+        assert!(t.store().frames(*id).is_ok(), "chunk {} of the damaged tape was deleted", id.0);
+    }
+}
+
+#[test]
+fn a_manifest_cut_anywhere_never_panics() {
+    let dir = TempDir::new("cut");
+    let folder = dir.path().join("tape-1");
+    let mut t = edited_tape(&folder);
+    t.undo();
+    t.save().unwrap();
+    let text = fs::read_to_string(folder.join(MANIFEST_FILE)).unwrap();
+    assert!(Manifest::parse(&text).is_ok());
+    for cut in 0..text.len() - 1 {
+        assert!(Manifest::parse(&text[..cut]).is_err(), "a manifest cut at byte {cut} parsed");
+    }
+    fs::write(folder.join(MANIFEST_FILE), &text[..text.len() / 2]).unwrap();
+    let (_, report) = Tape::open(&folder).unwrap();
+    assert_eq!(report.problems.len(), 1);
+}
+
+#[test]
+fn bad_takes_in_a_manifest_are_rejected() {
+    let good = Tape::new(1000).to_manifest().to_text();
+    let with = |takes: &str| good.replacen("track 1\n", &format!("track 1\n{takes}"), 1);
+    assert!(Manifest::parse(&with("take 0 10 1 0\ntake 10 5 1 10\n")).is_ok());
+    for bad in [
+        "take 0 10 1 0\ntake 5 10 1 0\n",
+        "take 10 5 1 0\ntake 0 5 1 0\n",
+        "take 995 10 1 0\n",
+        "take 0 0 1 0\n",
+        "take 0 10 1 -4\n",
+        "take 0 10 1 99999999999999999999\n",
+        "take 0 10 1\n",
+        "take 0 10 1 0 7\n",
+    ] {
+        assert!(Manifest::parse(&with(bad)).is_err(), "accepted {bad:?}");
+    }
+    assert!(Manifest::parse(&good.replace("head 0", "head NaN")).is_err());
+    assert!(Manifest::parse(&good.replace("version 1", "version 2")).is_err());
+}
+
+#[test]
+fn missing_orphan_and_unfinished_chunks_are_reported_on_load() {
+    let dir = TempDir::new("report");
+    let folder = dir.path().join("tape-1");
+    let mut t = Tape::create(&folder, "r").unwrap();
+    t.record(0, 0.0, &noise(1000, 3), |_| 1.0, WriteModel::Resampled);
+    t.record(1, 0.0, &noise(1000, 4), |_| 1.0, WriteModel::Resampled);
+    t.save().unwrap();
+    let last = t.tracks[1].takes[0].chunk;
+    let orphan = t.store().create(&noise(10, 5)).unwrap();
+    t.store().remove(last).unwrap();
+    fs::write(folder.join("chunks").join(".99.tmp"), b"partial").unwrap();
+    let (mut t, report) = Tape::open(&folder).unwrap();
+    assert_eq!(report.missing, vec![last]);
+    assert_eq!(report.orphans, vec![orphan]);
+    assert_eq!(report.leftovers.len(), 1);
+    t.record(2, 0.0, &noise(1000, 6), |_| 1.0, WriteModel::Resampled);
+    assert!(t.tracks[2].takes[0].chunk.0 > 99, "a new chunk reused an id that is still named or left over");
+}
+
+#[test]
+fn eight_tapes_list_create_rename_and_erase() {
+    let dir = TempDir::new("eight");
+    let tapes = Tapes::open(&dir.path().join("tapes")).unwrap();
+    assert!(tapes.list().unwrap().is_empty());
+    for k in 1..=MAX_TAPES {
+        let (id, mut t) = tapes.create(None).unwrap();
+        assert_eq!(id, format!("tape-{k}"));
+        assert_eq!(t.name, format!("tape {k}"));
+        t.record(0, 0.0, &noise(100 * k, k as u32), |_| 1.0, WriteModel::Resampled);
+        t.save().unwrap();
+    }
+    assert!(matches!(tapes.create(Some("ninth")), Err(TapeError::AllSlotsUsed(8))));
+    let list = tapes.list().unwrap();
+    assert_eq!(list.len(), 8);
+    for (k, info) in list.iter().enumerate() {
+        assert_eq!(info.id, format!("tape-{}", k + 1));
+        assert_eq!(info.used, 100 * (k as i64 + 1));
+        assert_eq!(info.style, "clean");
+    }
+    tapes.rename("tape-5", "  bass\nideas ").unwrap();
+    assert_eq!(tapes.list().unwrap()[4].name, "bass ideas");
+    assert!(matches!(tapes.rename("tape-5", " \t"), Err(TapeError::BadName(_))));
+    tapes.erase("tape-3").unwrap();
+    assert!(!dir.path().join("tapes/tape-3").exists());
+    let ids: Vec<String> = tapes.list().unwrap().into_iter().map(|i| i.id).collect();
+    assert_eq!(ids.len(), 7);
+    assert!(!ids.contains(&"tape-3".to_string()));
+    let (id, _) = tapes.create(Some("new one")).unwrap();
+    assert_eq!(id, "tape-3");
+    for bad in ["tape-9", "tape-0", "../tapes", "tape-03", "tape-3/..", ""] {
+        assert!(matches!(tapes.erase(bad), Err(TapeError::NoSuchTape(_))), "{bad}");
+    }
+    let (t, report) = tapes.load("tape-2").unwrap();
+    assert!(report.problems.is_empty());
+    assert_eq!(t.last_end(0), 200);
+    assert_eq!(t.resident_bytes(), 0);
+}
+
+#[test]
+fn creating_over_an_existing_tape_is_refused() {
+    let dir = TempDir::new("exists");
+    let folder = dir.path().join("tape-1");
+    Tape::create(&folder, "a").unwrap();
+    assert!(Tape::create(&folder, "b").is_err());
+    assert_eq!(Tape::open(&folder).unwrap().0.name, "a");
+}
+
+#[test]
+fn a_missing_chunk_id_is_never_handed_out_again() {
+    let dir = TempDir::new("reserve");
+    let folder = dir.path().join("tape-1");
+    let mut t = Tape::create(&folder, "r").unwrap();
+    t.record(0, 0.0, &noise(1000, 7), |_| 1.0, WriteModel::Resampled);
+    t.record(1, 0.0, &noise(1000, 8), |_| 1.0, WriteModel::Resampled);
+    t.save().unwrap();
+    let newest = t.tracks[1].takes[0].chunk;
+    t.store().remove(newest).unwrap();
+    let (mut t, report) = Tape::open(&folder).unwrap();
+    assert_eq!(report.missing, vec![newest]);
+    t.record(2, 0.0, &noise(1000, 9), |_| 1.0, WriteModel::Resampled);
+    assert!(t.tracks[2].takes[0].chunk > newest);
+    assert!(t.play(0.0, 1000, |_| 1.0).iter().any(|f| f[0] != 0.0));
+}

@@ -3,7 +3,7 @@ use reel_dsp::measure::{aliasing_db, demo_settings as settings};
 use reel_dsp::{self as dsp, Env, Event, Kind, Params, SR, render_with, seconds};
 use reel_dsp::{Frame, left, pan, wav};
 use reel_tape::interp::Interp;
-use reel_tape::{RATE, Style, Tape, WriteModel};
+use reel_tape::{CacheConfig, RATE, Style, Tape, Tapes, WriteModel};
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -268,6 +268,8 @@ fn main() {
     );
     println!("  full tape, 4 tracks x 6 min: {:.0} MB live", mb(live1) * 4.0 * 6.0);
 
+    storage(&dir);
+
     println!("\n== tape demos ==");
     let a = phrase_a();
     let b = phrase_b();
@@ -335,3 +337,61 @@ fn main() {
         println!("  {f}");
     }
 }
+
+fn folder_bytes(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map(|it| it.filter_map(|e| e.ok()?.metadata().ok()).map(|m| m.len()).sum()).unwrap_or(0)
+}
+
+/// Writes a full tape (4 tracks x 6 min) under `dir`, times saving, loading and reading it,
+/// then removes it.
+fn storage(dir: &Path) {
+    println!("\n== tape: storage on disk (a full tape under the output dir, removed afterwards) ==");
+    let root = dir.join("tape-bench");
+    let tapes = Tapes::open(&root).expect("bench tapes folder");
+    let (id, mut t) = tapes.create(Some("full")).expect("bench tape");
+    let minute = multitone(60.0);
+    let start = Instant::now();
+    for tr in 0..4 {
+        for m in 0..MINUTES_ON_TAPE {
+            t.record(tr, (m * 60 * RATE as usize) as f64, &minute, |_| 1.0, WriteModel::Resampled);
+        }
+    }
+    t.save().expect("save bench tape");
+    let written = start.elapsed().as_secs_f64();
+    let folder = t.folder().expect("bench folder").to_path_buf();
+    let mb = folder_bytes(&folder.join("chunks")) as f64 / 1e6;
+    let audio_s = (4 * MINUTES_ON_TAPE * 60) as f64;
+    println!(
+        "  recorded 4 x {MINUTES_ON_TAPE} min and saved in {written:.2} s ({:.2}% of real time), {mb:.0} MB on disk",
+        written / audio_s * 100.0
+    );
+    drop(t);
+    let start = Instant::now();
+    let (t, report) = tapes.load(&id).expect("load bench tape");
+    let load = start.elapsed().as_secs_f64() * 1e3;
+    let start = Instant::now();
+    let mut deck = t.deck(CacheConfig::default());
+    let mut out = vec![[0.0; 2]; 1024];
+    deck.read_block_loading(t.store(), 0.25, |_| 1.0, &mut out);
+    let first = start.elapsed().as_secs_f64() * 1e3;
+    println!(
+        "  load (manifest and chunk listing): {load:.2} ms; first block of audio: {first:.2} ms; problems {}",
+        report.problems.len()
+    );
+    for speed in [1.0, 2.0, -1.0] {
+        let n = seconds(2.0, SR);
+        let mut out = vec![[0.0; 2]; n];
+        let mut deck = t.deck(CacheConfig::default());
+        let head = if speed < 0.0 { 300.0 * RATE as f64 + 0.5 } else { 0.5 };
+        let start = Instant::now();
+        deck.read_block_loading(t.store(), head, |_| speed, &mut out);
+        let cost = start.elapsed().as_secs_f64() / 2.0 * 100.0;
+        println!("  read from disk at speed {speed}, 4 tracks, loading included: {cost:.2}% of one core");
+    }
+    drop(t);
+    if let Err(e) = std::fs::remove_dir_all(&root) {
+        eprintln!("could not remove {}: {e}", root.display());
+    }
+}
+
+const MINUTES_ON_TAPE: usize = 6;
