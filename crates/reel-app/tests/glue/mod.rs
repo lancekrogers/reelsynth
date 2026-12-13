@@ -30,6 +30,24 @@ pub struct Glue {
     pub mods: Modifiers,
     /// Every sample rendered, interleaved stereo.
     pub heard: Vec<f32>,
+    pub ppp: f32,
+    /// Pictures of every `every`th frame, written as numbered PNGs.
+    pub film: Option<Film>,
+    painter: reel_app::ui::render::Painter,
+}
+
+pub struct Film {
+    pub dir: std::path::PathBuf,
+    pub every: usize,
+    pub frames: usize,
+    pub written: usize,
+}
+
+impl Film {
+    pub fn new(dir: &std::path::Path, every: usize) -> Film {
+        std::fs::create_dir_all(dir).unwrap();
+        Film { dir: dir.to_path_buf(), every, frames: 0, written: 0 }
+    }
 }
 
 impl Glue {
@@ -51,7 +69,22 @@ impl Glue {
         let app = ReelApp::with_clock(open(&tmp, &host).model, Box::new(move || read.get()));
         let frame = eframe::Frame::_new_kittest();
         let ctx = egui::Context::default();
-        let mut g = Glue { ctx, frame, clock, app, host, tmp, t: 1.0, size, mods: Modifiers::NONE, heard: vec![] };
+        let mods = Modifiers::NONE;
+        let mut g = Glue {
+            ctx,
+            frame,
+            clock,
+            app,
+            host,
+            tmp,
+            t: 1.0,
+            size,
+            mods,
+            heard: vec![],
+            ppp: 2.0,
+            film: None,
+            painter: Default::default(),
+        };
         g.idle(2);
         g
     }
@@ -64,12 +97,21 @@ impl Glue {
             events,
             ..RawInput::default()
         };
-        raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(2.0);
+        raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(self.ppp);
         self.clock.set(self.t);
         let (app, frame) = (&mut self.app, &mut self.frame);
         app.logic(&self.ctx, frame);
         let mut out = self.ctx.run_ui(raw, |ui| app.ui(ui, frame));
-        out.textures_delta.clear();
+        let size = self.film.as_mut().and_then(|f| {
+            f.frames += 1;
+            ((f.frames - 1) % f.every == 0).then_some(self.size)
+        });
+        if let Some(c) = self.painter.take(&self.ctx, &mut out, size)
+            && let Some(f) = self.film.as_mut()
+        {
+            c.write_png(&f.dir.join(format!("f{:05}.png", f.written))).unwrap();
+            f.written += 1;
+        }
         self.sound_frame();
     }
 

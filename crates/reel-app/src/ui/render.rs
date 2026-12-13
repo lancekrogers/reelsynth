@@ -108,33 +108,25 @@ impl Canvas {
     }
 }
 
-/// Runs `show` once per frame (each frame a list of input events, after one empty frame) at
-/// `size` points and `ppp` pixels per point, and returns the last frame's pixels.
-pub fn render(size: [f32; 2], ppp: f32, frames: &[Vec<Event>], mut show: impl FnMut(&mut Ui)) -> Canvas {
-    let ctx = Context::default();
-    let mut textures: HashMap<TextureId, Texture> = HashMap::new();
-    let mut last = None;
-    let mut all: Vec<Vec<Event>> = vec![Vec::new()];
-    all.extend(frames.iter().cloned());
-    for (i, events) in all.into_iter().enumerate() {
-        let mut raw = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(size[0], size[1]))),
-            time: Some(1.0 + i as f64 * 0.016),
-            events,
-            ..RawInput::default()
-        };
-        raw.viewports.entry(ViewportId::ROOT).or_default().native_pixels_per_point = Some(ppp);
-        let mut out = ctx.run_ui(raw, &mut show);
+/// Paints the output of a context kept across frames, holding its font textures between them.
+#[derive(Default)]
+pub struct Painter {
+    textures: HashMap<TextureId, Texture>,
+}
+
+impl Painter {
+    /// Takes in a frame's texture changes; returns the pixels when `size` is given.
+    pub fn take(&mut self, ctx: &Context, out: &mut egui::FullOutput, size: Option<[f32; 2]>) -> Option<Canvas> {
         for (id, deltas) in &out.textures_delta.set {
             for delta in deltas {
                 let ImageData::Color(img) = &delta.image;
                 match delta.pos {
                     None => {
-                        textures
-                            .insert(*id, Texture { size: [img.width(), img.height()], pixels: img.pixels().to_vec() });
+                        let t = Texture { size: [img.width(), img.height()], pixels: img.pixels().to_vec() };
+                        self.textures.insert(*id, t);
                     }
                     Some([px, py]) => {
-                        let Some(t) = textures.get_mut(id) else { continue };
+                        let Some(t) = self.textures.get_mut(id) else { continue };
                         for y in 0..img.height() {
                             for x in 0..img.width() {
                                 t.pixels[(py + y) * t.size[0] + px + x] = img.pixels()[y * img.width() + x];
@@ -145,13 +137,36 @@ pub fn render(size: [f32; 2], ppp: f32, frames: &[Vec<Event>], mut show: impl Fn
             }
         }
         out.textures_delta.clear();
-        last = Some(out);
+        let size = size?;
+        let ppp = out.pixels_per_point;
+        let prims = ctx.tessellate(std::mem::take(&mut out.shapes), ppp);
+        let (w, h) = ((size[0] * ppp).round() as usize, (size[1] * ppp).round() as usize);
+        let mut canvas = Canvas { width: w, height: h, px: vec![[0.0, 0.0, 0.0, 1.0]; w * h] };
+        canvas.fill(&prims, &self.textures, ppp);
+        Some(canvas)
     }
-    let Some(out) = last else { unreachable!("at least one frame is run") };
-    let ppp = out.pixels_per_point;
-    let prims = ctx.tessellate(out.shapes, ppp);
-    let (w, h) = ((size[0] * ppp).round() as usize, (size[1] * ppp).round() as usize);
-    let mut canvas = Canvas { width: w, height: h, px: vec![[0.0, 0.0, 0.0, 1.0]; w * h] };
-    canvas.fill(&prims, &textures, ppp);
-    canvas
+}
+
+/// Runs `show` once per frame (each frame a list of input events, after one empty frame) at
+/// `size` points and `ppp` pixels per point, and returns the last frame's pixels.
+pub fn render(size: [f32; 2], ppp: f32, frames: &[Vec<Event>], mut show: impl FnMut(&mut Ui)) -> Canvas {
+    let ctx = Context::default();
+    let mut painter = Painter::default();
+    let mut all: Vec<Vec<Event>> = vec![Vec::new()];
+    all.extend(frames.iter().cloned());
+    let n = all.len();
+    for (i, events) in all.into_iter().enumerate() {
+        let mut raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(size[0], size[1]))),
+            time: Some(1.0 + i as f64 * 0.016),
+            events,
+            ..RawInput::default()
+        };
+        raw.viewports.entry(ViewportId::ROOT).or_default().native_pixels_per_point = Some(ppp);
+        let mut out = ctx.run_ui(raw, &mut show);
+        if let Some(canvas) = painter.take(&ctx, &mut out, (i + 1 == n).then_some(size)) {
+            return canvas;
+        }
+    }
+    unreachable!("at least one frame is run")
 }
