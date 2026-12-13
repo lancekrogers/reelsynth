@@ -491,8 +491,7 @@ impl Transport {
             _ => None,
         };
         let mut h = self.head;
-        for k in from..n {
-            let s = self.speeds[k];
+        for (k, &s) in self.speeds.iter().enumerate().take(n).skip(from) {
             let next = h + s;
             if let Some((a, b)) = lp {
                 if s > 0.0 && h < b && next >= b {
