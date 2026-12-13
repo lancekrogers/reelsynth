@@ -95,6 +95,11 @@ fn the_wheel_turns_the_encoder_under_the_pointer() {
     assert_eq!(Rig::turns(&a), 1, "small scrolls add up");
     let a = r.feed(vec![Event::PointerMoved(r.l.display.center()), wheel(MouseWheelUnit::Point, 100.0)]);
     assert!(a.is_empty(), "the wheel away from an encoder turns nothing");
+    let a = r.feed(vec![Event::PointerMoved(c), wheel(MouseWheelUnit::Point, WHEEL_STEP * 0.8)]);
+    assert!(a.is_empty());
+    let other = r.l.encoders[1].center();
+    let a = r.feed(vec![Event::PointerMoved(other), wheel(MouseWheelUnit::Point, WHEEL_STEP * 0.3)]);
+    assert!(a.is_empty(), "what was left over on one encoder does not turn the next: {a:?}");
 }
 
 #[test]

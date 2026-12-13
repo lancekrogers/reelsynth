@@ -8,7 +8,7 @@ use reel_core::{Command, Machine};
 use reel_dsp::Frame;
 use reel_dsp::sample::Sample;
 use reel_tape::WriterNote;
-use reel_tape::live::{LiveConfig, LivePanel, Workers, link};
+use reel_tape::live::{LiveConfig, LivePanel, Threads, Workers, link};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -57,6 +57,10 @@ pub struct Fake {
     last_mix: Option<Command>,
     mixdown: Option<Rc<MixdownPanel>>,
     pub mix_worker: Option<MixdownWorker>,
+    /// The tape's loader and writer and the mixdown run on their own threads, as on a device.
+    pub threaded: bool,
+    threads: Option<Threads>,
+    mix_thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl FakeHost {
@@ -142,6 +146,15 @@ impl FakeHost {
     }
 }
 
+impl Fake {
+    fn stop_threads(&mut self) {
+        self.threads = None;
+        if let Some(t) = self.mix_thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
 impl Host for FakeHost {
     fn list(&mut self) -> DeviceLists {
         self.0.borrow().lists.clone()
@@ -153,6 +166,7 @@ impl Host for FakeHost {
         f.backend = None;
         f.senders = None;
         f.mixdown = None;
+        f.stop_threads();
         if let Some(mut w) = f.mix_worker.take() {
             while !w.done() {
                 w.step();
@@ -184,11 +198,19 @@ impl Host for FakeHost {
             .with_midi_out(to_midi)
             .with_mixdown(mix_audio, mix_shared);
         f.mixdown = Some(Rc::new(mix_panel));
-        f.mix_worker = Some(mix_worker);
+        if f.threaded {
+            f.mix_thread = Some(mix_worker.spawn().map_err(|e| format!("starting the mixdown thread: {e}"))?);
+        } else {
+            f.mix_worker = Some(mix_worker);
+        }
         f.shared = Some(machine.seq_shared());
         f.midi_from = Some(from);
         let (mut senders, backend) = NullBackend::new(machine, 2, rate);
-        f.workers = Some(workers);
+        if f.threaded {
+            f.threads = Some(workers.spawn().map_err(|e| format!("starting the tape threads: {e}"))?);
+        } else {
+            f.workers = Some(workers);
+        }
         f.live = Some(Rc::new(panel));
         for s in [f.last_sound, f.last_mix].into_iter().flatten() {
             senders.ui.send(s);
@@ -214,6 +236,7 @@ impl Host for FakeHost {
         f.senders = None;
         f.samples = None;
         f.mixdown = None;
+        f.stop_threads();
         if let Some(mut m) = f.mix_worker.take() {
             while !m.done() {
                 m.step();

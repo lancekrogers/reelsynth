@@ -5,11 +5,14 @@
 #![allow(dead_code)]
 
 use crate::common::{TempDir, lists, open};
+use eframe::App;
 use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, Pos2, RawInput, Rect, TouchPhase, vec2};
 use reel_app::app::ReelApp;
 use reel_app::host::FakeHost;
 use reel_app::panel::{Control, View};
 use reel_app::ui::Layout;
+use std::cell::Cell;
+use std::rc::Rc;
 
 pub const RATE: usize = 48_000;
 pub const FRAME: f64 = 1.0 / 60.0;
@@ -17,6 +20,8 @@ const FRAME_SAMPLES: usize = RATE / 60;
 
 pub struct Glue {
     pub ctx: egui::Context,
+    frame: eframe::Frame,
+    clock: Rc<Cell<f64>>,
     pub app: ReelApp,
     pub host: FakeHost,
     pub tmp: TempDir,
@@ -32,11 +37,21 @@ impl Glue {
         Glue::with(tag, FakeHost::with(lists()), [1280.0, 800.0])
     }
 
+    /// The tape and mixdown workers on their own threads, racing the output as on a device.
+    pub fn threaded(tag: &str) -> Glue {
+        let host = FakeHost::with(lists());
+        host.0.borrow_mut().threaded = true;
+        Glue::with(tag, host, [1280.0, 800.0])
+    }
+
     pub fn with(tag: &str, host: FakeHost, size: [f32; 2]) -> Glue {
         let tmp = TempDir::new(tag);
-        let app = ReelApp::new(open(&tmp, &host).model);
-        let mut g =
-            Glue { ctx: egui::Context::default(), app, host, tmp, t: 1.0, size, mods: Modifiers::NONE, heard: vec![] };
+        let clock = Rc::new(Cell::new(1.0));
+        let read = clock.clone();
+        let app = ReelApp::with_clock(open(&tmp, &host).model, Box::new(move || read.get()));
+        let frame = eframe::Frame::_new_kittest();
+        let ctx = egui::Context::default();
+        let mut g = Glue { ctx, frame, clock, app, host, tmp, t: 1.0, size, mods: Modifiers::NONE, heard: vec![] };
         g.idle(2);
         g
     }
@@ -50,16 +65,18 @@ impl Glue {
             ..RawInput::default()
         };
         raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(2.0);
-        self.app.tick_at(self.t);
-        let p = &mut self.app.panel;
-        let mut out = self.ctx.run_ui(raw, |ui| p.show(ui));
+        self.clock.set(self.t);
+        let (app, frame) = (&mut self.app, &mut self.frame);
+        app.logic(&self.ctx, frame);
+        let mut out = self.ctx.run_ui(raw, |ui| app.ui(ui, frame));
         out.textures_delta.clear();
         self.sound_frame();
     }
 
     /// A pass while the window is minimised or covered: logic runs, nothing is drawn.
     pub fn hidden_frame(&mut self) {
-        self.app.tick_at(self.t);
+        self.clock.set(self.t);
+        self.app.logic(&self.ctx, &mut self.frame);
         self.sound_frame();
     }
 
@@ -67,7 +84,11 @@ impl Glue {
         self.t += FRAME;
         let block = self.host.render(FRAME_SAMPLES);
         self.heard.extend(block);
-        self.host.settle();
+        if self.host.0.borrow().threaded {
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        } else {
+            self.host.settle();
+        }
     }
 
     pub fn idle(&mut self, frames: usize) {
@@ -226,21 +247,30 @@ impl Glue {
     }
 
     pub fn row(&mut self, label: &str) {
-        for _ in 0..20 {
+        let v = self.view();
+        let list = v.list.as_ref().expect("a list is open");
+        let i = list.rows.iter().position(|r| r.label.contains(label)).unwrap_or_else(|| {
+            panic!("no row {label:?}: {:?}", list.rows.iter().map(|r| &r.label).collect::<Vec<_>>())
+        });
+        self.row_index(i);
+    }
+
+    /// Scrolls the open list with the trackpad until row `i` shows, then clicks it.
+    pub fn row_index(&mut self, i: usize) {
+        for _ in 0..30 {
             let v = self.view();
             let list = v.list.as_ref().expect("a list is open");
-            let i = list.rows.iter().position(|r| r.label.contains(label)).unwrap_or_else(|| {
-                panic!("no row {label:?}: {:?}", list.rows.iter().map(|r| &r.label).collect::<Vec<_>>())
-            });
             let l = self.layout();
             if let Some(r) = reel_app::ui::row_on_screen(&l, list, self.app.panel.input.list_scroll, i) {
                 self.click(r.center());
                 return;
             }
-            let at = l.sheet.center();
-            self.trackpad(at, -120.0);
+            let shown = (0..list.rows.len())
+                .find(|k| reel_app::ui::row_on_screen(&l, list, self.app.panel.input.list_scroll, *k).is_some());
+            let dir = if shown.is_some_and(|k| k > i) { 120.0 } else { -120.0 };
+            self.trackpad(l.sheet.center(), dir);
         }
-        panic!("row {label:?} never came into view");
+        panic!("row {i} never came into view");
     }
 
     /// The last `secs` of sound, both channels summed.

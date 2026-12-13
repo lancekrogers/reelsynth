@@ -5,25 +5,28 @@ use crate::ui::Panel;
 
 pub struct ReelApp {
     pub panel: Panel,
-    started: std::time::Instant,
+    clock: Box<dyn FnMut() -> f64>,
 }
 
 impl ReelApp {
     pub fn new(model: Model) -> ReelApp {
+        let started = std::time::Instant::now();
+        ReelApp::with_clock(model, Box::new(move || started.elapsed().as_secs_f64()))
+    }
+
+    /// The app reading seconds from `clock` instead of the computer's.
+    pub fn with_clock(model: Model, clock: Box<dyn FnMut() -> f64>) -> ReelApp {
         let mut panel = Panel::new(model);
         panel.clock = false;
-        ReelApp { panel, started: std::time::Instant::now() }
+        ReelApp { panel, clock }
     }
 
     /// Keeps time, MIDI, the tape, sampling and saving going every pass, drawn or not: a
     /// minimised or covered window gets passes that do not draw.
-    pub fn tick(&mut self, ctx: &egui::Context) {
-        self.tick_at(self.started.elapsed().as_secs_f64());
-        ctx.request_repaint_after(std::time::Duration::from_millis(33));
-    }
-
-    pub fn tick_at(&mut self, now: f64) {
+    fn tick(&mut self, ctx: &egui::Context) {
+        let now = (self.clock)();
         self.panel.model.act(crate::panel::Action::Tick(now));
+        ctx.request_repaint_after(std::time::Duration::from_millis(33));
     }
 
     pub fn with_touch(mut self, options: crate::touch::Options) -> ReelApp {

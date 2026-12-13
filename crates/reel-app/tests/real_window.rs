@@ -140,18 +140,28 @@ const G4: f32 = 392.0;
 
 #[test]
 fn recording_over_a_take_keeps_both_layers() {
-    let mut g = Glue::new("rw-overdub");
-    record(&mut g, 0, 0, 1.0);
-    record(&mut g, 0, 7, 1.0);
-    let heard = play_back(&mut g, 1.0);
+    for mut g in [Glue::new("rw-overdub"), Glue::threaded("rw-overdub-threads")] {
+        overdub(&mut g);
+    }
+}
+
+fn overdub(g: &mut Glue) {
+    record(g, 0, 0, 1.0);
+    record(g, 0, 7, 1.0);
+    let heard = play_back(g, 1.0);
     let (c, gg) = (tone(&heard[12_000..], C4), tone(&heard[12_000..], G4));
     assert!(c > 0.002 && gg > 0.002, "both layers play back: C {c}, G {gg}");
 }
 
 #[test]
 fn recording_in_a_loop_keeps_every_pass() {
-    let mut g = Glue::new("rw-loop-overdub");
-    record(&mut g, 0, 0, 2.0);
+    for mut g in [Glue::new("rw-loop-overdub"), Glue::threaded("rw-loop-overdub-threads")] {
+        loop_overdub(&mut g);
+    }
+}
+
+fn loop_overdub(g: &mut Glue) {
+    record(g, 0, 0, 2.0);
     g.press(Control::Play);
     g.seconds(0.3);
     g.press(Control::Sound(0));
@@ -174,25 +184,30 @@ fn recording_in_a_loop_keeps_every_pass() {
 
 #[test]
 fn mixer_track_and_master_levels_change_what_is_heard() {
-    let mut g = Glue::new("rw-mixer");
-    record(&mut g, 0, 0, 2.5);
-    let full = rms(&play_back(&mut g, 1.0)[6000..]);
+    for mut g in [Glue::new("rw-mixer"), Glue::threaded("rw-mixer-threads")] {
+        mixer_levels(&mut g);
+    }
+}
+
+fn mixer_levels(g: &mut Glue) {
+    record(g, 0, 0, 2.5);
+    let full = rms(&play_back(g, 1.0)[6000..]);
     assert!(full > 0.01, "the take plays back: {full}");
     for (name, turn) in gestures(0, -12) {
-        let before = rms(&play_back(&mut g, 1.0)[6000..]);
+        let before = rms(&play_back(g, 1.0)[6000..]);
         g.press(Control::Mode(Mode::Mixer));
-        turn(&mut g);
+        turn(g);
         g.press(Control::Mode(Mode::Tape));
-        let after = rms(&play_back(&mut g, 1.0)[6000..]);
+        let after = rms(&play_back(g, 1.0)[6000..]);
         assert!(after < before * 0.9, "track 1 level by {name}: {before} -> {after}; {}", g.status());
     }
     for i in [0, 1] {
-        let before = rms(&play_back(&mut g, 1.0)[6000..]);
+        let before = rms(&play_back(g, 1.0)[6000..]);
         g.press(Control::Mode(Mode::Mixer));
-        page(&mut g, 3);
+        page(g, 3);
         g.turn_drag(i, -15);
         g.press(Control::Mode(Mode::Tape));
-        let after = rms(&play_back(&mut g, 1.0)[6000..]);
+        let after = rms(&play_back(g, 1.0)[6000..]);
         assert!(after < before * 0.95, "master out encoder {}: {before} -> {after}; {}", i + 1, g.status());
     }
 }

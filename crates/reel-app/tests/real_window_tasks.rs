@@ -5,21 +5,70 @@ mod glue;
 
 use egui::{Key, Modifiers};
 use glue::*;
-use reel_app::panel::{Control, Mode, View, menu_entries};
+use reel_app::panel::{Cmd, Control, Mode, View, menu_entries};
 
+/// What a hand can see or hear changed, leaving out the status and coach lines and the clock.
 fn observable(g: &Glue) -> String {
-    let v = View::of(&g.app.panel.model);
-    format!(
-        "{}|{}|{:?}|{:?}|{}|{}|{:?}|{}",
-        v.status,
-        v.title,
-        v.mode,
-        g.app.panel.model.overlay,
-        v.page,
-        v.readout,
-        v.list.as_ref().map(|l| (&l.title, l.sel)),
-        g.tmp.files().len()
-    )
+    let mut v = View::of(&g.app.panel.model);
+    v.status.clear();
+    v.coach.clear();
+    v.time = 0.0;
+    v.level = 0.0;
+    let sent = g.host.0.borrow().sent.len();
+    format!("{v:?}|{}|{sent}", g.tmp.files().len())
+}
+
+/// Commands whose whole effect is advice on the status line.
+fn advice_only(c: Cmd, m: &reel_app::panel::Model) -> bool {
+    let stopped = !m.tape.live.rolling() && m.tape.live.armed.is_none();
+    matches!(c, Cmd::Slide)
+        || c == Cmd::RenameExport && m.last_export.len() != 1
+        || matches!(c, Cmd::Page(i) if m.page() == i)
+        || matches!(c, Cmd::Mode(x) if x == m.mode)
+        || matches!(c, Cmd::Sound(i) if m.mode.has_sounds() && m.bank().selected() == i)
+        || c == Cmd::Tape(Control::Stop) && stopped
+        || matches!(c, Cmd::Tape(Control::Sound(2)) | Cmd::MoveLoop) && !m.tape.live.looping
+        || c == Cmd::TapeErase
+        || c == Cmd::Tape(Control::Redo) && m.tape.redo_name().is_none()
+        || c == Cmd::Tape(Control::ToStart) && m.tape.live.head < 1.0
+}
+
+/// Back to `mode` with nothing open and the tape stopped.
+fn reset(g: &mut Glue, mode: Mode) {
+    close(g);
+    if g.app.panel.model.sampling.is_some() {
+        g.press(Control::Sample);
+    }
+    let t = &g.app.panel.model.tape.live;
+    if t.rolling() || t.armed.is_some() || mode == Mode::Tape {
+        g.press(Control::Stop);
+    }
+    if g.app.panel.model.help {
+        g.press(Control::Help);
+    }
+    g.press(Control::Mode(mode));
+    if mode == Mode::Tape {
+        if g.app.panel.model.page() != 0 {
+            g.press(Control::T(0));
+        }
+        let t = &g.app.panel.model.tape;
+        if t.tape.tracks[0].takes.is_empty() && t.redo_name().is_none() {
+            g.press(Control::Stop);
+            g.press(Control::OctaveDown);
+            record_a_take(g);
+        }
+        g.press(Control::Stop);
+        g.press(Control::OctaveDown);
+        g.seconds(0.1);
+        let lanes = g.view().tape.expect("the tape picture").lanes;
+        if let Some((a, b, _)) = lanes[0].first() {
+            let r = g.layout().picture();
+            let at = egui::pos2(r.left() + r.width() * (a + b) / 2.0, r.top() + r.height() / 8.0);
+            g.click(at);
+            g.seconds(0.1);
+        }
+    }
+    g.idle(2);
 }
 
 /// Closes whatever list is open with the pointer, as a mouse user can.
@@ -47,23 +96,42 @@ fn open_menu(g: &mut Glue) {
 
 #[test]
 fn every_menu_row_in_every_mode_does_something_you_can_see() {
+    let mut done: Vec<Cmd> = Vec::new();
     for mode in Mode::ALL {
         let mut g = Glue::new(&format!("rw-menu-{}", mode.name()));
+        if mode == Mode::Tape {
+            record_a_take(&mut g);
+        }
         g.press(Control::Mode(mode));
-        let n = menu_entries(&g.app.panel.model).len();
-        for i in 0..n {
-            g.press(Control::Mode(mode));
-            open_menu(&mut g);
-            let rows = g.view().list.unwrap().rows;
-            let Some(row) = rows.get(i).filter(|r| !r.heading && !r.dim) else { continue };
-            let label = row.label.clone();
+        let rows = |g: &Glue| menu_entries(&g.app.panel.model).into_iter().filter(|(_, r)| !r.heading);
+        let mut cmds: Vec<Cmd> = rows(&g).map(|(c, _)| c).collect();
+        cmds.dedup();
+        for cmd in cmds {
+            reset(&mut g, mode);
             let before = observable(&g);
-            g.row(&label);
+            g.idle(4);
+            assert_eq!(before, observable(&g), "{} mode: something moves by itself before {cmd:?}", mode.name());
+            let advice = advice_only(cmd, &g.app.panel.model);
+            open_menu(&mut g);
+            let open_status = g.status();
+            let entries = menu_entries(&g.app.panel.model);
+            let Some(i) = entries.iter().position(|(c, r)| *c == cmd && !r.heading) else { continue };
+            assert!(!entries[i].1.dim, "{cmd:?} is dimmed");
+            g.row_index(i);
             g.idle(2);
-            assert_ne!(before, observable(&g), "{} mode: MENU row {label:?} changes nothing", mode.name());
+            if advice {
+                assert_ne!(open_status, g.status(), "{} mode: {cmd:?} says nothing", mode.name());
+            } else {
+                assert_ne!(before, observable(&g), "{} mode: MENU row for {cmd:?} changes nothing", mode.name());
+            }
+            if !done.contains(&cmd) {
+                done.push(cmd);
+            }
             close(&mut g);
         }
     }
+    let missed: Vec<Cmd> = Cmd::all().into_iter().filter(|c| !done.contains(c)).collect();
+    assert!(missed.is_empty(), "MENU commands never reached: {missed:?}");
 }
 
 #[test]
