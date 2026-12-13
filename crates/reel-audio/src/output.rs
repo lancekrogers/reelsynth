@@ -1,0 +1,195 @@
+use crate::engine::{Engine, Senders, Status, engine_pair};
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
+use reel_core::{MAX_BLOCK, Render};
+use std::fmt;
+use std::str::FromStr;
+use std::sync::Arc;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutputOptions {
+    /// The device's stable id; None is the system default.
+    pub device: Option<String>,
+    /// Requested buffer in frames; the device default is used if it is refused.
+    pub buffer_frames: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutputInfo {
+    pub host: String,
+    pub id: String,
+    pub device: String,
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub format: String,
+    /// What was asked for: a frame count or "default".
+    pub requested_buffer: String,
+    /// What the stream reports, if it can.
+    pub buffer_frames: Option<u32>,
+    /// Set when the requested buffer was refused and the default was used.
+    pub fallback: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AudioError {
+    NoDevice,
+    /// The chosen device is not connected; it is never replaced by another.
+    Missing(String),
+    Config(String),
+    Build(String),
+    Play(String),
+    UnsupportedFormat(String),
+}
+
+impl fmt::Display for AudioError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AudioError::NoDevice => write!(f, "no output device found"),
+            AudioError::Missing(id) => write!(f, "the chosen output is not connected ({id})"),
+            AudioError::Config(e) => write!(f, "output settings: {e}"),
+            AudioError::Build(e) => write!(f, "open output: {e}"),
+            AudioError::Play(e) => write!(f, "start output: {e}"),
+            AudioError::UnsupportedFormat(e) => write!(f, "unsupported sample format {e}"),
+        }
+    }
+}
+
+impl std::error::Error for AudioError {}
+
+/// A running output stream; audio stops when it is dropped.
+pub struct Output {
+    _stream: cpal::Stream,
+    pub info: OutputInfo,
+    pub status: Arc<Status>,
+}
+
+fn find_output(host: &cpal::Host, id: Option<&str>) -> Result<cpal::Device, AudioError> {
+    match id {
+        None => host.default_output_device().ok_or(AudioError::NoDevice),
+        Some(id) => cpal::DeviceId::from_str(id)
+            .ok()
+            .and_then(|d| host.device_by_id(&d))
+            .ok_or_else(|| AudioError::Missing(id.to_string())),
+    }
+}
+
+/// Opens the chosen output and plays what `make` builds for the stream's rate through it.
+pub fn start_output<R: Render>(
+    make: &mut dyn FnMut(u32) -> R,
+    opts: &OutputOptions,
+) -> Result<(Senders<R::Command>, Output), AudioError> {
+    let host = cpal::default_host();
+    let device = find_output(&host, opts.device.as_deref())?;
+    let name = device.description().map(|d| d.name().to_string()).unwrap_or_else(|_| "unknown".into());
+    let id = device.id().map(|d| d.to_string()).unwrap_or_default();
+    let supported = device.default_output_config().map_err(|e| AudioError::Config(e.to_string()))?;
+    let format = supported.sample_format();
+    let base = supported.config();
+    let mut info = OutputInfo {
+        host: host.id().name().to_string(),
+        id,
+        device: name,
+        sample_rate: base.sample_rate,
+        channels: base.channels,
+        format: format!("{format}"),
+        requested_buffer: "default".into(),
+        buffer_frames: None,
+        fallback: None,
+    };
+    let mut attempts = vec![BufferSize::Default];
+    if let Some(frames) = opts.buffer_frames {
+        info.requested_buffer = frames.to_string();
+        let in_range = match supported.buffer_size() {
+            SupportedBufferSize::Range { min, max } => (*min..=*max).contains(&frames),
+            SupportedBufferSize::Unknown => true,
+        };
+        if in_range {
+            attempts.insert(0, BufferSize::Fixed(frames));
+        } else {
+            info.fallback = Some(format!("{frames} frames is outside the device's range"));
+        }
+    }
+    let mut last = None;
+    for buffer_size in attempts {
+        let config = StreamConfig { buffer_size, ..base };
+        let (senders, engine) = engine_pair(make(config.sample_rate));
+        let status = engine.status().clone();
+        match build(&device, &config, format, engine, status.clone()) {
+            Ok(stream) => {
+                stream.play().map_err(|e| AudioError::Play(e.to_string()))?;
+                info.buffer_frames = stream.buffer_size().ok();
+                return Ok((senders, Output { _stream: stream, info, status }));
+            }
+            Err(e) => {
+                if matches!(buffer_size, BufferSize::Fixed(_)) {
+                    info.fallback = Some(format!("fixed buffer refused: {e}"));
+                }
+                last = Some(e);
+            }
+        }
+    }
+    Err(last.unwrap_or(AudioError::NoDevice))
+}
+
+fn build<R: Render>(
+    device: &cpal::Device,
+    config: &StreamConfig,
+    format: SampleFormat,
+    engine: Engine<R>,
+    status: Arc<Status>,
+) -> Result<cpal::Stream, AudioError> {
+    match format {
+        SampleFormat::F32 => build_typed::<f32, R>(device, config, engine, status),
+        SampleFormat::I16 => build_typed::<i16, R>(device, config, engine, status),
+        SampleFormat::I32 => build_typed::<i32, R>(device, config, engine, status),
+        SampleFormat::U16 => build_typed::<u16, R>(device, config, engine, status),
+        SampleFormat::F64 => build_typed::<f64, R>(device, config, engine, status),
+        other => Err(AudioError::UnsupportedFormat(format!("{other}"))),
+    }
+}
+
+fn build_typed<T, R>(
+    device: &cpal::Device,
+    config: &StreamConfig,
+    mut engine: Engine<R>,
+    status: Arc<Status>,
+) -> Result<cpal::Stream, AudioError>
+where
+    T: SizedSample + FromSample<f32> + 'static,
+    R: Render,
+{
+    let channels = config.channels as usize;
+    let mut scratch = vec![0.0f32; MAX_BLOCK * channels.max(1)];
+    let on_error = move |_err: cpal::Error| status.note_stream_error();
+    device
+        .build_output_stream(
+            *config,
+            move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+                write_converted(&mut engine, &mut scratch, data, channels)
+            },
+            on_error,
+            None,
+        )
+        .map_err(|e| AudioError::Build(e.to_string()))
+}
+
+/// Renders through the f32 engine in scratch-sized pieces and converts to the device format.
+pub fn write_converted<T: FromSample<f32>, R: Render>(
+    engine: &mut Engine<R>,
+    scratch: &mut [f32],
+    data: &mut [T],
+    channels: usize,
+) {
+    let channels = channels.max(1);
+    let chunk = (scratch.len() / channels) * channels;
+    if chunk == 0 {
+        return;
+    }
+    for out in data.chunks_mut(chunk) {
+        let tmp = &mut scratch[..out.len()];
+        engine.process(tmp, channels);
+        for (o, &s) in out.iter_mut().zip(tmp.iter()) {
+            *o = T::from_sample_(s);
+        }
+    }
+}

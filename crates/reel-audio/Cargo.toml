@@ -5,3 +5,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+reel-core.workspace = true
+cpal.workspace = true
+rtrb.workspace = true
+midir.workspace = true
+
+[dev-dependencies]
+reel-dsp.workspace = true

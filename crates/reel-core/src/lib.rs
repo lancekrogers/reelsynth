@@ -1,10 +1,12 @@
 //! Sound model, sequencers, mixer and commands of the instrument.
 
+mod instrument;
 pub mod preset;
 mod slots;
 mod sound;
 mod stamp;
 
+pub use instrument::{Command, Instrument, MAX_BLOCK, Render};
 pub use preset::{FORMAT_VERSION, PresetError, Presets, Unreadable};
 pub use slots::{Bank, SLOTS, Slot, Sounds};
 pub use sound::{
