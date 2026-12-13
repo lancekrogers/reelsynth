@@ -5,25 +5,19 @@ One row per behaviour of the hardware model this instrument follows (the newer m
 Status:
 
 - `done`: built and proven by the test or measurement named in the proof column.
-- `partial`: the behaviour is built and proven below the panel; the note says what is still to come.
-- `later`: not built yet; the note names the stage of work that builds it (sound model, panel, tape, sound design, mix and output, target machine), or says it comes after the first version and why.
-- `out`: no equivalent on a computer, or outside an instrument app.
-- `unconfirmed`: what the hardware does is not known; the note gives our choice.
+- `later`: not built in the first version; the note says why, and what of it is built.
+- `out`: no equivalent on a computer, or outside an instrument app; the note says why.
 
-Proofs are test function names in `crates/*/tests`.
+Where the hardware's behaviour is not known, the note gives the choice made (see the decisions). Proofs are test function names in `crates/*/tests`; the test `every_done_row_names_tests_that_exist` checks that each one exists.
 
 ## Counts
 
 | Status | Rows |
 | --- | --- |
-| done | 117 |
-| partial | 11 |
-| later | 46 |
-| out | 9 |
-| unconfirmed | 9 |
+| done | 134 |
+| later | 47 |
+| out | 11 |
 | **total** | **192** |
-
-Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are not yet placed.
 
 ## Modes and sounds
 
@@ -33,13 +27,13 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 | M2 | A sound is four modules: engine, envelope, effect, modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `save_and_load_round_trip_exactly`; `module_values_survive_saving_and_loading_the_sound`; `add_an_effect_and_a_modulator_and_hear_them` | All four modules sound and are kept with the sound |
 | M3 | Keys 1-8 pick one of eight sound slots in synth and in drum mode | done | `selecting_a_slot_plays_its_sound`; `play_a_sound_and_change_it` | Keys 1-8 on the panel, number keys 1-8 on a computer keyboard |
 | M4 | In tape and mixer mode keys 1-8 are performance keys | done | `in_mixer_mode_keys_one_to_eight_are_the_tapes_tricks`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape`; `record_four_tracks_fix_one_change_speed_and_loop` | Keys 1-5 set the loop, break and reverse in tape and mixer mode; 6-8 are later (memo) |
-| M5 | In tape mode the four keys pick tracks 1-4 | later |  | Tape work |
+| M5 | In tape mode the four keys pick tracks 1-4 | done | `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them`; `record_four_tracks_fix_one_change_speed_and_loop` | T1-T4 pick the track to arm, edit and watch |
 | M6 | In mixer mode the four keys open mixer, EQ, master effect and master out | done | `each_screen_names_its_four_encoders`; `mix_four_tracks` | T1 mixer, T2 EQ, T3 master effect, T4 master out |
 | M7 | A tuner for an external sound | later |  | After the first version: input processing is out |
 | M8 | Revert a sound to its last saved version | done | `revert_restores_the_last_save_and_load`; `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `play_a_sound_and_change_it` | SHIFT then SYNTH or DRUM, Shift+F5/F6, or the MENU |
 | M9 | Erase a track, confirmed first | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE asks which track; the erase can be undone here (the newer model has undo; accepted as ease) |
 | M10 | A signal path screen | done | `the_sound_path_names_every_level_at_zero`; `mix_four_tracks` | SHIFT then MIXER, or MENU 'Show the sound path' |
-| M11 | Randomise the loaded sound | partial | `randomise_stays_in_range_and_keeps_envelope_and_play`; `every_menu_task_runs_and_leaves_a_status` | From the MENU; the drop key it sits on arrives with the tape |
+| M11 | Randomise the loaded sound | done | `randomise_stays_in_range_and_keeps_envelope_and_play`; `every_menu_task_runs_and_leaves_a_status` | A MENU row; the key the hardware uses for it is DROP here, which tape mode needs |
 | M12 | Change only the engine, keeping envelope, effect and modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `play_a_sound_and_change_it` | SHIFT then T1 opens the engine chooser |
 | M13 | Load a whole sound into a slot | done | `the_sound_chooser_loads_a_whole_sound_into_the_key`; `save_and_load_round_trip_exactly` | SHIFT then a sound key lists the starting and saved sounds |
 | M14 | Choosers for the effect and the modulator | done | `every_screen_renders_at_three_sizes_and_its_text_fits`; `every_effect_and_modulator_names_its_encoders_in_plain_words`; `add_an_effect_and_a_modulator_and_hear_them` | SHIFT then T3 or T4, or MENU 'Choose the effect'; choosing switches it on |
@@ -50,14 +44,14 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
-| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | partial | `every_touch_target_is_at_least_44_points`; `every_screen_renders_at_three_sizes_and_its_text_fits` | All groups but volume and the output key, which come with the mixer (mix-and-output work) |
-| H2 | Keyboard size | unconfirmed |  | Chosen: on-screen keys (7 to 15 white keys by window width), computer keyboard rows and a MIDI keyboard, with octave shift over nine octaves |
+| H1 | Panel groups: volume, help, tempo, mode keys, tape edit keys, transport, octave arrows, shift, screen, four screen keys, four encoders, input key, output key, sound keys, sequencer key, keyboard | done | `every_touch_target_is_at_least_44_points`; `every_screen_renders_at_three_sizes_and_its_text_fits`; `master_and_export` | Every group is on the panel except volume, which is the computer's, and the output key, whose tasks are MENU rows |
+| H2 | Keyboard size | done | `every_screen_renders_at_three_sizes_and_its_text_fits`; `computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers` | On-screen keys (7 to 15 white keys by window width), computer keyboard rows and a MIDI keyboard, with octave shift over nine octaves |
 | H3 | Octave shift with the arrow keys in synth and drum mode | done | `computer_keys_play_a_chromatic_octave_without_repeats_or_modifiers`; `list_keys_move_change_and_choose` | OCT - and OCT + on the panel, Z and X or Left and Right on a computer keyboard, nine octaves |
-| H4 | Holding help while playing shows the note name | partial | `play_a_sound_and_change_it` | The display always shows the last note and velocity; help shows the job of each encoder |
-| H5 | Audio in and out and MIDI through the computer's devices | partial | `a_chosen_output_persists_and_a_missing_one_is_shown_never_replaced`; `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`; `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders`; `sampling_says_why_a_take_is_empty` | Output and MIDI input through the computer's devices, chosen by stable id; sound input chosen in Settings and opened only while sampling |
+| H4 | Holding help while playing shows the note name | done | `play_a_sound_and_change_it` | The display always shows the last note and its velocity, help or not; help shows the job of each encoder |
+| H5 | Audio in and out and MIDI through the computer's devices | done | `a_chosen_output_persists_and_a_missing_one_is_shown_never_replaced`; `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`; `midi_is_off_until_chosen_then_plays_bends_and_moves_encoders`; `sample_a_sound_and_play_it_on_keys` | Output, MIDI in and out and sound input through the computer's devices, chosen by stable id; the input opens only while sampling |
 | H6 | Bluetooth MIDI | later |  | After the first version |
 | H7 | Radio receive and transmit | out |  | No radio in a computer |
-| H8 | Speaker and microphone | partial | `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard` | The computer's speakers or any output; the microphone is listed, recording from it in sound-design work |
+| H8 | Speaker and microphone | done | `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard`; `sample_a_sound_and_play_it_on_keys` | The computer's speakers or any output; the microphone or any input for sampling |
 | H9 | Tilt and motion sensors | out |  | A laptop has none; L2 and Q7 use them |
 | H10 | Battery and charging | out |  | Hardware |
 | H11 | Screen elements coloured like the encoder that changes them | done | `every_screen_renders_at_three_sizes_and_its_text_fits`; `no_pixel_is_left_undrawn_or_broken` | Every picture element takes the colour of the encoder that changes it |
@@ -80,7 +74,7 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 | E11 | Newer-model engine: waveform, modulation, resonant filter | later |  | After the first version |
 | E12 | Vocoder with the input as modulator | later |  | After the first version |
 | E13 | Input processor: volume, compressor, tone, overdrive | later |  | After the first version: input processing |
-| E14 | Number of engines | unconfirmed |  | Chosen: three engines and the two samplers in the first version |
+| E14 | Number of engines | done | `fm_sidebands_sit_at_carrier_plus_minus_n_times_modulator`; `play_a_sound_and_change_it`; `sample_a_sound_and_play_it_on_keys` | Three engines and the two samplers in the first version; the rest are later rows |
 
 ## Sampling and the synth sampler
 
@@ -149,7 +143,7 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 | D6 | Drum envelope as a transient shaper: attack, gain, release, timing | done | `the_shaper_is_exact_when_neutral_and_raises_the_onset_when_turned_up` | Attack, gain, release, timing on T1's encoders; neutral at the middle leaves the slices exact |
 | D7 | Drum synth of two oscillators with a sound per key | later |  | After the first version: other engines |
 | D8 | Load a prepared audio file of up to 12 s as a kit | done | `a_wav_file_plays_on_one_tap_and_loads_on_the_second` | WAV (PCM 8 to 32 bit, float) from a folder list; longer files are cut to 12 s for the drum sampler |
-| D9 | Factory kit layout | unconfirmed |  | Chosen: no factory content; our own starting kits |
+| D9 | Factory kit layout | out |  | No factory content is copied (naming rule); the drum kits are our own |
 | D10 | A drum kit is a four-module sound like a synth sound | done | `sampler_and_drum_kit_sounds_round_trip_through_their_files`; `make_a_drum_kit` | A drum kit is a sound like any other with its recording's file name and its slices |
 
 ## Sequencers
@@ -165,7 +159,7 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 | Q7 | Drawing sequencer | later |  | After the first version: other sequencer types |
 | Q8 | Arpeggiator | later |  | After the first version: other sequencer types |
 | Q9 | Held-note sequencer of the newer model | later |  | After the first version; its parameters are unconfirmed |
-| Q10 | Number of sequencer types | unconfirmed |  | Chosen: two types in the first version |
+| Q10 | Number of sequencer types | done | `run_a_sequencer_and_record_it_to_tape` | Two sequencer types in the first version; the rest are later rows |
 
 ## Tempo and sync
 
@@ -188,11 +182,11 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 | T1 | Four tracks per tape | done | `four_tracks_record_apart_and_play_together` |  |
 | T2 | Stereo tracks stored as 32-bit float | done | `tape_is_stereo_end_to_end`; `chunk_file_is_a_header_then_little_endian_stereo_f32` | The older model's tracks may be mono (unconfirmed) |
 | T3 | Six minutes per track at normal speed | done | `a_six_minute_track_plays_within_the_cache` |  |
-| T4 | Tape sample rate | unconfirmed |  | Chosen: 44.1 kHz, as on the older model |
+| T4 | Tape sample rate | done | `four_tracks_record_apart_and_play_together`; `half_speed_and_a_speed_change_match_the_offline_tape` | 44.1 kHz, as on the older model |
 | T5 | Up to eight tapes | done | `eight_tapes_list_create_rename_and_erase`; `the_browser_makes_loads_renames_styles_and_erases_tapes` | Load is lazy: 0.2 ms to load and hand over a small tape on the development Mac (test host); a full tape on the target machine is measured in target-machine work |
 | T6 | Four tape styles: clean, fine, worn, lofi | done | `styles_are_deterministic_and_clean_is_transparent`; `the_browser_makes_loads_renames_styles_and_erases_tapes` | Our own colouring; a style changes playback only, never the takes or their audio |
 | T7 | Tape speed changes any time, also while recording; slower tape loses top end | done | `record_at_one_play_at_two_is_octave_up_and_half_duration`; `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `half_speed_and_a_speed_change_match_the_offline_tape`; `speed_and_reverse_from_the_panel` | How the device makes slow tape duller is unconfirmed; chosen: band-limited writing and reading |
-| T8 | Speed range, shifted speed steps, speed shown in percent | unconfirmed |  | Chosen: 25 % to 400 %, a quarter semitone a step; SHIFT steps 25, 50, 66.7, 74.9, 100, 133.5, 149.8, 200, 400 % |
+| T8 | Speed range, shifted speed steps, speed shown in percent | done | `speed_and_reverse_from_the_panel`; `half_speed_and_a_speed_change_match_the_offline_tape` | 25 % to 400 %, a quarter semitone a step; SHIFT steps 25, 50, 66.7, 74.9, 100, 133.5, 149.8, 200, 400 % |
 | T9 | Record: pick a track, set the level, arm and play | done | `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them`; `rec_arms_in_words_and_count_in_clicks_before_recording` | REC arms, PLAY starts (no hold needed); the armed state is in words |
 | T10 | Count-in when recording starts | done | `rec_arms_in_words_and_count_in_clicks_before_recording`; `run_a_sequencer_and_record_it_to_tape` | Four clicks at the tempo set |
 | T11 | Recording always overdubs | done | `overdub_sums_with_what_is_on_tape`; `record_overdub_and_a_second_track_match_the_offline_tape` |  |
@@ -210,17 +204,17 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 | T23 | Lift the region between the loop points | done | `region_lift_cuts_at_the_points_and_drops_back_exactly`; `lift_all_region_lift_and_drop_back_on_their_tracks` | LIFT with the loop on lifts between the points; SHIFT then LIFT does it on all tracks |
 | T24 | Undo of tape changes | done | `undo_restores_after_record_overdub_and_edits`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | Named: Undo k/n: what |
 | T25 | Redo | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` |  |
-| T26 | Keys for undo and redo | unconfirmed |  | Chosen: MENU rows naming the step, Ctrl or Cmd+Z, Ctrl or Cmd+Shift+Z |
+| T26 | Keys for undo and redo | done | `lift_drop_split_join_erase_undo_and_redo_from_the_panel`; `undo_then_redo_is_sample_identical` | MENU rows naming the step, Ctrl or Cmd+Z, Ctrl or Cmd+Shift+Z |
 | T27 | Drop that merges into the take under it | later |  | After the first version: keys unconfirmed |
 | T28 | Jump between beat markers | later |  | After the first version: keys unconfirmed |
 | T29 | Loop in, loop out, loop on and off, loop the current take | done | `loops_wrap_on_the_frame_both_ways_with_no_misses`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` |  |
-| T30 | Move the loop; step a bar when stopped | partial | `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` | Moving the loop done; bars are drawn now, stepping the head by a bar is not built yet |
+| T30 | Move the loop; step a bar when stopped | later |  | After the first version: moving the loop is built; stepping the head a bar at a time while stopped is not (<<, >> and a tap on the tape picture move the head) |
 | T31 | Break: the tape stops while the loop keeps time silently | done | `break_mutes_the_tape_within_five_milliseconds_and_keeps_it_moving`; `loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape` | Held, or tapped to stay on |
 | T32 | Reverse as a performance key | done | `speed_and_reverse_from_the_panel` | Held, or tapped to stay on |
 | T33 | Tempo-locked repeat | later |  | After the first version |
 | T34 | Two encoder memories recalled while held, blended when both are held | later |  | After the first version |
 | T35 | Store a sound on tape as data; bounce four tracks into a sampler | later |  | After the first version: sounds are kept as files here, so a sound stored on tape as data adds nothing; bouncing what is heard into a sampler is the resample source (T36) |
-| T36 | Resample everything heard onto a track | later |  | Sound-design work (resample source) |
+| T36 | Resample everything heard onto a track | later |  | After the first version: the output can be sampled into a sampler; bouncing everything heard onto a tape track is not built (a mixdown records it instead) |
 | T37 | Erase a whole track | done | `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | SHIFT then TAPE, then T1-T4; undoable here |
 | T38 | Tape browser: load, new, erase, rename | done | `eight_tapes_list_create_rename_and_erase`; `the_browser_makes_loads_renames_styles_and_erases_tapes`; `the_browser_waits_while_a_recording_is_written` | MENU, then Tapes; rename by typing; erase asks with a second tap |
 | T39 | Bar markers with beat match; a bar is four beats of four steps | done | `bars_are_marked_on_the_tape_when_the_tempo_follows_it` | Bar lines over the tape while the tempo follows it; a bar is four beats of four steps |
@@ -259,24 +253,24 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 | N4 | Show the files to a computer | out |  | The files are on the computer already (F1) |
 | N5 | Charging setting | out |  | Hardware |
 | N6 | Control-surface mappings for music software | out |  | Outside an instrument app |
-| N7 | Bluetooth MIDI and a list of MIDI devices | partial | `first_run_finds_an_output_plays_and_chooses_a_midi_keyboard` | The computer's MIDI inputs listed and chosen by stable id; Bluetooth after the first version |
-| N8 | Keyboard velocity and detuning settings | partial | `settings_rows_change_with_left_and_right`; `a_touch_without_pressure_plays_loud_and_position_mode_reads_height` | Computer-key velocity and touch velocity on the settings page; detuning not placed |
-| N9 | MIDI channel, clock and note filters, song position | partial | `a_chosen_midi_channel_ignores_the_others`; `midi_clock_from_the_keyboard_drives_the_sequencer_and_stays_out_of_the_panel` | Channel on the settings page; clock is followed when the tempo screen says so; song position and note filters not built |
+| N7 | Bluetooth MIDI and a list of MIDI devices | later |  | After the first version: the computer's MIDI inputs are listed and chosen by stable id (first_run_finds_an_output_plays_and_chooses_a_midi_keyboard); Bluetooth MIDI is the system's pairing and was not tried |
+| N8 | Keyboard velocity and detuning settings | later |  | After the first version: computer-key and touch velocity are on the settings page (settings_rows_change_with_left_and_right); a detuning setting is not built |
+| N9 | MIDI channel, clock and note filters, song position | later |  | After the first version: the MIDI channel and following MIDI clock are built (a_chosen_midi_channel_ignores_the_others); song position and the clock and note filters are not |
 | N10 | MIDI monitor | later |  | After the first version |
 | N11 | MIDI controllers for engine, envelope, effect, modulator and master-effect parameters, and one to pick synth or drum | done | `midi_controllers_reach_the_envelope_effect_modulator_master_effect_and_sound_mode`; `the_encoder_controllers_follow_the_mixer_page_with_takeover` | CC 50-53 envelope, 54-57 effect, 58-61 modulator, 70-73 master effect, 93 synth (below 64) or drum; 46-49 stay the four encoders of the screen shown, with the takeover setting |
-| N12 | Other MIDI controller numbers | unconfirmed |  | Chosen: none beyond N11 |
+| N12 | Other MIDI controller numbers | out |  | Only the controller map of N11 is known; no other numbers are guessed |
 
 ## Files
 
 | Id | Behaviour | Status | Proof | Notes |
 | --- | --- | --- | --- | --- |
 | F1 | Sounds, tapes and mixdowns are files | done | `master_and_export`; `saved_tape_loads_into_a_new_instance_identically`; `save_and_load_round_trip_exactly` | Sounds and tapes in the data folder, mixdowns as WAV, exports where chosen |
-| F2 | A sound file carries its settings | partial | `save_and_load_round_trip_exactly`; `unknown_lines_are_kept_when_the_file_is_written_again`; `files_this_version_cannot_read_are_reported_and_left_alone` | Our own text format, versioned |
-| F3 | Name length | partial | `file_names_stay_in_the_folder_and_never_collide` | Up to 40 characters (the device allows 10) |
+| F2 | A sound file carries its settings | done | `save_and_load_round_trip_exactly`; `unknown_lines_are_kept_when_the_file_is_written_again`; `files_this_version_cannot_read_are_reported_and_left_alone` | Our own versioned text format, no preview audio |
+| F3 | Name length | done | `file_names_stay_in_the_folder_and_never_collide` | Up to 40 characters (the hardware allows 10) |
 | F4 | Folders: synth and drum sounds (own and saved copies), tapes, mixdowns | done | `master_and_export`; `eight_tapes_list_create_rename_and_erase`; `file_names_stay_in_the_folder_and_never_collide` | Slots, saved sounds, tapes and mixdowns in the data folder |
 | F5 | Moving files to and from the instrument | out |  | The files are on the computer already |
 | F6 | Reading the hardware's sound files | later |  | After the first version: patch-file import |
-| F7 | File formats for tapes and mixdowns | unconfirmed |  | Chosen: our own chunk files for tapes, WAV for export |
+| F7 | File formats for tapes and mixdowns | done | `saved_tape_loads_into_a_new_instance_identically`; `master_and_export` | Tapes are our own chunk files and a manifest; mixdowns and exports are WAV |
 
 ## Ease for a new user
 
@@ -289,8 +283,8 @@ Of the `later` rows, 4 are planned in this version, 42 come after it, and 0 are 
 | U5 | Parameter names and values always shown | done | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Each encoder shows its name and value, the shifted value beneath |
 | U6 | Rename a sound in the app; saved state shown | done | `a_sound_is_named_and_saved_by_touch_alone`; `a_tape_is_renamed_by_touch_and_cancel_keeps_the_old_name`; `file_names_stay_in_the_folder_and_never_collide` | MENU 'Name and save this sound' opens an on-screen keyboard with large keys (the computer's keys type too); the display marks a sound edited since its save |
 | U7 | Different words for changing the engine and loading a sound | done | `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | 'Change the engine, keep the rest' and 'Load another sound' |
-| U8 | A visible sequencer chooser | later |  | Sound-design work |
-| U9 | Larger edit targets in the step sequencer | later |  | Sound-design work |
+| U8 | A visible sequencer chooser | done | `run_a_sequencer_and_record_it_to_tape` | SEQ the first time lists the two sequencers; SHIFT then SEQ or the MENU later |
+| U9 | Larger edit targets in the step sequencer | done | `run_a_sequencer_and_record_it_to_tape` | The step grid's sixteen steps are tapped on the screen picture itself |
 | U10 | Show what each encoder memory holds | later |  | After the first version with T34 |
 | U11 | Feedback on every encoder step | done | `turning_past_a_limit_says_so_and_stepped_values_move_one_state` | Every step shows the new value; a turn at a limit says so |
 | U12 | Waveform with slice markers | done | `make_a_drum_kit` | The drum sampler draws its recording with the chosen key's in and out in the encoders' colours, other keys' slices faint |
