@@ -1,5 +1,5 @@
-use super::{DeviceLists, Host, MIDI_OUT_RING, midi_command, on_channel};
-use reel_audio::{MidiEvent, NullBackend, OutputInfo, OutputOptions, Senders};
+use super::{DeviceLists, Host, MIDI_OUT_RING, ignored_note, midi_command, on_channel};
+use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Senders};
 use reel_core::mixdown::{MixdownPanel, MixdownWorker, mixdown_link};
 use reel_core::mixer::MixShared;
 use reel_core::samples::{SampleLink, sample_link};
@@ -32,6 +32,10 @@ pub struct Fake {
     pub midi_open: Option<String>,
     pub midi_channel: Option<u8>,
     pub midi_queue: Vec<MidiEvent>,
+    /// The channel of the last note the chosen channel kept out, until the panel takes it.
+    pub ignored: Option<u8>,
+    /// How many times the MIDI inputs were listed.
+    pub midi_lists: usize,
     pub sent: Vec<Command>,
     /// Output ids that fail to start.
     pub broken: Vec<String>,
@@ -130,7 +134,11 @@ impl FakeHost {
     /// for the panel.
     pub fn midi_in(&self, e: MidiEvent) {
         let mut f = self.0.borrow_mut();
-        if f.midi_open.is_none() || !on_channel(&e, f.midi_channel) {
+        if f.midi_open.is_none() {
+            return;
+        }
+        if !on_channel(&e, f.midi_channel) {
+            f.ignored = ignored_note(&e).or(f.ignored);
             return;
         }
         if let (Some(c), Some(s)) = (midi_command(e), f.senders.as_mut()) {
@@ -255,6 +263,7 @@ impl Host for FakeHost {
     fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String> {
         let mut f = self.0.borrow_mut();
         f.midi_channel = channel;
+        f.ignored = None;
         let found = f.lists.midi.iter().find(|d| d.id == id).cloned();
         match found {
             Some(d) => {
@@ -303,6 +312,16 @@ impl Host for FakeHost {
             _ => {}
         }
         f.senders.as_mut().is_some_and(|s| s.ui.send(cmd))
+    }
+
+    fn list_midi(&mut self) -> Result<Vec<DeviceEntry>, String> {
+        let mut f = self.0.borrow_mut();
+        f.midi_lists += 1;
+        Ok(f.lists.midi.clone())
+    }
+
+    fn take_ignored(&mut self) -> Option<u8> {
+        self.0.borrow_mut().ignored.take()
     }
 
     fn take_midi(&mut self) -> Vec<MidiEvent> {
