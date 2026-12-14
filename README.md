@@ -4,6 +4,12 @@
 
 **A four-track tape synthesizer you play on a laptop or a touchscreen: shape a sound with four colour encoders, record it onto tape, and mix it down.**
 
+<p>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2024%20edition-DEA584?logo=rust&amp;logoColor=white" alt="Rust, 2024 edition"></a>
+  <a href="#install-and-build"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-555" alt="Platform: Linux and macOS"></a>
+  <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
+</p>
+
 <img src="assets/hero.gif" alt="Playing a tune, turning two encoders, then recording it onto the tape and playing it back with the reels turning" width="800">
 
 <sub>Made offscreen by `just media`; the same take with its sound: [docs/media/hero.mp4](docs/media/hero.mp4)</sub>
