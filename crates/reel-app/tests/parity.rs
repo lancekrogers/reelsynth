@@ -64,16 +64,22 @@ fn every_done_row_names_tests_that_exist() {
         }
         let (id, status, proof, note) = (cells[1], cells[3], cells[4], cells[5]);
         match status {
-            "done" => {
+            "done" | "same" => {
                 rows += 1;
                 let proofs: Vec<&str> =
                     proof.split("; ").map(|p| p.trim_matches('`')).filter(|p| !p.is_empty()).collect();
                 assert!(!proofs.is_empty(), "{id} is done but names no test");
                 missing.extend(proofs.into_iter().filter(|p| !names.contains(*p)).map(|p| format!("{id}: {p}")));
             }
-            "later" | "out" => assert!(!note.is_empty(), "{id} is {status} with no reason"),
+            "later" | "out" | "differs" | "not built" | "unconfirmed" => {
+                assert!(!note.is_empty(), "{id} is {status} with no reason");
+                let proofs = proof.split("; ").map(|p| p.trim_matches('`')).filter(|p| !p.is_empty());
+                missing.extend(proofs.filter(|p| !names.contains(*p)).map(|p| format!("{id}: {p}")));
+            }
             "" | "---" => {}
-            other => panic!("{id} has the status {other}; rows end done, later or out"),
+            other => panic!(
+                "{id} has the status {other}; rows end done, later, out, same, differs, not built or unconfirmed"
+            ),
         }
     }
     assert!(rows > 100, "only {rows} done rows read; is the table format still the one parsed here?");

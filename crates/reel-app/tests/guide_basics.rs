@@ -155,3 +155,76 @@ fn basics_shift_and_the_mixer_key_show_the_sound_path() {
     shifted(&mut g, Control::Mode(Mode::Mixer));
     assert!(g.status().to_lowercase().contains("path") || g.shows("path"), "{}", g.status());
 }
+
+/// Opens a chooser with SHIFT and T`t`, picks the row named `label` and confirms with T`t`.
+fn choose(g: &mut Glue, t: usize, label: &str) {
+    shifted(g, Control::T(t));
+    g.row(label);
+    if g.view().list.is_some() {
+        g.press(Control::T(t));
+    }
+    assert!(g.view().list.is_none(), "{label}: {}", g.status());
+}
+
+fn each_encoder_turns(g: &mut Glue, what: &str) {
+    for i in 0..4 {
+        let before = g.view().encoders[i].value.clone();
+        g.turn_drag(i, 8);
+        if g.view().encoders[i].value == before {
+            g.turn_drag(i, -16);
+        }
+        assert_ne!(before, g.view().encoders[i].value, "{what}: encoder {i}");
+    }
+}
+
+#[test]
+fn basics_each_built_engine_names_and_turns_its_encoders_as_in_the_guide() {
+    let mut g = Glue::new("gb-engines");
+    let want: [(&str, [&str; 4]); 3] = [
+        ("Phase", ["phase shift", "distortion", "phase filter", "phase tilt"]),
+        ("String", ["tension", "impulse decay", "detune", "impulse type"]),
+        ("Sampler", ["start", "loop in", "loop out", "end"]),
+    ];
+    for (label, names_) in want {
+        g.press(Control::Sound(0));
+        choose(&mut g, 0, label);
+        g.press(Control::T(0));
+        assert_eq!(names(&g), names_.map(String::from), "{label}");
+        if label != "Sampler" {
+            each_encoder_turns(&mut g, label);
+        } else {
+            g.press(Control::Shift);
+            g.idle(2);
+            let shifted = names(&g);
+            g.app.panel.model.act(reel_app::panel::Action::Release(Control::Shift));
+            assert_eq!(shifted, ["direction", "fine tune", "loop fade", "gain"]);
+        }
+    }
+}
+
+#[test]
+fn basics_each_built_effect_and_modulator_turns_its_encoders() {
+    let mut g = Glue::new("gb-modules");
+    for (t, labels) in [(2, ["Delay", "Reverb", "Low-pass drive"]), (3, ["Value", "Tremolo", "Velocity"])] {
+        for label in labels {
+            choose(&mut g, t, label);
+            each_encoder_turns(&mut g, label);
+        }
+    }
+}
+
+#[test]
+fn basics_shift_and_the_mixer_encoders_pan_the_tracks() {
+    let mut g = Glue::new("gb-pan");
+    g.press(Control::Mode(Mode::Mixer));
+    g.press(Control::T(0));
+    g.press(Control::Shift);
+    let before = g.view().encoders[0].value.clone();
+    g.turn_drag(0, 6);
+    assert!(
+        g.view().encoders[0].name.to_lowercase().contains("pan") || g.status().to_lowercase().contains("pan"),
+        "{}",
+        g.status()
+    );
+    assert_ne!(before, g.view().encoders[0].value);
+}
