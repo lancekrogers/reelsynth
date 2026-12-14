@@ -113,6 +113,35 @@ Every gesture above is driven through the window's own event path in the tests
 (`crates/reel-app/tests/real_window*.rs`, `hardware_keys.rs`), and judged by what is heard,
 shown or written, not by the model alone.
 
+## Using the official guide
+
+The hardware layout follows the
+[OP-1 field guide](https://teenage.engineering/guides/op-1) (the newer model), so its pages can
+be read as this app's manual. `PARITY.md` goes through it procedure by procedure, with the page,
+the presses, and whether the app does the same, differs, does not have it yet, or the guide is
+unclear; every "same" row names a test that makes those presses through the window.
+
+What works as written:
+
+- **Tape** (pages 39 to 42): recording with REC held and PLAY or a key, SHIFT then REC and the
+  count-in, PLAY, STOP, the arrows, lift, drop, split and their SHIFT presses, loop in, loop
+  out, loop and reverse on keys 1 to 5, the four encoders (scrub and slide, loop out and loop in,
+  speed, record level), SHIFT then PLAY backwards, SHIFT then SYNTH or DRUM to revert. Not here
+  yet: chop, the two memories, the beat grid (SHIFT then STOP), merge drop, beat markers (SHIFT
+  with the arrows moves the loop), record pan. Unclear in the guide: what REC alone does, and
+  whether undo is the tape key or SHIFT with the arrows (the tape key here).
+- **The keys and the synth** (pages 5 to 22): the mode keys, T1 to T4 in each mode, the encoders
+  and their colours, keys 1 to 8 and their list with SHIFT, holding a key to save, the engine
+  chooser (SHIFT then T1, blue, T1), the envelope and SHIFT for the play settings, and the
+  engines that are built (FM, phase, string, sampler) with their encoders as named.
+- **Effects and modulators** (pages 23 to 34): T3 and T4 add and switch the module, SHIFT with
+  them chooses; delay, reverb and drive, and the value, tremolo and velocity modulators.
+- **Mixer** (pages 43 to 46): levels, SHIFT and T1 to T4 to mute, pan, EQ, master effect and
+  master out, SHIFT then MIXER for the sound path.
+
+Help works differently (help names every key; SHIFT then help opens MENU), and the radio, USB,
+battery and firmware pages are about the hardware itself.
+
 ## For users of the hardware
 
 **The same.** Every key sits where the hardware has it on its grid: speaker, volume knob, help

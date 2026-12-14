@@ -19,6 +19,223 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 | out | 11 |
 | **total** | **194** |
 
+## The official guide, procedure by procedure
+
+Every procedure in the official guide for the newer model
+([OP-1 field guide](https://teenage.engineering/guides/op-1)), chapter by chapter, in function
+words: the presses and what the guide says happens. **same** means the app does what the guide
+says and a test drives those presses through the window in the hardware layout; **differs** says
+how and why; **not built** names what is missing; **unconfirmed** marks presses the guide leaves
+unclear, with what the app does. Page numbers are the guide's.
+
+| Status | Procedures |
+| --- | --- |
+| same | 82 |
+| differs | 27 |
+| not built | 83 |
+| unconfirmed | 4 |
+| **total** | **196** |
+
+| Id | Guide: presses → result | Status | Proof | Notes |
+| --- | --- | --- | --- | --- |
+| G1 | Overview p.5: power switch (right side) up → unit starts, shows logo and firmware version, lands on tape screen | differs |  | No power switch: the window opens on the synth screen with the last session's sounds and tape |
+| G2 | Overview p.5: power switch down → unit powers off; state is kept automatically | differs |  | No power switch: closing the window keeps everything, as M15 proves |
+| G3 | Overview p.5: hold help → level meter LEDs show battery level | not built |  | No battery |
+| G4 | Overview p.6: synth or drum mode key, then keyboard → enter mode and hear the sounds as you play | same | `basics_a_mode_key_then_the_keys_play_its_sounds` |  |
+| G5 | Overview p.6: REC (hold) + play keyboard → record what you play to tape | same | `rec_held_and_a_key_records_from_that_note` | Whether the guide means a key or PLAY with REC held is unclear; both record at once |
+| G6 | Overview p.6: mixer key → adjust track levels and EQ of the mix | same | `basics_mixer_encoders_set_track_levels_and_shift_mutes` | EQ is T2 on the mixer |
+| G7 | Help p.7: help → quick help overlay for the current screen | same | `help_held_shows_until_let_go_and_tapped_stays` | Help names each key's job; tapped, it stays |
+| G8 | Help p.7: help + another key → more help on that key's topic | differs |  | Help with another key: help names every key at once instead |
+| G9 | Help p.7: hold SHIFT + help → opens built-in user guide; T1-T4 and encoders navigate its sections | differs | `shift_and_help_open_the_menu` | SHIFT and help open MENU, a list of every task in words, not a built-in guide |
+| G10 | Overview p.7: SHIFT + other key or encoder → secondary function: fine tuning, menus | same | `shift_tapped_then_an_encoder_works_with_one_pointer` |  |
+| G11 | Overview p.7: T1 → synth/drum: engine screen; tape: track 1; mixer: mixer screen | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
+| G12 | Overview p.7: T2 → synth/drum: envelope; tape: track 2; mixer: equalizer | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
+| G13 | Overview p.7: T3 → synth/drum: FX; tape: track 3; mixer: master FX | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
+| G14 | Overview p.7: T4 → synth/drum: LFO; tape: track 4; mixer: master out | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
+| G15 | Overview p.8: turn blue/ochre/gray/orange encoder → changes the parameter drawn in the same color on screen | same | `basics_each_encoder_changes_its_own_parameter` |  |
+| G16 | Overview p.8: SHIFT + turn encoder → usually fine tuning of that parameter | differs |  | SHIFT and an encoder reach a second row of parameters on most screens rather than a finer step |
+| G17 | Overview p.8: tap encoder → usually confirm, return to default, or extra feature | differs |  | A tap confirms a chooser and zooms the sampler and tape; it does not return a value to its default |
+| G18 | Overview p.8: SHIFT + tap encoder → further shifted feature (varies per screen; unclear) | unconfirmed |  | The guide's shifted tap varies per screen and is not listed |
+| G19 | Overview p.9: keys 1-8 (synth or drum mode) → load stored preset slot 1-8 (engine, envelope, FX, LFO together) | same | `basics_keys_1_to_8_load_their_sounds` |  |
+| G20 | Overview p.9: SHIFT + key 1-8 → preset browser: blue encoder picks engine, ochre picks preset | same | `basics_shift_and_a_sound_key_open_the_sound_list` | A list of the starting and saved sounds; the same key confirms |
+| G21 | Overview p.9: hold SHIFT + DROP (with a preset loaded) → randomize the preset | differs |  | Randomise is a MENU row: DROP keeps its tape job here |
+| G22 | Overview p.10: hold key 1-8 for two seconds → saves a snapshot of the sound to the snapshot folder, named by date; saving overlay | same | `basics_holding_a_sound_key_saves_the_sound` |  |
+| G23 | Overview p.10: SHIFT + key 1-8, browse to snapshot folder → browse your saved snapshots | same | `basics_shift_and_a_sound_key_open_the_sound_list` | Saved sounds are listed under the starting ones |
+| G24 | Overview p.10: SHIFT + T1 (in preset browser) → create a new user folder | not built |  | No user folders |
+| G25 | Overview p.10: LIFT then DROP (in preset browser) → copy and paste user presets between folders | not built |  | No copying between folders |
+| G26 | Overview p.10: T1-T4 + encoders (in preset browser) → rename or delete user presets and folders; folder must be empty to delete | differs |  | Renaming and deleting saved sounds is in MENU |
+| G27 | Synth p.11: synth mode key → enter synth mode; engine shown under T1 | same | `basics_a_mode_key_then_the_keys_play_its_sounds` |  |
+| G28 | Synth p.11: SHIFT + T1 → engine browser; blue encoder scrolls the list | same | `basics_shift_and_t1_choose_the_engine_and_t1_confirms` |  |
+| G29 | Synth p.11: T1 or tap blue encoder (in engine browser) → confirm engine choice (changes engine only, not the other modules) | same | `basics_shift_and_t1_choose_the_engine_and_t1_confirms` |  |
+| G30 | Synth p.12: guitar-amp engine encoders → blue volume, ochre compressor, gray tone, orange overdrive; tap any = show value | not built |  | This engine |
+| G31 | Synth p.12: input key, blue encoder, input key (amp engine) → choose and confirm the audio input source the amp processes | not built |  | This engine |
+| G32 | Synth p.12: T2 (on amp screen) → opens the tuner | not built |  | This engine |
+| G33 | Synth p.13: stacked-wave cluster engine encoders → blue wave number, ochre wave envelope, gray spread, orange unison-style amount (coined label; unclear) | not built |  | This engine |
+| G34 | Synth p.13: digital wave-shaper engine encoders → blue wave shaper, ochre octave, gray detune and ring mod, orange digital amount; tap any = value pop-up | not built |  | This engine |
+| G35 | Synth p.14: filtered dual-wave engine encoders → blue waveform, ochre modulation, gray filter cutoff, orange filter resonance | not built |  | This engine |
+| G36 | Synth p.14: digital bit-pattern engine encoders → blue filter, ochre wave number, gray wave modifier, orange noise | not built |  | This engine |
+| G37 | Synth p.15: wave engine with chorus encoders → blue wave type and length, ochre filter, gray phase, orange chorus; tap any = value pop-up | not built |  | This engine |
+| G38 | Synth p.15: dual-oscillator subtractive engine encoders → blue envelope crossfader, ochre waveform, gray envelope, orange cross modulation | not built |  | This engine |
+| G39 | Synth p.15: hold SHIFT + encoders (dual-oscillator engine) → second oscillator and filter: blue frequency, ochre waveform, gray envelope, orange filter cutoff | not built |  | This engine |
+| G40 | Synth p.16: FM engine encoders → blue FM amount, ochre frequency, gray topology, orange detune; tap any = value pop-up | same | `basics_the_fm_engine_s_encoders_are_named_as_in_the_guide` |  |
+| G41 | Synth p.16: phase distortion engine encoders → blue phase shift, ochre distortion amount, gray phase filter, orange phase tilt | same | `basics_each_built_engine_names_and_turns_its_encoders_as_in_the_guide` | Phase shift, distortion, phase filter, phase tilt |
+| G42 | Synth p.17: pulse engine encoders → blue filter, ochre amplitude, gray second pulse, orange modulation | not built |  | This engine |
+| G43 | Synth p.17: sampler engine encoders → blue start, ochre loop in, gray loop out, orange end; tap = zoom on that point | same | `basics_each_built_engine_names_and_turns_its_encoders_as_in_the_guide` | Start, loop in, loop out, end; a tap zooms |
+| G44 | Synth p.17: SHIFT + sampler engine encoders → blue direction, ochre fine tune, gray loop fade, orange gain; SHIFT + tap ochre = finer tune | same | `basics_each_built_engine_names_and_turns_its_encoders_as_in_the_guide` | Direction, fine tune, loop fade, gain |
+| G45 | Synth p.18: physical string engine encoders → blue tension, ochre decay, gray detune, orange impulse | same | `basics_each_built_engine_names_and_turns_its_encoders_as_in_the_guide` | Tension, impulse decay, detune, impulse type |
+| G46 | Synth p.18: noisy analog-voltage engine encoders → blue modulation, ochre ground noise, gray phase filter, orange detune | not built |  | This engine |
+| G47 | Synth p.19: vocoder engine encoders → blue waveform, ochre formant, gray bands, orange mix; modulator is the current input source (not resample) | not built |  | This engine |
+| G48 | Synth p.20: play keyboard (sampler engine) → chromatic playback from start point, loops region if enabled, plays to end on release | same | `sample_a_sound_and_play_it_on_keys` |  |
+| G49 | Synth p.20: hold SHIFT (sampler main view) → shows play direction, tuning, loop fade, gain and whole stereo waveform | same | `basics_each_built_engine_names_and_turns_its_encoders_as_in_the_guide` |  |
+| G50 | Synth p.20: tap any encoder (sampler) → zoomed view around that point for exact zero positions; tap again to exit | same | `sample_a_sound_and_play_it_on_keys` |  |
+| G51 | Sampling and input p.21: synth key with sampler engine, then input key → recording standby screen with microphone as input | same | `sample_a_sound_and_play_it_on_keys` | The computer's chosen input in place of the microphone |
+| G52 | Sampling and input p.21: gray / orange encoder (standby) → set threshold and gain | differs |  | The input screen sets gain; there is no threshold |
+| G53 | Sampling and input p.21: hold any keyboard key and speak into mic → records a sample; recording banner with seconds scale 0-6 (unclear limit) | same | `sample_a_sound_and_play_it_on_keys` |  |
+| G54 | Sampling and input p.21: release key, then play keyboard → sample plays across the keyboard | same | `sample_a_sound_and_play_it_on_keys` |  |
+| G55 | Sampling and input p.21: encoders after sampling → trim start and end points | same | `sample_a_sound_and_play_it_on_keys` |  |
+| G56 | Envelope p.22: T2 (synth mode) → ADSR envelope: blue attack, ochre decay, gray sustain, orange release | same | `basics_t2_is_the_envelope_and_shift_its_play_settings` |  |
+| G57 | Envelope p.22: hold SHIFT on envelope screen → play mode settings: blue play mode (poly etc.), ochre portamento, gray bend range, orange volume | same | `basics_t2_is_the_envelope_and_shift_its_play_settings` |  |
+| G58 | Effects p.23: T3 (synth or drum) → FX screen; adds the selected effect, one at a time | same | `basics_t3_and_t4_switch_the_effect_and_modulator_on_and_off` |  |
+| G59 | Effects p.23: SHIFT + T3, blue encoder, T3 → effect browser, scroll, confirm effect | same | `basics_t3_and_t4_switch_the_effect_and_modulator_on_and_off` |  |
+| G60 | Effects p.23: T3 again → toggle the effect on/off | same | `basics_t3_and_t4_switch_the_effect_and_modulator_on_and_off` |  |
+| G61 | Effects p.23: mixer key, then T3 → master effect on main mix; not recorded to tape, captured in mixdown | same | `mixer_track_and_master_levels_change_what_is_heard` | The master effect is on the mix, not on the tape |
+| G62 | Effects p.23: frequency-shift delay effect encoders → blue frequency, ochre delay, gray feedback, orange sideband | not built |  | This effect; delay, reverb and drive are built |
+| G63 | Effects p.24: delay encoders → blue range, ochre speed, gray feedback, orange level | same | `basics_each_built_effect_and_modulator_turns_its_encoders` | Delay |
+| G64 | Effects p.24: phaser encoders → blue frequency, ochre feedback, gray speed, orange depth | not built |  | This effect; delay, reverb and drive are built |
+| G65 | Effects p.25: 3D feedback-grid effect encoders → blue x size, ochre y size, gray z feedback, orange mix | not built |  | This effect; delay, reverb and drive are built |
+| G66 | Effects p.25: large-space reverb encoders → blue distance, ochre gate, gray color, orange mix | not built |  | This effect; delay, reverb and drive are built |
+| G67 | Effects p.26: dual-band filter drive effect encoders → blue low frequency, ochre filter follow, gray feedback, orange high frequency | not built |  | This effect; delay, reverb and drive are built |
+| G68 | Effects p.26: lo-fi telephone/radio effect encoders → blue tone, ochre codec degradation, gray baud, orange telemetry | not built |  | This effect; delay, reverb and drive are built |
+| G69 | Effects p.27: punch compressor encoders → blue frequency, ochre punch, gray rounds, orange power | not built |  | This effect; delay, reverb and drive are built |
+| G70 | Effects p.27: spring reverb encoders → blue tone, ochre turns, gray damping, orange mix | not built |  | This effect; delay, reverb and drive are built |
+| G71 | Effects p.28: bit/sample-rate crusher encoders → blue rate, ochre bits, gray model, orange mix | not built |  | This effect; delay, reverb and drive are built |
+| G72 | Modulators p.29: T4 (synth or drum) → add LFO to the sound; T4 again toggles it on/off | same | `basics_t3_and_t4_switch_the_effect_and_modulator_on_and_off` |  |
+| G73 | Modulators p.29: SHIFT + T4 → LFO browser to change LFO type | same | `basics_t3_and_t4_switch_the_effect_and_modulator_on_and_off` |  |
+| G74 | Modulators p.29: random LFO encoders → blue speed, ochre amount, gray destination, orange envelope; tap orange = pick parameter | not built |  | This modulator; value, tremolo and velocity are built |
+| G75 | Modulators p.30: element LFO, blue encoder → select source: tilt/g-force, external input, envelope (T2), sum of main out | not built |  | This modulator; value, tremolo and velocity are built |
+| G76 | Modulators p.30: element LFO ochre / gray / orange encoders → amount, destination (engine, envelope, FX, main), parameter; tap orange = parameter (gain shown) | not built |  | This modulator; value, tremolo and velocity are built |
+| G77 | Modulators p.30: SHIFT + input key (for element LFO) → input screen: choose input, set gain, tune radio | not built |  | This modulator; value, tremolo and velocity are built |
+| G78 | Modulators p.30: tilt or shake the unit (element LFO, g-force source) → modulates the chosen parameter | not built |  | This modulator; value, tremolo and velocity are built |
+| G79 | Modulators p.31: SHIFT + T4, pick MIDI LFO, encoders → blue/ochre/gray/orange assign parameter for incoming MIDI CC 1-4 | not built |  | This modulator; value, tremolo and velocity are built |
+| G80 | Modulators p.31: SHIFT + encoders (MIDI LFO) → destination 1-4 for each CC | not built |  | This modulator; value, tremolo and velocity are built |
+| G81 | Modulators p.32: tremolo LFO encoders → blue speed, ochre pitch amount, gray volume level, orange pitch envelope; negative values invert | same | `basics_each_built_effect_and_modulator_turns_its_encoders` | Tremolo |
+| G82 | Modulators p.32: SHIFT + blue / SHIFT + orange (tremolo LFO) → fine speed / LFO shape (sine, saw, exp, square, blip) | not built |  | This modulator; value, tremolo and velocity are built |
+| G83 | Modulators p.33: value LFO encoders → blue speed, ochre amount, gray destination, orange parameter; destination synced to notes or free (internal tempo) | same | `basics_each_built_effect_and_modulator_turns_its_encoders` | Value |
+| G84 | Modulators p.33: tap blue (value LFO) → change shape: square, ramp, saw, sine | not built |  | This modulator; value, tremolo and velocity are built |
+| G85 | Modulators p.33: SHIFT + blue / tap orange (value LFO) → fine speed / select parameter | not built |  | This modulator; value, tremolo and velocity are built |
+| G86 | Modulators p.34: velocity LFO encoders → blue destination amount, ochre volume amount, gray destination, orange parameter; key velocity drives it | same | `basics_each_built_effect_and_modulator_turns_its_encoders` | Velocity |
+| G87 | Drum p.35: drum mode key → enter drum mode; T1-T4 and keys 1-8 active (T1 engine, T2 envelope, T3 FX, T4 LFO) | same | `basics_a_mode_key_then_the_keys_play_its_sounds` |  |
+| G88 | Drum p.35: SHIFT + key 1-8, encoders, key 1-8 → kit browser (blue engine, ochre kit), confirm with 1-8 | not built |  | The drum sampler's kits browser and the drum synth |
+| G89 | Drum p.36: press a keyboard key, set in point, set out point, press same key again → assigns that slice of the sample to the key | same | `sample_a_sound_and_play_it_on_keys` | Slices on the drum sampler |
+| G90 | Drum p.36: drum sampler encoders → blue tuning, ochre in point, gray out point, orange play mode | not built |  | The drum sampler's kits browser and the drum synth |
+| G91 | Drum p.36: tap blue / ochre / gray (drum sampler) → fine tuning / in point zoom / out point zoom; tap again exits zoom | not built |  | The drum sampler's kits browser and the drum synth |
+| G92 | Drum p.36: SHIFT + drum sampler encoders → blue direction, ochre panning, gray fade amount, orange gain | not built |  | The drum sampler's kits browser and the drum synth |
+| G93 | Drum p.36: SHIFT + tap ochre / gray (drum sampler) → stereo L+R or stacking A+B / attack-release | not built |  | The drum sampler's kits browser and the drum synth |
+| G94 | Drum p.37: dual-oscillator drum synth encoders → blue pitch, ochre waveform, gray envelope, orange cross modulation (first oscillator) | not built |  | The drum sampler's kits browser and the drum synth |
+| G95 | Drum p.37: hold SHIFT + encoders (drum synth) → second oscillator and filter: pitch, waveform, envelope, filter cutoff | not built |  | The drum sampler's kits browser and the drum synth |
+| G96 | Drum p.38: T2 (drum mode) → transient envelope: blue attack, ochre gain, gray release, orange timing | differs |  | Attack, gain, release and timing are the drum sampler's own encoders on T1; T2 is the envelope as in synth mode |
+| G97 | Tape p.39: tape mode key → enter tape mode; T1-T4 = tracks, keys 1-8 = tape tricks, edit keys active; REC/PLAY/STOP always active | same | `tape_t_keys_pick_the_track`; `tape_keys_1_2_3_and_5_loop_and_reverse` |  |
+| G98 | Tape p.39: pick sound, tape key, T1-T4 → select the track to record on; find an empty spot | same | `tape_t_keys_pick_the_track` |  |
+| G99 | Tape p.39: orange encoder → set recording level | same | `tape_orange_sets_the_record_level` |  |
+| G100 | Tape p.39: hold REC + play keyboard, then STOP → records the take; stop when done, rewind and play to listen | same | `rec_held_and_a_key_records_from_that_note` | Whether "hold record and start playing" means a key or PLAY is unclear; both record at once |
+| G101 | Tape p.39: tape screen encoders → blue scrub, ochre loop out point, gray tape speed, orange recording level | same | `tape_blue_scrubs_and_with_shift_slides_the_take`; `tape_ochre_moves_loop_out_and_with_shift_loop_in`; `tape_gray_changes_the_speed_and_with_shift_steps_it`; `tape_orange_sets_the_record_level` | Ochre moved the zoom before; a tap on ochre zooms now |
+| G102 | Tape p.39: SHIFT + tape screen encoders → blue slide a take, ochre loop in point, gray tape speed %, orange recording pan | differs | `tape_blue_scrubs_and_with_shift_slides_the_take`; `tape_ochre_moves_loop_out_and_with_shift_loop_in` | Slide, loop in and speed steps as the guide says; SHIFT and orange is a finer record level, not record pan: the tape records the keys in stereo as they are |
+| G103 | Tape p.40: REC → record | same | `tape_rec_play_stop_record_play_and_stop` | What a tap of REC alone does is unclear in the guide; here it arms (U3) |
+| G104 | Tape p.40: PLAY → play | same | `tape_rec_play_stop_record_play_and_stop` |  |
+| G105 | Tape p.40: STOP → stop | same | `tape_rec_play_stop_record_play_and_stop` |  |
+| G106 | Tape p.40: left / right arrows → rewind / fast-forward tape; also octave shift | same | `tape_arrows_rewind_and_wind_and_change_octaves_elsewhere` |  |
+| G107 | Tape p.40: LIFT → lift (erase) a take | same | `tape_lift_drop_split_and_their_shift_presses` |  |
+| G108 | Tape p.40: DROP → place the last lifted take stored in memory | same | `tape_lift_drop_split_and_their_shift_presses` |  |
+| G109 | Tape p.40: SPLIT → split a take | same | `tape_lift_drop_split_and_their_shift_presses` |  |
+| G110 | Tape p.40: tape key + left arrow (unclear: may be SHIFT) → undo | unconfirmed | `tape_key_and_the_arrows_undo_and_redo` | The picture leaves it unclear whether the tape key or SHIFT goes with the arrow; the tape key does here |
+| G111 | Tape p.40: tape key + right arrow (unclear: may be SHIFT) → redo | unconfirmed | `tape_key_and_the_arrows_undo_and_redo` | As above |
+| G112 | Tape p.40: key 1 → loop in: sets loop in point | same | `tape_keys_1_2_3_and_5_loop_and_reverse` |  |
+| G113 | Tape p.40: key 2 → loop out: sets loop out point | same | `tape_keys_1_2_3_and_5_loop_and_reverse` |  |
+| G114 | Tape p.40: key 3 → loop on/off toggle | same | `tape_keys_1_2_3_and_5_loop_and_reverse` |  |
+| G115 | Tape p.40: key 4 → break: stops the tape | unconfirmed | `break_held_ends_on_let_go_and_tapped_stays` | The guide says only that break stops the tape; here the tape runs on silently in time while it is held, and comes back in place |
+| G116 | Tape p.40: key 5 → reverse tape direction | same | `tape_keys_1_2_3_and_5_loop_and_reverse` |  |
+| G117 | Tape p.40: key 6 → chop: tempo-locked repeat effect | not built |  | Chop |
+| G118 | Tape p.40: key 7 → memo 1: memorize parameters | not built |  | Memories |
+| G119 | Tape p.40: key 8 → memo 2: memorize parameters | not built |  | Memories |
+| G120 | Tape p.41: SHIFT + REC → arm recording | same | `tape_shift_and_rec_arm_then_play_counts_in` |  |
+| G121 | Tape p.41: PLAY while recording is armed → count-in based on current tempo, then records | same | `tape_shift_and_rec_arm_then_play_counts_in` |  |
+| G122 | Tape p.41: SHIFT + PLAY → play in reverse | same | `tape_shift_and_play_plays_backwards` |  |
+| G123 | Tape p.41: SHIFT + STOP → tape grid resolution, 1 bar down to 8th notes, based on tempo | not built |  | The tape's beat grid |
+| G124 | Tape p.41: SHIFT + LIFT → lift all four tracks within the active loop | same | `tape_lift_drop_split_and_their_shift_presses` |  |
+| G125 | Tape p.41: SHIFT + DROP → merge drop: drops lifted takes onto one track, merged | not built |  | Merge drop: SHIFT and DROP drops as DROP does |
+| G126 | Tape p.41: SHIFT + SPLIT → join two nearby takes on the same track | same | `tape_lift_drop_split_and_their_shift_presses` |  |
+| G127 | Tape p.41: SHIFT + left / right arrow → jump between beat markers | differs |  | SHIFT and the arrows move the loop by its length; beat markers are not built |
+| G128 | Tape p.41: SHIFT + synth key / SHIFT + drum key → revert preset: discard changes to the active sound | same | `tape_shift_and_a_mode_key_reverts_the_sound` |  |
+| G129 | Tape p.42: SHIFT + tape key → tape browser: blue tape style, ochre tape (up to 8 tapes) | differs | `tape_shift_and_tape_open_the_tapes` | The tapes are a list: tap one to load it; New, Rename, Erase and the style are rows, not encoder taps |
+| G130 | Tape p.42: tap blue / ochre / gray / orange (tape browser) → rename / load / new / erase-delete tape | differs | `tape_shift_and_tape_open_the_tapes` | As above |
+| G131 | Tape p.42: tape style choice → studio 4-track, vintage 4-track (slowest speed), portable cassette 4-track, small magneto-optical disc; each 6 min, 4 stereo tracks | differs |  | Tape styles are named for their sound, not for machines; one length |
+| G132 | Mixer p.43: mixer key, then T1 → mixer: blue/ochre/gray/orange = track 1-4 level; tap = mute track | same | `basics_mixer_encoders_set_track_levels_and_shift_mutes` | A tap does not mute; SHIFT and T1-T4 do |
+| G133 | Mixer p.43: SHIFT + mixer encoders → track 1-4 pan | same | `basics_shift_and_the_mixer_encoders_pan_the_tracks` |  |
+| G134 | Mixer p.43: SHIFT + T1-T4 (mixer) → mute the track | same | `basics_mixer_encoders_set_track_levels_and_shift_mutes` |  |
+| G135 | Mixer p.44: T2 (mixer) → 3-band EQ: blue low, ochre mid, gray high, orange EQ amount | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
+| G136 | Mixer p.44: tap blue / ochre / gray / orange (EQ) → toggle low / mid / high / whole EQ | differs |  | A tap does not switch an EQ band; the amount turns the whole EQ |
+| G137 | Mixer p.44: T3 (mixer) → master effect, same effects as synth/drum, on main mix | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
+| G138 | Mixer p.45: T4 (mixer) → master out: blue left volume, ochre right volume, gray drive, orange release | same | `mixer_track_and_master_levels_change_what_is_heard` |  |
+| G139 | Mixer p.45: SHIFT + blue / ochre (master out) → stereo link left/right | differs |  | No stereo link |
+| G140 | Mixer p.46: SHIFT + mixer key → sound path overview; warning symbol where a critical level is zero | same | `basics_shift_and_the_mixer_key_show_the_sound_path` |  |
+| G141 | Sequencers p.47: sequencer key → toggle the selected sequencer on/off | same | `run_a_sequencer_and_record_it_to_tape` |  |
+| G142 | Sequencers p.47: SHIFT + sequencer key, blue encoder, tap blue or sequencer key → sequencer browser, select type, enable it | same | `run_a_sequencer_and_record_it_to_tape` |  |
+| G143 | Sequencers p.48: arpeggiator encoders → blue note value, ochre trigger mode, gray trigger pattern, orange hold | not built |  | This sequencer; two are built |
+| G144 | Sequencers p.48: SHIFT + arpeggiator encoders → blue note length, ochre type, gray pause/skip, orange swing | not built |  | This sequencer; two are built |
+| G145 | Sequencers p.48: looping step sequencer encoders → blue note value, ochre swing, gray trigger pattern, orange hold; tap blue = manual mode | not built |  | This sequencer; two are built |
+| G146 | Sequencers p.48: SHIFT + looping step sequencer → gray rotate pattern, orange direction | not built |  | This sequencer; two are built |
+| G147 | Sequencers p.49: two-player finger sequencer encoders (synth and drum) → blue move cursor, ochre swing, gray pattern length, orange hold | not built |  | This sequencer; two are built |
+| G148 | Sequencers p.49: SHIFT + finger sequencer → blue erase notes, orange play mode | not built |  | This sequencer; two are built |
+| G149 | Sequencers p.50: hold/latch sequencer encoders → blue break point, ochre mono/poly, gray transpose, orange hold; tap orange = clear | not built |  | This sequencer; two are built |
+| G150 | Sequencers p.50: pattern grid sequencer encoders → blue move cursor, ochre swing, gray pattern length, orange hold | not built |  | This sequencer; two are built |
+| G151 | Sequencers p.50: SHIFT + pattern grid sequencer → blue erase notes, ochre offset notes, gray move section, orange play mode | not built |  | This sequencer; two are built |
+| G152 | Sequencers p.51: drawing sequencer encoders → blue draw x, ochre draw y, gray move x, orange move y | not built |  | This sequencer; two are built |
+| G153 | Sequencers p.51: SHIFT + drawing sequencer → blue erase, ochre use divider, gray use grid, orange hold | not built |  | This sequencer; two are built |
+| G154 | Sequencers p.51: bouncing-ball sequencer encoders → blue rotation speed, ochre heaviness, gray shape, orange bounciness; tap blue = manual mode | not built |  | This sequencer; two are built |
+| G155 | Tempo p.52: metronome/tempo key → tempo screen | same | `basics_the_tempo_key_and_blue_set_the_bpm` |  |
+| G156 | Tempo p.52: blue encoder or tap blue → set song BPM / tap tempo; SHIFT + blue = fine BPM | same | `basics_the_tempo_key_and_blue_set_the_bpm` |  |
+| G157 | Tempo p.52: ochre encoder → sync mode: free, beat match, MIDI sync, pocket-device sync | differs |  | Free and MIDI clock only |
+| G158 | Tempo p.52: gray encoder → tape speed (link shows BPM and tape speed coupled) | differs |  | Tape speed is on the tape screen's gray encoder |
+| G159 | Tempo p.52: orange encoder / tap orange → metronome level / metronome on-off | same | `basics_the_tempo_key_and_blue_set_the_bpm` | Metronome level and on/off |
+| G160 | Tempo p.52: left / right arrows (tempo screen) → nudge tempo | not built |  | Nudging the tempo |
+| G161 | Tempo p.53: SHIFT + ochre (pocket sync) → switch to 1/16 sync pulse; output splits into sync (L) and audio (R) | not built |  | Sync pulse out |
+| G162 | MIDI and COM p.53: ochre to MIDI sync → follow external clock; tape speed follows if linked | differs |  | MIDI clock is followed (C5) when chosen in settings, not with ochre on the tempo screen |
+| G163 | Sampling and input p.54: input key → toggle the input source on/off or prepare sampling | same | `sample_a_sound_and_play_it_on_keys` |  |
+| G164 | Sampling and input p.54: SHIFT + input key → input screen | differs |  | SHIFT and the input key list WAV files to load |
+| G165 | Sampling and input p.54: input screen encoders → blue source (mic/line, FM radio, USB audio, resample), ochre stereo/mono or radio freq, gray threshold, orange gain | differs |  | The computer's input and gain; no radio |
+| G166 | Sampling and input p.54: tap ochre (input screen) → auto scan FM radio | not built |  | No radio |
+| G167 | Output and COM p.55: output (COM) key → output screen; T1-T4 operate it; blue encoder selects mixdown or radio | same | `mixing_down_from_the_menu_writes_a_file_with_the_sound_in_it` | The output key lists mixdowns |
+| G168 | Output and COM p.55: T4 (mixdown) → start capturing; then go anywhere and play | same | `mixing_down_from_the_menu_writes_a_file_with_the_sound_in_it` |  |
+| G169 | Output and COM p.55: T2 (mixdown) → stop / complete the mixdown | same | `mixing_down_from_the_menu_writes_a_file_with_the_sound_in_it` |  |
+| G170 | Output and COM p.55: T3 (mixdown) → switch side A/B to prepare another recording | not built |  | Sides A and B |
+| G171 | Output and COM p.55: T1 (mixdown) → play the mixdown | same | `mixing_down_from_the_menu_writes_a_file_with_the_sound_in_it` |  |
+| G172 | Output and COM p.56: T1 or blue (FM transmit) → toggle transmit on (live)/off | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G173 | Output and COM p.56: T2 + ochre (FM transmit) → pick frequency / fine tune | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G174 | Output and COM p.56: T3 or tap gray (FM transmit) → sync frequency with a nearby paired radio | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G175 | Output and COM p.57: SHIFT + output key → COM screen | differs | `shift_and_the_output_key_open_settings` | SHIFT and the output key open settings |
+| G176 | MIDI and COM p.57: tap blue (COM) → advertise as Bluetooth LE MIDI device | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G177 | Output and COM p.57: tap orange (COM) → toggle USB charging (reduces USB noise) | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G178 | Output and COM p.57: T1 (COM) → system settings; T1 again goes back | differs | `shift_and_the_output_key_open_settings` | Settings list |
+| G179 | MIDI and COM p.57: T2 (COM) → control: unit becomes a MIDI controller keyboard | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G180 | MIDI and COM p.57: T3 (COM) → list connected USB/BLE MIDI devices; SHIFT + COM to return | differs |  | MIDI devices are listed in settings |
+| G181 | Output and COM p.57: T4 (COM) → MTP file transfer to a computer | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G182 | Output and COM p.57: hold SHIFT + T4 (COM) → disk mode (mass storage); eject before unplugging | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G183 | Output and COM p.58: blue encoder / other encoders (settings) → select setting / change parameter and value | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G184 | Output and COM p.58: keyboard settings → velocity, detune cents, detune notes | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G185 | Output and COM p.59: system settings → brightness, country, input, power off, count in on/off, USB mode (2, 8, 10 channels) | differs |  | Count-in on or off is in MENU |
+| G186 | Output and COM p.59: power switch off with power-off set to delayed → countdown; flip switch back to abort, COM for instant off | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G187 | MIDI and COM p.60: MIDI settings → out channel, filters for clock, notes, other, song position origin | differs |  | MIDI input, channel and output are in settings |
+| G188 | Output and COM p.60: clock / battery / monitor settings → set date-time; battery percent and input limit; MIDI monitor | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G189 | MIDI and COM p.61: control screen encoders → blue MIDI channel 1-16, ochre encoders relative/absolute, gray octave | not built |  | Control mode |
+| G190 | MIDI and COM p.61: list screen encoders → blue device, ochre parameter (clock, notes, other, timestamp), orange value | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G191 | Output and COM p.62: tap orange (disk mode/MTP) → eject | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G192 | Output and COM p.62: connect, hold SHIFT + COM, press T4 → MTP mode for importing/exporting presets | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G193 | Output and COM p.62: connect, hold SHIFT + COM, keep SHIFT, press T4 → disk mode; snapshots stored as audio files | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G194 | Output and COM p.70: hold COM while switching power on → bootloader | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G195 | Output and COM p.70: key 1 (bootloader) → mass storage for manual firmware update | not built |  | Hardware: radio, USB modes, battery and firmware |
+| G196 | Output and COM p.70: key 7 then press orange (bootloader) → factory reset, erases all user data | not built |  | Hardware: radio, USB modes, battery and firmware |
+
+
 ## Modes and sounds
 
 | Id | Behaviour | Status | Proof | Notes |
@@ -187,7 +404,7 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 | T6 | Four tape styles: clean, fine, worn, lofi | done | `styles_are_deterministic_and_clean_is_transparent`; `the_browser_makes_loads_renames_styles_and_erases_tapes` | Our own colouring; a style changes playback only, never the takes or their audio |
 | T7 | Tape speed changes any time, also while recording; slower tape loses top end | done | `record_at_one_play_at_two_is_octave_up_and_half_duration`; `ramped_record_replayed_with_the_same_ramp_recovers_the_input`; `half_speed_and_a_speed_change_match_the_offline_tape`; `speed_and_reverse_from_the_panel` | How the device makes slow tape duller is unconfirmed; chosen: band-limited writing and reading |
 | T8 | Speed range, shifted speed steps, speed shown in percent | done | `speed_runs_from_a_quarter_to_four_times_and_shift_steps_through_the_named_speeds`; `speed_and_reverse_from_the_panel` | 25 % to 400 %, a quarter semitone a step; SHIFT steps 25, 50, 66.7, 74.9, 100, 133.5, 149.8, 200, 400 % |
-| T9 | Record: pick a track, set the level, arm and play | done | `rec_held_with_play_records_at_once_as_on_the_hardware`; `rec_held_and_a_key_records_from_that_note`; `rec_then_play_records_by_mouse_touch_and_keys_in_both_layouts`; `shift_and_tape_open_the_tapes_and_shift_and_rec_arms`; `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them` | As the guide says: REC held with PLAY records at once, with no count-in; REC held while a key is played records from that note (the guide's "hold record and start playing"; whether the hardware means a key or PLAY there is unconfirmed, so both work); SHIFT then REC arms and PLAY counts in. Unconfirmed: the guide names REC \"record\" but does not say what a tap alone does or what REC does while the tape plays; here REC tapped arms like SHIFT then REC, REC again while armed starts recording (a setting, on), and REC while the tape plays records at once and REC again ends it. A key while armed and stopped starting the recording is a setting, off, because it changes what a key does |
+| T9 | Record: pick a track, set the level, arm and play | done | `rec_held_with_play_records_at_once_as_on_the_hardware`; `rec_held_and_a_key_records_from_that_note`; `rec_then_play_records_by_mouse_touch_and_keys_in_both_layouts`; `shift_and_tape_open_the_tapes_and_shift_and_rec_arms`; `record_overdub_and_a_second_track_through_the_panel_play_back_as_the_tape_holds_them` | As the guide says: REC held with PLAY records at once, with no count-in; REC held while a key is played records from that note (the guide's "hold record and start playing"; whether the hardware means a key or PLAY there is unconfirmed, so both work); SHIFT then REC arms and PLAY counts in. Unconfirmed: the guide names REC "record" but does not say what a tap alone does or what REC does while the tape plays; here REC tapped arms like SHIFT then REC, REC again while armed starts recording (a setting, on), and REC while the tape plays records at once and REC again ends it. A key while armed and stopped starting the recording is a setting, off, because it changes what a key does |
 | T10 | Count-in when recording starts | done | `rec_arms_in_words_and_count_in_clicks_before_recording`; `rec_then_play_records_by_mouse_touch_and_keys_in_both_layouts`; `run_a_sequencer_and_record_it_to_tape` | Four clicks at the tempo set when PLAY is pressed with a track armed, shown large on the display; switched off in MENU (on the hardware in its settings). REC held with PLAY skips it, as on the hardware |
 | T11 | Recording always overdubs | done | `overdub_sums_with_what_is_on_tape`; `record_overdub_and_a_second_track_match_the_offline_tape` |  |
 | T12 | Rewind and fast-forward | done | `rewind_forward_and_jumps` | Held, or tapped to keep winding |
@@ -291,4 +508,4 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 | U13 | A screen and keys sized for the computer | done | `every_touch_target_is_at_least_44_points`; `menu_rows_fit_and_are_tall_enough_at_every_size` | Targets of at least 44 points at 1280x800, 800x480 and 400x800 (black keys excepted, decisions) |
 | U14 | Normal file dialogs | done | `master_and_export` | An export dialog in the panel (works by touch): folders, name, never overwrites, full path shown |
 | U15 | A panel that looks and works like the hardware's, with the ease kept beside it | done | `the_private_build_keeps_the_hardware_look_and_its_words`; `the_look_is_chosen_in_settings_and_kept`; `every_touch_target_is_at_least_44_points`; `tape_tapped_then_the_arrows_undo_and_redo_with_one_pointer` | The private build opens in the hardware layout: light keys with drawn icons on the hardware's grid, the speaker, the volume knob, the four colour encoders on square tiles, the display with reels, tracks and loop marks. The coach line and status sit above the panel; help shows every key's name; tap-then-tap stands in for every held pair. Settings switch to the studio look and the choice is kept; the build for sale has the studio look only (`no_listed_name_is_in_the_app_s_binary`) |
-| U16 | STOP then an arrow goes to the start or end on any screen | done | `a_take_made_on_the_synth_screen_is_found_from_the_start_and_plays_back` | STOP held with an arrow does it on every screen, as in the older model's guide (unconfirmed for this model). Tapped one after the other it does it in TAPE always and on other screens only with the setting \"STOP then an arrow, on any screen\", off by default, because there the arrows change the octave |
+| U16 | STOP then an arrow goes to the start or end on any screen | done | `a_take_made_on_the_synth_screen_is_found_from_the_start_and_plays_back` | STOP held with an arrow does it on every screen, as in the older model's guide (unconfirmed for this model). Tapped one after the other it does it in TAPE always and on other screens only with the setting "STOP then an arrow, on any screen", off by default, because there the arrows change the octave |
