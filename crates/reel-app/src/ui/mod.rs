@@ -33,7 +33,9 @@ pub struct Panel {
     pub input: PanelInput,
     /// Every piece of text the last frame drew.
     pub texts: Vec<TextLog>,
+    /// The layout of the last frame, with a chooser's sheet in place while one is open.
     pub layout: Option<Layout>,
+    base: Option<Layout>,
     /// The model's clock follows the window's; tests that drive time themselves turn it off.
     pub clock: bool,
     /// The touchscreen read directly; None reads touches from the window only.
@@ -48,6 +50,7 @@ impl Panel {
             input: PanelInput::default(),
             texts: Vec::new(),
             layout: None,
+            base: None,
             clock: true,
             direct: None,
             list_key: None,
@@ -63,10 +66,12 @@ impl Panel {
     /// Reads this frame's input, passes the actions on, and draws.
     pub fn show(&mut self, ui: &mut Ui) {
         let screen = ui.max_rect();
-        let layout = match self.layout.take() {
+        let base = match self.base.take() {
             Some(l) if l.screen == screen && l.skin == self.model.skin() => l,
             _ => Layout::new(screen, self.model.skin()),
         };
+        let chooser = matches!(self.model.overlay, Some(crate::panel::Overlay::Choose { .. }));
+        let layout = if chooser { base.for_chooser() } else { base.clone() };
         let (events, mods, now) = ui.input(|i| (i.events.clone(), i.modifiers, i.time));
         if self.clock {
             self.model.act(Action::Tick(now));
@@ -91,6 +96,7 @@ impl Panel {
         let badge = self.direct.as_ref().and_then(DirectTouch::badge);
         draw::draw(&mut pen, &layout, &view, self.input.list_scroll, badge.as_deref());
         self.layout = Some(layout);
+        self.base = Some(base);
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
 

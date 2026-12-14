@@ -31,6 +31,8 @@ pub struct Layout {
     pub sheet: Rect,
     /// The sheet's close button, in its title row.
     pub sheet_close: Rect,
+    /// Where choosers open instead, when that leaves the T keys and encoders in reach.
+    pub chooser_sheet: Option<Rect>,
     /// Text size in points.
     pub unit: f32,
     pub portrait: bool,
@@ -137,6 +139,7 @@ impl Layout {
             readout,
             sheet: Rect::from_min_max(pos2(inner.left(), middle.top()), pos2(inner.right(), keyboard.top() - g)),
             sheet_close: Rect::NOTHING,
+            chooser_sheet: Some(display),
             unit,
             portrait: false,
             skin: Skin::Studio,
@@ -181,6 +184,7 @@ impl Layout {
             readout,
             sheet: Rect::from_min_max(mode_row.min, pos2(enc_row.right(), keyboard.top() - g)),
             sheet_close: Rect::NOTHING,
+            chooser_sheet: None,
             unit,
             portrait: true,
             skin: Skin::Studio,
@@ -307,6 +311,16 @@ impl Layout {
     /// Where the sheet for typing a name is drawn: over the lists' place and the keyboard.
     pub fn type_area(&self) -> Rect {
         Rect::from_min_max(self.sheet.min, pos2(self.sheet.right(), self.keyboard.bottom()))
+    }
+
+    /// This layout with a chooser's sheet in place of the lists' one, where it has one.
+    pub fn for_chooser(&self) -> Layout {
+        let mut l = self.clone();
+        if let Some(s) = l.chooser_sheet {
+            l.sheet = s;
+            l.sheet_close = Rect::from_min_size(pos2(s.right() - 96.0, s.top()), vec2(96.0, l.sheet_title()));
+        }
+        l
     }
 
     /// The line showing the name being typed.

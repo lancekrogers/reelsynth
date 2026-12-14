@@ -1,6 +1,6 @@
 //! The hardware's key grid: seventeen square cells across and six down, each key where the
 //! hardware has it. The coach line and the status sit above the panel; lists open over the
-//! top three rows.
+//! top three rows, and choosers over the bottom three, leaving the encoders and T keys in reach.
 
 use super::layout::{Layout, MIN_TARGET};
 use crate::panel::Skin;
@@ -42,6 +42,7 @@ pub fn layout(screen: Rect) -> Layout {
     let coach = Rect::from_min_max(top.min, pos2(readout.left() - m, top.bottom()));
     let display = span(o, size, 4, 1, 7, 2);
     let sheet = Rect::from_min_max(screen.min + vec2(m, m), pos2(screen.right() - m, at(16, 3).bottom()));
+    let chooser_sheet = Some(Rect::from_min_max(pos2(screen.left() + m, at(0, 4).top()), screen.max - vec2(m, m)));
     let close_h = (unit * 2.0).max(MIN_TARGET);
     let sheet_close = Rect::from_min_size(pos2(sheet.right() - 2.0 * size, sheet.top()), vec2(2.0 * size, close_h));
     Layout {
@@ -63,6 +64,7 @@ pub fn layout(screen: Rect) -> Layout {
         readout,
         sheet,
         sheet_close,
+        chooser_sheet,
         unit,
         portrait: false,
         skin: Skin::Device,
