@@ -14,10 +14,10 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 
 | Status | Rows |
 | --- | --- |
-| done | 136 |
+| done | 137 |
 | later | 47 |
 | out | 11 |
-| **total** | **194** |
+| **total** | **195** |
 
 ## The official guide, procedure by procedure
 
@@ -30,8 +30,8 @@ unclear, with what the app does. Page numbers are the guide's.
 
 | Status | Procedures |
 | --- | --- |
-| same | 82 |
-| differs | 27 |
+| same | 83 |
+| differs | 26 |
 | not built | 83 |
 | unconfirmed | 4 |
 | **total** | **196** |
@@ -45,7 +45,7 @@ unclear, with what the app does. Page numbers are the guide's.
 | G5 | Overview p.6: REC (hold) + play keyboard → record what you play to tape | same | `rec_held_and_a_key_records_from_that_note` | Whether the guide means a key or PLAY with REC held is unclear; both record at once |
 | G6 | Overview p.6: mixer key → adjust track levels and EQ of the mix | same | `basics_mixer_encoders_set_track_levels_and_shift_mutes` | EQ is T2 on the mixer |
 | G7 | Help p.7: help → quick help overlay for the current screen | same | `help_held_shows_until_let_go_and_tapped_stays` | Help names each key's job; tapped, it stays |
-| G8 | Help p.7: help + another key → more help on that key's topic | differs |  | Help with another key: help names every key at once instead |
+| G8 | Help p.7: help + another key → more help on that key's topic | same | `help_then_any_control_says_what_it_does_and_does_nothing` | With help on, a press of any control says what it does in the current mode, with SHIFT if SHIFT is on, and does nothing; help names every key at once too |
 | G9 | Help p.7: hold SHIFT + help → opens built-in user guide; T1-T4 and encoders navigate its sections | differs | `shift_and_help_open_the_menu` | SHIFT and help open MENU, a list of every task in words, not a built-in guide |
 | G10 | Overview p.7: SHIFT + other key or encoder → secondary function: fine tuning, menus | same | `shift_tapped_then_an_encoder_works_with_one_pointer` |  |
 | G11 | Overview p.7: T1 → synth/drum: engine screen; tape: track 1; mixer: mixer screen | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
@@ -509,3 +509,4 @@ unclear, with what the app does. Page numbers are the guide's.
 | U14 | Normal file dialogs | done | `master_and_export` | An export dialog in the panel (works by touch): folders, name, never overwrites, full path shown |
 | U15 | A panel that looks and works like the hardware's, with the ease kept beside it | done | `the_private_build_keeps_the_hardware_look_and_its_words`; `the_look_is_chosen_in_settings_and_kept`; `every_touch_target_is_at_least_44_points`; `tape_tapped_then_the_arrows_undo_and_redo_with_one_pointer` | The private build opens in the hardware layout: light keys with drawn icons on the hardware's grid, the speaker, the volume knob, the four colour encoders on square tiles, the display with reels, tracks and loop marks. The coach line and status sit above the panel; help shows every key's name; tap-then-tap stands in for every held pair. Settings switch to the studio look and the choice is kept; the build for sale has the studio look only (`no_listed_name_is_in_the_app_s_binary`) |
 | U16 | STOP then an arrow goes to the start or end on any screen | done | `a_take_made_on_the_synth_screen_is_found_from_the_start_and_plays_back` | STOP held with an arrow does it on every screen, as in the older model's guide (unconfirmed for this model). Tapped one after the other it does it in TAPE always and on other screens only with the setting "STOP then an arrow, on any screen", off by default, because there the arrows change the octave |
+| U17 | Lessons and "What is this?" (an addition: the hardware has none) | done | `lesson_3_record_a_first_track_walks_through`; `a_lesson_left_halfway_puts_everything_back`; `a_wrong_press_is_explained_and_still_does_its_job`; `every_control_in_both_layouts_has_an_explanation_alone_with_shift_and_in_each_mode` | Eight lessons in the guide's chapter order on a practice tape, offered once on the first launch and the first row of MENU; each step outlines its controls and completes from the app's state; the user's tape, sounds, mix and settings are put back byte for byte |

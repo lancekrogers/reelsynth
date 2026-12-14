@@ -85,6 +85,7 @@ fn media() {
     hero(&out.join("hero"));
     steps(&out.join("steps"));
     features(&out.join("features"));
+    learn(&out.join("learn"));
     song(&out.join("song"));
 }
 
@@ -192,4 +193,41 @@ fn features(dir: &Path) {
     s.app.panel.model.settings.set("panel.skin", Some("studio"));
     s.idle(2);
     still(&mut s, &dir.join("studio.png"));
+}
+
+/// The lessons: the first launch's offer, the list, a step in each look, a press off the
+/// step, and "What is this?".
+fn learn(dir: &Path) {
+    use reel_app::panel::learn::Nav;
+    std::fs::create_dir_all(dir).unwrap();
+    let mut g = glue("media-learn", [800.0, 480.0]);
+    g.app.panel.model.learn.practice = Some(g.tmp.0.join("practice"));
+    g.app.panel.model.learn.offer = true;
+    g.idle(2);
+    still(&mut g, &dir.join("offer.png"));
+    let list = reel_app::ui::learn_button(&g.layout(), &g.view(), Nav::List).unwrap().center();
+    g.click(list);
+    still(&mut g, &dir.join("list.png"));
+    g.row("3. Record");
+    g.press(Control::Mode(Mode::Tape));
+    g.seconds(1.8);
+    g.press(Control::T(0));
+    g.seconds(1.8);
+    still(&mut g, &dir.join("step.png"));
+    g.press(Control::Mode(Mode::Mixer));
+    still(&mut g, &dir.join("wrong.png"));
+    g.tap_key(egui::Key::F12);
+    g.press(Control::Help);
+    g.press(Control::Shift);
+    g.press(Control::T(0));
+    still(&mut g, &dir.join("what.png"));
+    g.press(Control::Help);
+    let mut s = glue("media-learn-studio", [800.0, 480.0]);
+    s.app.panel.model.learn.practice = Some(s.tmp.0.join("practice"));
+    s.app.panel.model.settings.set("panel.skin", Some("studio"));
+    s.idle(2);
+    s.press(Control::Menu);
+    s.row("Lessons");
+    s.row("1. Play");
+    still(&mut s, &dir.join("studio-step.png"));
 }

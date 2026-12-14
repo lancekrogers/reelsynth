@@ -36,11 +36,21 @@ is the same press; what the app adds sits beside it and moves no key.
 | Tempo | the metronome key; presses tap | the same |
 | Sequencer | the sequencer key; SHIFT for its chooser | the same |
 | Sampling | the input key (microphone) | the same; SHIFT then it lists WAV files (on the hardware it opens the input screen) |
-| Help | the help key; SHIFT then help opens the built-in guide | the help key; SHIFT then help opens MENU, as does the square key beside the volume knob |
+| Help | the help key; with another key, help on that key; SHIFT then help opens the built-in guide | the help key, and with help on any press says what that control does and does nothing; SHIFT then help opens MENU, as does the square key beside the volume knob |
+| Lessons | none | offered once on the first launch; MENU, first row; F12. Back, Skip step and Quit beside the top line (Page Up, Page Down) |
 | Jump between beat markers | SHIFT with << or >> | not here: SHIFT with << or >> moves the loop |
 | Tape grid resolution | SHIFT then STOP | not here |
 | Merge drop | SHIFT then DROP | not here (later) |
 | Volume | the volume knob | the volume knob, or [ and ]; mixdowns are made before it |
+
+## 0. The lessons
+
+The first launch offers eight lessons on the display (Start, All lessons, Not now); after that
+they are MENU's first row and F12. Each step is one sentence on the top line with its keys or
+encoders pulsing; it completes when the app sees it done. A press off the step still works and
+the display says what it was. Lessons run on a practice tape: the user's tape, sounds, mix and
+settings come back as they were on Quit or at the end. Walked by mouse and touch in both
+layouts in `tests/learn_walk.rs`; the offer, keys and "What is this?" in `tests/learn.rs`.
 
 ## 1. First run: choose an output, play, add a MIDI keyboard
 

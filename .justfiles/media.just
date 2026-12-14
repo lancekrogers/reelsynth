@@ -5,7 +5,7 @@ media dir:
     #!/usr/bin/env bash
     set -euo pipefail
     raw="{{dir}}"
-    mkdir -p "$raw" assets/steps assets/features docs/media
+    mkdir -p "$raw" assets/steps assets/features assets/learn docs/media
     REELSYNTH_MEDIA_DIR="$raw" cargo test -q -p reel-app --test media -- --ignored
     gif='split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle'
     ffmpeg -loglevel error -y -framerate 20 -i "$raw/hero/f%05d.png" -vf "$gif" assets/hero.gif
@@ -15,4 +15,5 @@ media dir:
         -c:v libx264 -pix_fmt yuv420p -crf 26 -c:a aac -b:a 128k -shortest docs/media/first-song.mp4
     cp "$raw"/steps/*.png assets/steps/
     cp "$raw"/features/*.png assets/features/
-    du -ch assets/hero.gif assets/steps assets/features docs/media | tail -1
+    cp "$raw"/learn/*.png assets/learn/
+    du -ch assets/hero.gif assets/steps assets/features assets/learn docs/media | tail -1

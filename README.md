@@ -38,6 +38,39 @@ studio look. Both play the same instrument.
 4. The line at the top always says the next useful press. If it says there is no sound, open
    MENU (SHIFT then the speech-bubble key, or Tab), then Settings, and pick your output.
 
+## Learn the panel
+
+The first time the app opens, the display offers eight short lessons: **Start**, **All
+lessons** or **Not now**. They are also the first row of MENU, and F12 opens them.
+
+| | | |
+| --- | --- | --- |
+| <img src="assets/learn/offer.png" width="260" alt="The offer on the first launch"><br>**The offer** on the first launch; any press puts it away | <img src="assets/learn/step.png" width="260" alt="A lesson step"><br>**One sentence a step**, and the controls it needs pulse orange | <img src="assets/learn/wrong.png" width="260" alt="A press off the step"><br>**A press off the step** still does its job; the display says what it was and what the step needs |
+| <img src="assets/learn/list.png" width="260" alt="The lessons"><br>**The lessons** in the order of the hardware guide's chapters | <img src="assets/learn/studio-step.png" width="260" alt="A step in the studio look"><br>**Both looks**: the same lessons on the studio panel | <img src="assets/learn/what.png" width="260" alt="What is this?"><br>**What is this?** Turn help on, then press anything: it is explained, not done |
+
+| Lesson | Chapter | Steps |
+| --- | --- | --- |
+| 1. Play a sound and shape it | Synth | 5 |
+| 2. Choose another sound and engine | Synth | 6 |
+| 3. Record a first track | Tape | 7 |
+| 4. Add a second track | Tape | 5 |
+| 5. Tape tricks: speed, reverse, loop | Tape | 9 |
+| 6. Lift, drop and split | Tape | 7 |
+| 7. The mixer and master | Mixer | 8 |
+| 8. Mix down and export | Output | 6 |
+
+- Each step is one sentence on the line at the top, and the keys or encoders it needs pulse.
+  The step is done when the app sees it happen (a take on the track, the tape looping, the
+  mixdown stored), and the next one follows a moment later.
+- Back, Skip step and Quit sit beside the sentence (Page Up, Page Down and F12 on the computer
+  keyboard).
+- Lessons run on a practice tape with fresh sounds and a fresh mix. Your own tape, sounds, mix
+  and settings wait untouched and come back when the lesson ends or you quit; only the lessons
+  you finished are remembered (MENU shows "2 of 8 done").
+- **What is this?** Hold or tap the speech-bubble key (help, or the backtick key), then press
+  any control: the display says what it does in the current mode, with SHIFT too if SHIFT is
+  on, and nothing happens. Help again, or BACK, ends it.
+
 ## Record your first four tracks
 
 <sub>Each picture is painted offscreen from the app itself (`just media`); the whole session with
@@ -108,6 +141,8 @@ tape holds them.
 | Undo, redo a tape edit | the tape key, then the arrows | the same, or hold the tape key with an arrow | Ctrl or Cmd+Z, with Shift to redo; Alt+3 held with Left or Right | |
 | MENU and help | SHIFT then the speech bubble, or the square key; the speech bubble alone is help | the same | Tab, and the backtick for help | |
 | Mixdowns and settings | the output key (circle), with SHIFT for settings | the same | \\ | |
+| Lessons | MENU, first row; Back, Skip step, Quit beside the top line | the same | F12; Page Up back a step, Page Down skip | |
+| What is this? | help on, then press any control | the same | backtick, then any key | |
 
 Every gesture above is driven through the window's own event path in the tests
 (`crates/reel-app/tests/real_window*.rs`, `hardware_keys.rs`), and judged by what is heard,
@@ -139,7 +174,7 @@ What works as written:
 - **Mixer** (pages 43 to 46): levels, SHIFT and T1 to T4 to mute, pan, EQ, master effect and
   master out, SHIFT then MIXER for the sound path.
 
-Help works differently (help names every key; SHIFT then help opens MENU), and the radio, USB,
+Help with another key works as written (help on, then a press says what that key does); SHIFT then help opens MENU rather than a built-in guide, and the radio, USB,
 battery and firmware pages are about the hardware itself.
 
 ## For users of the hardware
