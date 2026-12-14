@@ -366,6 +366,35 @@ fn the_chosen_midi_keyboard_is_followed_out_and_back_in_at_any_address() {
 }
 
 #[test]
+fn a_run_of_kept_out_notes_says_so_once_and_no_keyboard_means_no_looking() {
+    let mut r = Rig::new();
+    for t in 1..=4 {
+        r.m.act(Action::Tick(t as f64));
+    }
+    assert_eq!(r.host.0.borrow().midi_lists, 0, "nothing is listed while no keyboard is chosen");
+    r.m.settings.set("midi.input", Some("fake-midi-1"));
+    r.m.settings.set("midi.channel", Some("3"));
+    reel_app::panel::settings_page::apply_midi(&mut r.m);
+    r.host.midi_in(MidiEvent::NoteOn { channel: 0, note: 60, velocity: 100 });
+    r.m.act(Action::Tick(10.0));
+    assert!(r.m.status.contains("ignored"), "{}", r.m.status);
+    r.m.status = "something else".into();
+    r.host.midi_in(MidiEvent::NoteOn { channel: 0, note: 61, velocity: 100 });
+    r.m.act(Action::Tick(10.1));
+    assert_eq!(r.m.status, "something else", "the same channel is not said again at once");
+    r.host.midi_in(MidiEvent::NoteOn { channel: 5, note: 61, velocity: 100 });
+    r.m.act(Action::Tick(10.2));
+    assert!(r.m.status.contains("channel 6 ignored"), "{}", r.m.status);
+    r.host.midi_in(MidiEvent::NoteOn { channel: 5, note: 61, velocity: 100 });
+    r.m.act(Action::Tick(16.0));
+    assert!(r.m.status.contains("channel 6 ignored"), "{}", r.m.status);
+    let before = r.host.0.borrow().midi_lists;
+    r.m.act(Action::Tick(16.2));
+    r.m.act(Action::Tick(16.4));
+    assert_eq!(r.host.0.borrow().midi_lists, before, "looked at once a second at most");
+}
+
+#[test]
 fn a_midi_keyboard_missing_at_start_plays_once_plugged_in() {
     let tmp = TempDir::new("midilate");
     let host = FakeHost::with(lists());

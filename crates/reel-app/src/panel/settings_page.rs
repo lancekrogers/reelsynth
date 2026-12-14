@@ -26,6 +26,9 @@ pub enum Row {
 /// Seconds between looks at the MIDI inputs while one is chosen.
 pub const MIDI_LOOK: f64 = 1.0;
 
+/// Seconds before the same kept-out channel is said again.
+const IGNORED_AGAIN: f64 = 5.0;
+
 const MIDI_MISSING: &str = "the chosen MIDI input is not connected";
 
 pub const BUFFERS: [Option<u32>; 7] = [None, Some(64), Some(128), Some(256), Some(512), Some(1024), Some(2048)];
@@ -235,6 +238,15 @@ fn channel_text(c: Option<u8>) -> String {
 pub fn ignored_text(m: &Model, channel: u8) -> String {
     let listening = channel_text(midi_channel(m));
     format!("MIDI on channel {} ignored: listening on {listening}. MENU, Settings, MIDI channel", channel + 1)
+}
+
+/// Says a note was kept out, once for a run of notes on the same channel.
+pub fn tell_ignored(m: &mut Model, channel: u8) {
+    if m.midi_told.is_some_and(|(c, t)| c == channel && (0.0..IGNORED_AGAIN).contains(&(m.now - t))) {
+        return;
+    }
+    m.midi_told = Some((channel, m.now));
+    m.status = ignored_text(m, channel);
 }
 
 /// A MIDI port's name without the address the system gave it this time ("24:0" on Linux), so

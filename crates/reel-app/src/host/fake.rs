@@ -34,6 +34,8 @@ pub struct Fake {
     pub midi_queue: Vec<MidiEvent>,
     /// The channel of the last note the chosen channel kept out, until the panel takes it.
     pub ignored: Option<u8>,
+    /// How many times the MIDI inputs were listed.
+    pub midi_lists: usize,
     pub sent: Vec<Command>,
     /// Output ids that fail to start.
     pub broken: Vec<String>,
@@ -313,7 +315,9 @@ impl Host for FakeHost {
     }
 
     fn list_midi(&mut self) -> Result<Vec<DeviceEntry>, String> {
-        Ok(self.0.borrow().lists.midi.clone())
+        let mut f = self.0.borrow_mut();
+        f.midi_lists += 1;
+        Ok(f.lists.midi.clone())
     }
 
     fn take_ignored(&mut self) -> Option<u8> {
