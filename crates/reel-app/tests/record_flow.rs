@@ -196,7 +196,7 @@ fn in_tape_mode_the_take_grows_on_its_lane_while_recording() {
 }
 
 #[test]
-fn recording_on_the_synth_screen_plays_back_after_stop_then_left() {
+fn a_take_made_on_the_synth_screen_is_found_from_the_start_and_plays_back() {
     for &skin in Skin::ALL {
         let mut g = fresh("rf-back", skin);
         g.press(Control::Rec);
@@ -206,15 +206,47 @@ fn recording_on_the_synth_screen_plays_back_after_stop_then_left() {
         g.press(Control::Stop);
         g.seconds(0.4);
         assert_eq!(g.app.panel.model.mode, Mode::Synth);
-        g.press(Control::Stop);
+        assert!(banner(&g).1.contains("TAPE then <<"), "{:?}", banner(&g));
         g.press(Control::OctaveDown);
-        assert!(g.app.panel.model.tape.live.head < 100.0, "{skin:?}: STOP then << goes to the start: {}", g.status());
+        assert_eq!(
+            g.app.panel.model.octave, -1,
+            "{skin:?}: on the synth screen the arrow is the octave, as on the hardware"
+        );
+        g.press(Control::OctaveUp);
+        let stop = g.control(Control::Stop);
+        let left = g.control(Control::OctaveDown);
+        g.finger_down(1, stop);
+        g.finger_down(2, left);
+        g.finger_up(2, left);
+        g.finger_up(1, stop);
+        assert!(
+            g.app.panel.model.tape.live.head < 100.0,
+            "{skin:?}: STOP held with << goes to the start: {}",
+            g.status()
+        );
         assert_eq!(g.app.panel.model.octave, 0, "the octave stays");
-        g.press(Control::Play);
+        g.tap_control(Control::Play);
         let heard = g.listen(0.8);
-        assert!(rms(&heard) > 0.005, "{skin:?}: the take plays back: {}", rms(&heard));
+        assert!(rms(&heard) > 0.005, "{skin:?}: the take plays back: {} {}", rms(&heard), g.status());
+        g.press(Control::Stop);
+        g.press(Control::Mode(Mode::Tape));
+        g.press(Control::OctaveDown);
+        assert!(g.app.panel.model.tape.live.head < 100.0, "{skin:?}: TAPE then << goes to the start");
+
+        let mut g = fresh("rf-back-ease", skin);
+        g.app.panel.model.settings.set(reel_app::panel::ease::ALL[reel_app::panel::ease::STOP_ARROWS].key, Some("on"));
+        g.press(Control::Rec);
+        g.press(Control::Play);
+        g.seconds(2.2);
+        notes(&mut g, Via::Mouse, 0.8);
+        g.press(Control::Stop);
+        g.seconds(0.4);
+        assert!(banner(&g).1.contains("STOP then <<"), "{:?}", banner(&g));
         g.press(Control::Stop);
         g.press(Control::OctaveDown);
+        assert!(g.app.panel.model.tape.live.head < 100.0, "{skin:?}: with the setting, STOP then << jumps");
+        assert_eq!(g.app.panel.model.octave, 0);
+        g.press(Control::Stop);
         g.seconds(4.0);
         g.press(Control::OctaveDown);
         assert_eq!(g.app.panel.model.octave, -1, "a while after STOP the arrows shift octaves again");
@@ -457,6 +489,42 @@ fn the_armed_track_survives_changing_screens_and_follows_the_track_keys() {
         g.seconds(2.2);
         assert_eq!(g.app.panel.model.tape.live.recording, Some(1));
         g.press(Control::Stop);
+    }
+}
+
+#[test]
+fn a_shift_left_on_before_rec_or_play_still_records_and_says_which_way() {
+    for &skin in Skin::ALL {
+        let mut g = fresh("rf-shift", skin);
+        g.press(Control::Shift);
+        g.press(Control::Rec);
+        assert!(!g.app.panel.model.shift(), "{skin:?}: REC uses up the SHIFT");
+        g.press(Control::Play);
+        g.seconds(2.2);
+        assert_eq!(g.app.panel.model.tape.live.recording, Some(0), "{skin:?}");
+        assert!(!g.app.panel.model.tape.live.reverse, "{skin:?}");
+        notes(&mut g, Via::Mouse, 0.4);
+        g.press(Control::Stop);
+        g.seconds(0.5);
+        assert!(on_tape(&g) > 0.02, "{skin:?}");
+
+        let mut g = fresh("rf-shift-play", skin);
+        g.press(Control::Mode(Mode::Tape));
+        g.press(Control::Play);
+        g.seconds(4.0);
+        g.press(Control::Stop);
+        g.seconds(0.2);
+        g.press(Control::Rec);
+        g.press(Control::Shift);
+        g.press(Control::Play);
+        assert!(banner(&g).1.contains("backwards"), "{skin:?}: {:?}", banner(&g));
+        g.seconds(2.2);
+        notes(&mut g, Via::Mouse, 0.4);
+        assert_eq!(g.app.panel.model.tape.live.recording, Some(0), "{skin:?}");
+        assert!(banner(&g).1.contains("backwards"), "{skin:?}: {:?}", banner(&g));
+        g.press(Control::Stop);
+        g.seconds(0.5);
+        assert!(on_tape(&g) > 0.02, "{skin:?}");
     }
 }
 

@@ -12,8 +12,9 @@ pub struct Ease {
 
 pub const REC_AGAIN: usize = 0;
 pub const NOTE_STARTS: usize = 1;
+pub const STOP_ARROWS: usize = 2;
 
-pub const ALL: [Ease; 2] = [
+pub const ALL: [Ease; 3] = [
     Ease {
         key: "ease.rec_again",
         label: "REC again records",
@@ -24,6 +25,12 @@ pub const ALL: [Ease; 2] = [
         key: "ease.note_starts",
         label: "Armed: a key starts recording",
         detail: "while armed and stopped, the first note starts recording at once",
+        default: false,
+    },
+    Ease {
+        key: "ease.stop_arrows",
+        label: "STOP then an arrow, on any screen",
+        detail: "for a moment after STOP, << and >> go to the start or end on every screen, not the octave",
         default: false,
     },
 ];

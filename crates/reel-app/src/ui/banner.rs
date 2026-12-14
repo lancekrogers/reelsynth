@@ -30,13 +30,24 @@ pub fn draw(pen: &mut Pen, inner: Rect, b: &Banner, unit: f32, time: f64) {
         pen.painter.rect_filled(inner.expand(2.0), CornerRadius::same(6), SCREEN);
         pen.painter.rect(box_, CornerRadius::same(8), fill, Stroke::new(2.0, ink), StrokeKind::Inside);
         let pad = box_.shrink2(vec2(8.0, 4.0));
-        let split = pad.top() + pad.height() * 0.58;
-        let title = Rect::from_min_max(pad.min, pos2(pad.right(), split));
-        let sub = Rect::from_min_max(pos2(pad.left(), split), pad.max);
-        let (title, sub) = if pen.fits(sub, &b.sub, 3) { (title, Some(sub)) } else { (pad, None) };
-        pen.text(title, &b.title, (unit * 2.6).min(title.height()), ink, Align2::CENTER_CENTER, 2);
+        let parts = |k: f32| {
+            let split = pad.top() + pad.height() * k;
+            (
+                Rect::from_min_max(pad.min, pos2(pad.right(), split)),
+                Rect::from_min_max(pos2(pad.left(), split), pad.max),
+            )
+        };
+        let (wide, tight) = (parts(0.5), parts(0.32));
+        let (title, sub, rows) = if pen.fits(wide.1, &b.sub, 3) {
+            (wide.0, Some(wide.1), 1)
+        } else if pen.fits(tight.1, &b.sub, 5) {
+            (tight.0, Some(tight.1), 1)
+        } else {
+            (pad, None, 2)
+        };
+        pen.text(title, &b.title, (unit * 2.6).min(title.height()), ink, Align2::CENTER_CENTER, rows);
         if let Some(sub) = sub {
-            pen.text(sub, &b.sub, unit * 0.95, ink, Align2::CENTER_CENTER, 3);
+            pen.text(sub, &b.sub, unit * 0.95, ink, Align2::CENTER_CENTER, 5);
         }
         return;
     }

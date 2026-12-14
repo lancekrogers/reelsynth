@@ -115,7 +115,12 @@ fn record(g: &mut Glue, t: usize, key: i32, secs: f64) {
     g.seconds(secs);
     g.mouse_up(at);
     g.press(Control::Stop);
-    g.seconds(0.3);
+    for _ in 0..50 {
+        if g.status().contains("recorded") {
+            break;
+        }
+        g.seconds(0.1);
+    }
     assert!(g.status().contains("recorded"), "{}", g.status());
     to_start(g);
 }

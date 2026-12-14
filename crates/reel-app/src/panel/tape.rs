@@ -541,7 +541,14 @@ pub fn coach(m: &Model) -> Option<String> {
         return Some(format!("Track {} armed{over}: press {again} to record; STOP disarms", k + 1));
     }
     if let Some(f) = m.tape.flash.as_ref().filter(|f| f.banner.big && m.now - f.at < f.hold) {
-        return Some(f.banner.sub.clone());
+        if f.banner.sub != m.status {
+            return Some(f.banner.sub.clone());
+        }
+        return Some(if m.audio.is_err() {
+            "Next: MENU, then Settings, chooses a sound output".into()
+        } else {
+            format!("Next: REC arms track {}, then PLAY records what you play", track(m) + 1)
+        });
     }
 
     if m.tape.erasing {

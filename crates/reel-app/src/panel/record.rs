@@ -50,8 +50,8 @@ pub fn flash(m: &mut Model, title: impl Into<String>) {
 }
 
 /// A large warning built from the status: a press that could not do its job.
-pub fn warn(m: &mut Model, title: impl Into<String>) {
-    let sub = m.status.clone();
+pub fn warn(m: &mut Model, title: impl Into<String>, short: Option<&str>) {
+    let sub = short.map_or_else(|| m.status.clone(), str::to_string);
     show(m, title.into(), sub, Tone::Warn, true, LONG);
 }
 
@@ -64,7 +64,8 @@ pub fn banner(m: &Model) -> Option<Banner> {
         let sub = if still {
             "reels still: turn blue to move the tape; STOP ends it".to_string()
         } else {
-            format!("{} on tape; STOP ends it", clock((l.head - from).abs()))
+            let way = if l.reverse { " backwards (SHIFT was on at PLAY)" } else { "" };
+            format!("{} on tape{way}; STOP ends it", clock((l.head - from).abs()))
         };
         let slim = m.mode == Mode::Tape;
         let title = if slim {
@@ -76,7 +77,8 @@ pub fn banner(m: &Model) -> Option<Banner> {
     }
     if l.state == COUNT_IN {
         let n = if l.count == 0 { beats(m) as u32 } else { l.count };
-        let sub = format!("count-in: track {} records after the clicks", track_armed(m) + 1);
+        let way = if l.reverse { ", backwards" } else { "" };
+        let sub = format!("count-in: track {} records after the clicks{way}", track_armed(m) + 1);
         return Some(Banner { title: n.to_string(), sub, tone: Tone::Armed, big: true, slim: false });
     }
     if let Some((k, _)) = l.armed.filter(|_| l.state == STOPPED) {
@@ -166,7 +168,12 @@ pub(super) fn committed(m: &mut Model, track: usize, len: i64, peak: f32) {
     let t = track + 1;
     if peak > 0.0 {
         let title = format!("RECORDED {}", clock(len as f64));
-        let sub = format!("on track {t}: STOP then << goes to the start, PLAY plays it; undo removes it");
+        let back = if m.mode == Mode::Tape || super::ease::on(m, super::ease::STOP_ARROWS) {
+            "STOP then <<"
+        } else {
+            "TAPE then <<"
+        };
+        let sub = format!("on track {t}: {back} goes to the start, PLAY plays it; undo removes it");
         show(m, title, sub, Tone::Info, true, LONG);
     } else {
         let sub = m.status.clone();
@@ -186,7 +193,7 @@ pub(super) fn stopped_unrecorded(m: &mut Model) {
         return;
     }
     m.status = "Nothing was recorded: no track was armed. REC arms one, then PLAY records".into();
-    let sub = m.status.clone();
+    let sub = "no track was armed: REC arms one, then PLAY records".to_string();
     show(m, "NOTHING RECORDED".into(), sub, Tone::Warn, true, LONG);
 }
 

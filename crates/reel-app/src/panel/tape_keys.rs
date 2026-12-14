@@ -110,7 +110,7 @@ pub(super) fn rec_still(m: &mut Model) {
 fn rec(m: &mut Model, shift: bool) {
     if let Err(why) = &m.audio {
         m.status = format!("Cannot record: {why}; {NO_OUTPUT}");
-        record::warn(m, "NO SOUND OUTPUT");
+        record::warn(m, "NO SOUND OUTPUT", Some("no sound output is open: MENU, then Settings"));
         return;
     }
     let l = m.tape.live;
@@ -140,7 +140,7 @@ fn rec(m: &mut Model, shift: bool) {
     }
     if let Err(e) = tape::ensure_disk(m) {
         m.status = format!("Cannot record: {e}");
-        record::warn(m, "CANNOT RECORD");
+        record::warn(m, "CANNOT RECORD", None);
         return;
     }
     m.tape.failed = None;
@@ -184,7 +184,7 @@ fn rec(m: &mut Model, shift: bool) {
 fn play(m: &mut Model, shift: bool) {
     if let Err(why) = &m.audio {
         m.status = format!("Cannot play the tape: {why}; {NO_OUTPUT}");
-        record::warn(m, "NO SOUND OUTPUT");
+        record::warn(m, "NO SOUND OUTPUT", Some("no sound output is open: MENU, then Settings"));
         return;
     }
     let l = m.tape.live;
@@ -270,9 +270,10 @@ fn jump(m: &mut Model, end: bool) {
     flash(m, if end { "AT THE END" } else { "AT THE START" });
 }
 
-/// STOP is held, or was just pressed: the arrows jump to the start or end in any mode.
+/// STOP is held, or was just pressed with its setting on: the arrows jump in any mode.
 pub(super) fn stop_jump(m: &Model) -> bool {
-    m.tape.stop_down || m.tape.stop_latched && m.now - m.tape.stop_at < 3.0
+    m.tape.stop_down
+        || m.tape.stop_latched && m.now - m.tape.stop_at < 3.0 && super::ease::on(m, super::ease::STOP_ARROWS)
 }
 
 /// << and >> in tape mode: wind while held (a tap keeps winding), jump after STOP, move the
