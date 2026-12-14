@@ -108,10 +108,18 @@ fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
         }
         let ext = p.extension().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
         let text = ["rs", "md", "toml", "just", "txt", "svg", "lock", "sh", "yml", "json", "plist", "desktop"];
-        if text.contains(&ext.as_str()) || ext.is_empty() {
+        if (text.contains(&ext.as_str()) || ext.is_empty()) && !names_the_hardware(dir, &name) {
             out.push(p);
         }
     }
+}
+
+/// The pages for people that may name the hardware and link its guide: the README, the
+/// parity table and docs/. Nothing built from the repository reads them.
+fn names_the_hardware(dir: &Path, name: &str) -> bool {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let at_root = dir.canonicalize().ok() == root.canonicalize().ok();
+    at_root && (name == "README.md" || name == "PARITY.md") || dir.ends_with("docs") && name.ends_with(".md")
 }
 
 #[test]
