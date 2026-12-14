@@ -130,7 +130,7 @@ fn tile(p: &Painter, r: Rect, s: f32) {
 
 fn top(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
     let u = l.unit;
-    let mut c = l.coach;
+    let mut c = super::learn::coach_rect(l, v);
     if let Some(text) = badge {
         let w = (c.width() * 0.35).min(u * 16.0);
         let r = Rect::from_min_max(pos2(c.right() - w, c.top()), c.max);
@@ -140,7 +140,9 @@ fn top(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
     }
     pen.painter.rect_filled(c, CornerRadius::same(8), STRIP);
     let inner = c.shrink2(vec2(12.0, 6.0));
-    if l.grid() {
+    if l.grid() && super::learn::lesson(v) {
+        pen.text(inner, &v.coach, u * 1.1, TEXT, Align2::LEFT_CENTER, 3);
+    } else if l.grid() {
         let half = inner.top() + inner.height() * 0.5;
         let coach = Rect::from_min_max(inner.min, pos2(inner.right(), half - 2.0));
         let status = Rect::from_min_max(pos2(inner.left(), half + 2.0), inner.max);

@@ -72,6 +72,7 @@ pub fn open_with(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64, set: &[(Stri
         restore(&mut m, d);
     }
     m.dirs = dirs;
+    crate::panel::learn::first_launch(&mut m);
     notes.extend(crate::panel::tape::open(&mut m));
     crate::panel::mixer::load_names(&mut m);
     notes.extend(crate::panel::mixdown::restore(&mut m));

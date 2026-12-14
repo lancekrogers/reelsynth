@@ -8,7 +8,10 @@ use super::types::{Chooser, Hue, Overlay};
 /// The next useful step in plain words, worked out from the state alone.
 pub fn line(m: &Model) -> String {
     if m.help {
-        return "Each encoder's job is shown; tap ? again to close".into();
+        return "Help: press any control to see what it does; ? closes".into();
+    }
+    if let Some(line) = super::learn::coach(m) {
+        return line;
     }
     if m.naming.is_some() {
         return "Type the name on the keys below or the computer's keys, then Done".into();
@@ -104,6 +107,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
             "Done: the file is where the path says; Close, or Rename it".into()
         }
         Overlay::Export { .. } => "Open a folder or go up, then tap Export here; the name can be changed".into(),
+        Overlay::Lessons { .. } => "Tap a lesson to start it on a practice tape; your own work waits".into(),
         Overlay::Files { .. } => "Tap a file to hear it, tap it again to load it; folders open with one tap".into(),
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);

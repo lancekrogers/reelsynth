@@ -7,6 +7,7 @@ mod controllers;
 pub mod ease;
 pub mod export;
 mod hardware;
+pub mod learn;
 mod lists;
 mod menu;
 pub mod mixdown;

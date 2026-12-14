@@ -74,6 +74,7 @@ pub struct Model {
     pub level: f32,
     pub save_error: Option<String>,
     pub tape: TapeState,
+    pub learn: super::learn::Learn,
     pub naming: Option<super::naming::Naming>,
     /// Recordings loaded for the samplers, by file name, at the output's rate.
     pub(super) samples: std::collections::HashMap<String, std::sync::Arc<reel_dsp::sample::Sample>>,
@@ -140,6 +141,7 @@ impl Model {
             level: 0.0,
             save_error: None,
             tape: TapeState::default(),
+            learn: Default::default(),
             naming: None,
             samples: Default::default(),
             sent_sample: None,
@@ -223,7 +225,10 @@ impl Model {
 
     pub fn act(&mut self, action: Action) {
         super::types::hardware_names(self.skin() != super::types::Skin::Studio);
-        match action {
+        if super::learn::before(self, &action) {
+            return;
+        }
+        match action.clone() {
             Action::Press(c) => self.press(c),
             Action::Release(c) => self.release(c),
             Action::Turn { encoder: super::types::VOLUME, steps } => super::hardware::volume(self, steps),
@@ -239,7 +244,9 @@ impl Model {
             Action::SeqTap(i) => super::sequencer::grid_tap(self, i),
             Action::Type(c) => super::naming::typed(self, c),
             Action::Tick(now) => self.tick(now),
+            Action::Learn(_) => {}
         }
+        super::learn::after(self, &action);
         if self.overlay.is_some() {
             super::sequencer::end_entry(self);
         }
@@ -323,7 +330,7 @@ impl Model {
             }
             Control::Encoder(i) => lists::encoder_press(self, i),
             Control::Menu => lists::toggle_menu(self),
-            Control::Back => self.back(),
+            Control::Back => lists::back(self),
             Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}
             Control::Sample if matches!(self.overlay, Some(Overlay::Files { .. })) => {
                 super::sampling::close(self);
@@ -375,28 +382,6 @@ impl Model {
             Control::Sound(i) if self.sound_key.is_some_and(|(k, _)| k == i) => self.sound_key = None,
             Control::Mode(Mode::Tape) => self.tape.combo_held = false,
             _ => tape_keys::release(self, c),
-        }
-    }
-
-    fn back(&mut self) {
-        if self.help {
-            self.help = false;
-        } else if self.overlay.is_none() && super::sequencer::back(self) {
-        } else if self.overlay.is_none() && self.mixer.path {
-            self.mixer.path = false;
-            self.status = "Sound path closed".into();
-        } else if matches!(self.overlay, Some(Overlay::Files { .. }))
-            || self.overlay.is_none() && self.sampling.is_some()
-        {
-            self.overlay = None;
-            super::sampling::close(self);
-        } else if self.overlay.take().is_some() {
-            self.status = "Closed".into();
-        } else if self.shift_latched {
-            self.shift_latched = false;
-            self.status = "SHIFT released".into();
-        } else {
-            self.status = "Nothing is open to close".into();
         }
     }
 

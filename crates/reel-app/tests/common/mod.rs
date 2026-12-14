@@ -76,6 +76,13 @@ pub fn lists() -> DeviceLists {
 
 /// A fresh panel over fake devices with its files under `tmp`.
 pub fn open(tmp: &TempDir, host: &FakeHost) -> Panel {
+    let mut p = open_fresh(tmp, host);
+    p.model.learn.offer = false;
+    p
+}
+
+/// As the app opens on a first launch, with the lessons offered.
+pub fn open_fresh(tmp: &TempDir, host: &FakeHost) -> Panel {
     let mut p = Panel::new(reel_app::session::open(Box::new(host.clone()), Some(tmp.dirs()), 0.0));
     p.clock = false;
     p

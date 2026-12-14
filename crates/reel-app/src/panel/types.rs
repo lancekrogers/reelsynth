@@ -292,6 +292,8 @@ pub enum Action {
     Type(char),
     /// The clock in seconds.
     Tick(f64),
+    /// A LEARN button or key.
+    Learn(super::learn::Nav),
 }
 
 /// A chooser over the screen.
@@ -331,6 +333,10 @@ pub enum Overlay {
     },
     /// WAV files to load into the sampler.
     Files {
+        sel: usize,
+    },
+    /// The lessons.
+    Lessons {
         sel: usize,
     },
 }

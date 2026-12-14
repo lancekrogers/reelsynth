@@ -74,6 +74,8 @@ pub struct View {
     pub banner: Option<super::record::Banner>,
     /// Keys whose press is the next step, drawn pulsing.
     pub pulse: Vec<Control>,
+    /// LEARN's buttons: the offer on the display, or the lesson's beside the coach line.
+    pub learn: Vec<(super::learn::Nav, &'static str)>,
 }
 
 impl View {
@@ -92,7 +94,7 @@ impl View {
             None => screens::encoders(m.mode, page, &s, shift, m.slice),
         };
         let list = lists::rows(m).map(|(title, rows)| ListView {
-            title,
+            title: super::learn::coach(m).unwrap_or(title),
             rows,
             sel: lists::selected(m).unwrap_or(0),
             menu: matches!(m.overlay, Some(Overlay::Menu { .. })),
@@ -101,8 +103,9 @@ impl View {
         View {
             volume: m.mixer.mix.volume / reel_dsp::mix::MAX_LEVEL,
             tape_combo: m.tape.combo,
-            banner: super::record::banner(m),
-            pulse: super::record::pulsing(m),
+            banner: card(m).or_else(|| super::record::banner(m)),
+            pulse: if m.learn.run.is_some() { super::learn::outlined(m) } else { super::record::pulsing(m) },
+            learn: super::learn::buttons(m),
             coach: coach::line(m),
             status: m.status.clone(),
             title: if m.sampling.is_some() && m.overlay.is_none() {
@@ -232,4 +235,10 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         v.push((Control::T(tape::track(m)), Light::Lit));
     }
     v
+}
+
+/// What help said about the last control pressed, or what a press off the lesson's step was.
+fn card(m: &Model) -> Option<super::record::Banner> {
+    let (title, sub) = m.learn.card.clone().or_else(|| super::learn::note(m))?;
+    Some(super::record::Banner { title, sub, tone: super::record::Tone::Info, big: true, slim: false })
 }

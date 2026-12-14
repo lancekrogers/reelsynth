@@ -10,6 +10,7 @@ mod draw;
 mod grid;
 mod input;
 mod layout;
+mod learn;
 mod mix_pictures;
 mod module_pictures;
 mod paint;
@@ -22,6 +23,7 @@ pub use direct::{DirectTouch, MISSES};
 pub use draw::{row_at, row_on_screen};
 pub use input::{DIRECT_TOUCH, DRAG_STEP, PanelInput, SLOP, WHEEL_STEP, control_key, hit_name, note_key};
 pub use layout::{Layout, MIN_TARGET, TypeKey};
+pub use learn::button as learn_button;
 pub use paint::TextLog;
 
 use crate::panel::{Action, Model, View};

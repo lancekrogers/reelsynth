@@ -50,6 +50,7 @@ pub enum Cmd {
     RenameExport,
     MasterEffectChooser,
     MasterEffectToggle,
+    Learn,
 }
 
 const TAPE_CONTROLS: [Control; 15] = [
@@ -135,11 +136,15 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     } else {
         ("MENU only", "MENU only")
     };
+    let done = super::learn::done(m).len();
+    let learn = format!("Lessons: play, record, edit, mix ({done} of {} done)", super::learn::LESSONS.len());
     if m.audio.is_err() {
-        head(&mut out, "No sound output yet");
+        head(&mut out, "Learn; no sound output yet");
+        out.push((Cmd::Learn, row(&learn, "F12")));
         out.push((Cmd::Settings, row("Settings: choose a sound output", settings_key)));
     } else {
-        head(&mut out, "Setup");
+        head(&mut out, "Learn and set up");
+        out.push((Cmd::Learn, row(&learn, "F12")));
         out.push((Cmd::Settings, row("Settings: sound output, MIDI, input, velocity", settings_key)));
     }
     head(&mut out, "Mix down and export");
@@ -325,6 +330,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::Sample => super::sampling::open(m, 0),
         Cmd::Help => press(m, Control::Help),
         Cmd::Settings => super::settings_page::open(m),
+        Cmd::Learn => super::learn::nav(m, super::learn::Nav::List),
         Cmd::TapeErase => super::tape_keys::erase_prompt(m),
         Cmd::SoundPath => shifted(m, Control::Mode(Mode::Mixer)),
         Cmd::Tape(c) => press(m, c),

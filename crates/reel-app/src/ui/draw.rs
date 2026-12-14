@@ -51,6 +51,7 @@ pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32, badge: Option
 }
 
 fn overlays(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32) {
+    super::learn::draw(pen, l, v);
     if let Some(list) = &v.list {
         sheet(pen, l, list, list_scroll);
     }
@@ -77,7 +78,7 @@ fn type_sheet(pen: &mut Pen, l: &Layout, n: &crate::panel::naming::Naming) {
 
 fn coach(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
     let rows = if l.portrait { 3 } else { 1 };
-    let mut line = l.coach;
+    let mut line = super::learn::coach_rect(l, v);
     if let Some(text) = badge {
         let w = (line.width() * 0.4).min(l.unit * 18.0);
         let r = Rect::from_min_max(pos2(line.right() - w, line.top()), line.max);

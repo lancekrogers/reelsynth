@@ -78,11 +78,11 @@ pub fn draw(pen: &mut Pen, inner: Rect, b: &Banner, unit: f32, time: f64) {
 /// A ring round a round key, brighter and darker with the beat but always there.
 pub fn pulse_ring(p: &Painter, centre: egui::Pos2, rad: f32, time: f64) {
     let k = beat(time);
-    p.circle_stroke(centre, rad + 3.0 + 2.0 * k, Stroke::new(3.0 + 2.0 * k, PULSE.gamma_multiply(0.55 + 0.45 * k)));
+    p.circle_stroke(centre, rad + 3.0 + 2.0 * k, Stroke::new(3.0 + 2.0 * k, PULSE.gamma_multiply(0.8 + 0.2 * k)));
 }
 
 pub fn pulse_rect(p: &Painter, r: Rect, time: f64) {
     let k = beat(time);
-    let s = Stroke::new(3.0 + 2.0 * k, PULSE.gamma_multiply(0.55 + 0.45 * k));
+    let s = Stroke::new(3.0 + 2.0 * k, PULSE.gamma_multiply(0.8 + 0.2 * k));
     p.rect_stroke(r.expand(1.0), CornerRadius::same(7), s, StrokeKind::Outside);
 }

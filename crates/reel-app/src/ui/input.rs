@@ -61,6 +61,7 @@ pub struct PanelInput {
 /// What a touch lands on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Target {
+    Learn(crate::panel::learn::Nav),
     Typing(Option<char>),
     SheetClose,
     Sheet,
@@ -76,6 +77,9 @@ fn target(l: &Layout, v: &View, p: Pos2) -> Option<Target> {
         && l.type_area().contains(p)
     {
         return Some(Target::Typing(l.type_keys(n.caps).into_iter().find(|k| k.rect.contains(p)).map(|k| k.ch)));
+    }
+    if let Some(n) = super::learn::at(l, v, p) {
+        return Some(Target::Learn(n));
     }
     let list = v.list.is_some();
     if list && l.sheet_close.contains(p) {
@@ -112,6 +116,7 @@ fn target(l: &Layout, v: &View, p: Pos2) -> Option<Target> {
 /// What a touch at `p` lands on, named for the touch log; None for nothing.
 pub fn hit_name(l: &Layout, v: &View, p: Pos2) -> Option<String> {
     Some(match target(l, v, p)? {
+        Target::Learn(n) => format!("learn {n:?}"),
         Target::Typing(_) => "typing".into(),
         Target::SheetClose => Control::Menu.label(),
         Target::Sheet => "list".into(),
@@ -192,6 +197,20 @@ pub fn control_key(key: Key) -> Option<Control> {
         Key::Backslash => Control::Output,
         _ => return None,
     })
+}
+
+/// F12 opens the lessons, or leaves the one running; Page Up and Page Down go back a step
+/// and skip one.
+fn learn_key(key: Key, v: &View) -> Option<crate::panel::learn::Nav> {
+    use crate::panel::learn::Nav;
+    let lesson = v.learn.iter().any(|(n, _)| *n == Nav::Quit);
+    match key {
+        Key::F12 if lesson => Some(Nav::Quit),
+        Key::F12 => Some(Nav::List),
+        Key::PageUp if lesson => Some(Nav::Back),
+        Key::PageDown if lesson => Some(Nav::Skip),
+        _ => None,
+    }
 }
 
 /// With Alt (Option), the number row stands for the hardware's row of keys from the left:
@@ -320,6 +339,10 @@ impl PanelInput {
         let grab = match target(l, v, p) {
             Some(Target::Typing(ch)) => {
                 out.extend(ch.map(Action::Type));
+                Grab::Nothing
+            }
+            Some(Target::Learn(n)) => {
+                out.push(Action::Learn(n));
                 Grab::Nothing
             }
             Some(Target::SheetClose) => {
@@ -543,6 +566,12 @@ impl PanelInput {
         };
         if let Some(r) = row {
             out.push(Action::Row(r));
+            return;
+        }
+        if let Some(n) = learn_key(key, v) {
+            if !repeat {
+                out.push(Action::Learn(n));
+            }
             return;
         }
         let control = match key {

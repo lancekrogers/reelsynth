@@ -61,6 +61,7 @@ pub fn rows(m: &Model) -> Option<(String, Vec<ListRow>)> {
         Overlay::Export { .. } => {
             Some(("Export".into(), super::export::entries(m).into_iter().map(|(_, r)| r).collect()))
         }
+        Overlay::Lessons { .. } => Some(("LEARN".into(), super::learn::rows(m))),
     }
 }
 
@@ -111,6 +112,7 @@ pub fn selected(m: &Model) -> Option<usize> {
         | Overlay::Tapes { sel }
         | Overlay::Mixdown { sel }
         | Overlay::Export { sel }
+        | Overlay::Lessons { sel }
         | Overlay::Files { sel } => Some(sel),
     }
 }
@@ -123,6 +125,7 @@ fn set_selected(m: &mut Model, i: usize) {
         | Overlay::Tapes { sel }
         | Overlay::Mixdown { sel }
         | Overlay::Export { sel }
+        | Overlay::Lessons { sel }
         | Overlay::Files { sel },
     ) = m.overlay.as_mut()
     {
@@ -150,6 +153,7 @@ pub fn toggle_menu(m: &mut Model) {
             Overlay::Choose { .. } => "Closed; nothing changed".into(),
             Overlay::Tapes { .. } => "Tapes closed".into(),
             Overlay::Mixdown { .. } => "Mixdowns closed".into(),
+            Overlay::Lessons { .. } => "Lessons closed".into(),
             Overlay::Export { .. } => match m.export.take() {
                 Some(d) if !d.done.is_empty() => "Export closed; MENU, then Rename the last export renames it".into(),
                 _ => "Nothing exported".into(),
@@ -303,6 +307,7 @@ pub fn row(m: &mut Model, action: RowAction) {
                 Some(
                     Overlay::Menu { .. }
                         | Overlay::Tapes { .. }
+                        | Overlay::Lessons { .. }
                         | Overlay::Files { .. }
                         | Overlay::Mixdown { .. }
                         | Overlay::Export { .. }
@@ -344,6 +349,7 @@ fn use_row(m: &mut Model, i: usize, value: bool) {
             }
         }
         Some(Overlay::Files { .. }) => super::sampling::file_row(m, i),
+        Some(Overlay::Lessons { .. }) => super::learn::row(m, i),
         Some(Overlay::Mixdown { .. }) => {
             if let Some((item, _)) = super::mixdown::entries(m).get(i).cloned() {
                 super::mixdown::run(m, item);
@@ -438,4 +444,25 @@ pub fn save_sound(m: &mut Model, i: usize) {
         Err(e) => format!("Cannot save: {e}"),
     };
     m.changed();
+}
+
+/// BACK closes what is open: help, a list, the sound path, sampling, or a SHIFT latch.
+pub(super) fn back(m: &mut Model) {
+    if m.help {
+        m.help = false;
+    } else if m.overlay.is_none() && super::sequencer::back(m) {
+    } else if m.overlay.is_none() && m.mixer.path {
+        m.mixer.path = false;
+        m.status = "Sound path closed".into();
+    } else if matches!(m.overlay, Some(Overlay::Files { .. })) || m.overlay.is_none() && m.sampling.is_some() {
+        m.overlay = None;
+        super::sampling::close(m);
+    } else if m.overlay.take().is_some() {
+        m.status = "Closed".into();
+    } else if m.shift_latched {
+        m.shift_latched = false;
+        m.status = "SHIFT released".into();
+    } else {
+        m.status = "Nothing is open to close".into();
+    }
 }
