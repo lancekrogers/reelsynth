@@ -123,8 +123,8 @@ fourteen white keys from F to E. The presses are the guide's: T1 to T4 per mode;
 T3 or T4 for the engine, effect and modulator choosers; the tape's tricks on 1 to 8 (loop in,
 loop out, loop, break, reverse); SHIFT then TAPE for the tapes; the tape key with the arrows to
 undo and redo; REC held with PLAY, or REC held while you play a key, to record at once; SHIFT
-then REC to arm and PLAY to count in; STOP then an arrow to go to the start or the end of the
-last take, from any screen; SHIFT then LIFT for all tracks;
+then REC to arm and PLAY to count in; STOP held with an arrow to go to the start or the end of
+the last take (from the older model's guide), on any screen; SHIFT then LIFT for all tracks;
 SHIFT then PLAY to play backwards; SHIFT then T1 to T4 on the mixer to mute; the output key for
 mixdowns and SHIFT with it for settings; the metronome key for tempo with tap presses.
 
@@ -142,8 +142,12 @@ Where the guide gives a press no job, it has one here: REC tapped alone arms, RE
 armed starts recording (a setting under "Added to the hardware's presses", on), and REC while
 the tape plays records from there at once. One addition changes what a key does, so it starts
 off: with "Armed: a key starts recording" on, the first note played while armed and stopped
-starts the recording. Leaving the input screen without sampling anything gives the sound back
-its engine.
+starts the recording; with "STOP then an arrow, on any screen" on, a tapped STOP followed
+within three seconds by an arrow goes to the start or end on the synth, drum and mixer screens
+instead of changing the octave (in TAPE it always does). Leaving the input screen without
+sampling anything gives the sound back its engine. What REC tapped alone, and REC while the tape
+plays, do on the hardware is not stated in its guide; both are marked unconfirmed in
+`PARITY.md`.
 
 **Not here yet, or different.** SHIFT with the arrows moves the loop instead of jumping between
 beat markers; SHIFT then STOP (grid resolution), SHIFT then DROP (merge drop), chop and the two
