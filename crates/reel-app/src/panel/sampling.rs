@@ -37,6 +37,9 @@ pub struct Sampling {
     previewing: Option<PathBuf>,
     /// The key or finger holding a take.
     pub holder: Option<super::types::Source>,
+    /// The sound the slot held before sampling made it a sampler, put back if nothing is
+    /// sampled into it.
+    before: Option<(Mode, usize, reel_core::Sound)>,
 }
 
 impl Sampling {
@@ -65,7 +68,9 @@ pub fn open(m: &mut Model, source: usize) {
         m.mode = m.sound_mode;
     }
     let mut note = String::new();
+    let mut before = None;
     if !m.sound().engine.samples() {
+        before = Some((m.sound_mode, m.bank().selected(), m.sound().clone()));
         let kind = if m.sound_mode == Mode::Drum { Kind::Drums } else { Kind::Sampler };
         let slot = m.bank().selected();
         let _ = m.bank_mut().swap_engine(slot, kind);
@@ -94,6 +99,7 @@ pub fn open(m: &mut Model, source: usize) {
         files: Vec::new(),
         previewing: None,
         holder: None,
+        before,
     });
     open_source(m);
     let s = m.sampling.as_ref().map_or(Ok(0), |s| s.open.clone());
@@ -110,8 +116,20 @@ pub fn close(m: &mut Model) {
     }
     m.host.close_input();
     m.host.set_tapping(false);
-    m.sampling = None;
+    let before = m.sampling.take().and_then(|s| s.before);
     m.status = "Sampling closed".into();
+    if let Some((mode, slot, sound)) = before
+        && m.sound_mode == mode
+        && m.bank().selected() == slot
+        && m.sound().engine.samples()
+        && m.sound().sample.is_none()
+    {
+        let name = sound.name.clone();
+        m.bank_mut().edit(|s| *s = sound);
+        m.send_sound();
+        m.changed();
+        m.status = format!("Sampling closed; nothing was sampled, so sound {} is {name} again", slot + 1);
+    }
 }
 
 fn input_label(m: &Model, id: &str) -> String {

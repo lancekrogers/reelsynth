@@ -55,6 +55,27 @@ pub fn draw(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
         encoder(pen, l, *r, v, i);
     }
     keyboard(pen, l, v);
+    if let Some(help) = v.help.as_ref().filter(|_| l.grid()) {
+        help_boxes(pen, l, v, help);
+    }
+}
+
+/// Each encoder's job, over the encoder and up into the strip above it.
+fn help_boxes(pen: &mut Pen, l: &Layout, v: &View, help: &[String; 4]) {
+    for (i, text) in help.iter().enumerate() {
+        let e = l.encoders[i];
+        let r = Rect::from_min_max(pos2(e.left() + 2.0, l.coach.top()), pos2(e.right() - 2.0, e.bottom()));
+        pen.painter.rect(
+            r,
+            CornerRadius::same(6),
+            Color32::from_rgb(52, 54, 58),
+            Stroke::new(2.0, CAPS[i]),
+            egui::StrokeKind::Inside,
+        );
+        let body = r.shrink2(vec2(8.0, 6.0));
+        let said = format!("{}: {text}", v.encoders[i].name);
+        pen.text(body, &said, l.unit, TEXT, Align2::LEFT_TOP, 8);
+    }
 }
 
 fn body(pen: &mut Pen, l: &Layout, v: &View) {
@@ -119,22 +140,7 @@ fn top(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
     }
     pen.painter.rect_filled(c, CornerRadius::same(8), STRIP);
     let inner = c.shrink2(vec2(12.0, 6.0));
-    if let Some(help) = v.help.as_ref().filter(|_| l.grid()) {
-        let head = Rect::from_min_size(inner.min, vec2(inner.width(), (inner.height() * 0.24).max(u * 1.4)));
-        pen.text(head, &v.coach, u, TEXT, Align2::LEFT_CENTER, 2);
-        let rest = Rect::from_min_max(pos2(inner.left(), head.bottom() + 4.0), inner.max);
-        let (w, h) = ((rest.width() - 8.0) / 2.0, (rest.height() - 6.0) / 2.0);
-        for (i, text) in help.iter().enumerate() {
-            let at = rest.min + vec2((i % 2) as f32 * (w + 8.0), (i / 2) as f32 * (h + 6.0));
-            let r = Rect::from_min_size(at, vec2(w, h));
-            pen.painter.rect_filled(r, CornerRadius::same(6), Color32::from_rgb(64, 66, 70));
-            pen.painter.circle_filled(r.min + vec2(10.0, 10.0), 5.0, CAPS[i]);
-            let body = r.shrink2(vec2(8.0, 4.0));
-            let body = Rect::from_min_max(pos2(body.left() + 12.0, body.top()), body.max);
-            let said = format!("{}: {text}", v.encoders[i].name);
-            pen.text(body, &said, u * 0.85, TEXT, Align2::LEFT_TOP, 6);
-        }
-    } else if l.grid() {
+    if l.grid() {
         let half = inner.top() + inner.height() * 0.5;
         let coach = Rect::from_min_max(inner.min, pos2(inner.right(), half - 2.0));
         let status = Rect::from_min_max(pos2(inner.left(), half + 2.0), inner.max);
@@ -183,6 +189,9 @@ fn key(pen: &mut Pen, l: &Layout, v: &View, c: Control, r: Rect) {
         p.rect(sq, CornerRadius::same(3), cap, Stroke::new(1.5, RIM), egui::StrokeKind::Inside);
     } else {
         p.circle(centre, rad, cap, Stroke::new(1.5, RIM));
+    }
+    if v.pulse.contains(&c) {
+        super::banner::pulse_ring(p, centre, rad, v.time);
     }
     let d = rad * 0.55;
     let w = (s * 0.035).max(1.5);

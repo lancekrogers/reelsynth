@@ -82,7 +82,7 @@ fn an_overdub_is_announced_before_it_starts() {
     let mut b = tape_bench("te-overdub");
     b.press(Control::Rec);
     assert!(!b.m.status.contains("overdub"), "{}", b.m.status);
-    b.press(Control::Rec);
+    b.press(Control::Stop);
     b.record(0, 0.3);
     b.press(Control::ToStart);
     b.pull(0.05);
@@ -90,7 +90,7 @@ fn an_overdub_is_announced_before_it_starts() {
     assert!(b.m.status.contains("overdub"), "{}", b.m.status);
     assert!(reel_app::panel::coach_line(&b.m).contains("adds to what is there"));
     b.press(Control::T(1));
-    b.press(Control::Rec);
+    b.press(Control::Stop);
     b.press(Control::Rec);
     assert!(!b.m.status.contains("overdub"), "an empty track: {}", b.m.status);
 }

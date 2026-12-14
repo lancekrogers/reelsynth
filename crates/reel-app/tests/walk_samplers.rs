@@ -363,10 +363,10 @@ fn a_drum_slice_copies_by_holding_too() {
     let mut p = open(&tmp, &host);
     let m = &mut p.model;
     press(m, Control::Mode(Mode::Drum));
-    press(m, Control::Sample);
+    let sel = m.bank().selected();
+    m.sounds.drum.swap_engine(sel, Kind::Drums).unwrap();
+    press(m, Control::Sound(sel));
     assert_eq!(m.sound().engine, Kind::Drums);
-    press(m, Control::Back);
-    assert!(m.sampling.is_none());
     let source = reel_app::panel::Source::Mouse;
     m.act(Action::KeyDown { key: 2, source, position: None });
     m.act(Action::Turn { encoder: 2, steps: 40 });

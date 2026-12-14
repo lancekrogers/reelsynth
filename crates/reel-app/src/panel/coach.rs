@@ -129,7 +129,8 @@ fn overlay(m: &Model, o: Overlay) -> String {
                 | Row::MidiChannel
                 | Row::KeyVelocity
                 | Row::TouchVelocity
-                | Row::Takeover => {
+                | Row::Takeover
+                | Row::Ease(_) => {
                     format!("Left and Right, or a tap, change {}", r.label.to_lowercase())
                 }
                 _ => "Tap a row, then tap it again to choose it".into(),

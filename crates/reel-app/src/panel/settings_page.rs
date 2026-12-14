@@ -19,6 +19,7 @@ pub enum Row {
     TouchVelocity,
     Takeover,
     Look,
+    Ease(usize),
     Refresh,
     Close,
 }
@@ -142,6 +143,11 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     out.push((Row::Takeover, value("MIDI knobs meet a value by", m.takeover().name().into())));
     if super::types::Skin::choice() {
         out.push((Row::Look, value("Panel look", m.skin().label().into())));
+    }
+    out.push((Row::Heading, ListRow::heading("Added to the hardware's presses")));
+    for (i, e) in super::ease::ALL.iter().enumerate() {
+        let state = if super::ease::on(m, i) { "on" } else { "off" };
+        out.push((Row::Ease(i), value(e.label, format!("{state}: {}", e.detail))));
     }
     out.push((Row::Heading, ListRow::heading("Sound input (for sampling)")));
     let input = s.get("input.device");
@@ -306,7 +312,8 @@ pub fn activate(m: &mut Model, i: usize) {
         | Row::KeyVelocity
         | Row::TouchVelocity
         | Row::Takeover
-        | Row::Look => change(m, i, 1),
+        | Row::Look
+        | Row::Ease(_) => change(m, i, 1),
         Row::Heading | Row::OutputState => m.status = "This row only shows what is in use".into(),
     }
     m.changed();
@@ -364,6 +371,7 @@ pub fn change(m: &mut Model, i: usize, d: i32) {
             m.settings.set("panel.skin", Some(next.id()));
             m.status = format!("Panel look: {}", next.label());
         }
+        Row::Ease(k) => super::ease::toggle(m, k),
         Row::Takeover => {
             let at = Takeover::ALL.iter().position(|t| *t == m.takeover()).unwrap_or(0);
             let next = Takeover::ALL[(at as i64 + d as i64).rem_euclid(3) as usize];

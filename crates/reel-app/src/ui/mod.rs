@@ -1,6 +1,7 @@
 //! The window side: layout, drawing, pictures, input and offscreen rendering. It draws the
 //! panel model's view and feeds it actions; it holds no instrument state of its own.
 
+mod banner;
 #[cfg(not(feature = "release"))]
 mod device;
 mod direct;

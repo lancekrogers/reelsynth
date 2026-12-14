@@ -70,6 +70,10 @@ pub struct View {
     pub volume: f32,
     /// TAPE was pressed in tape mode: the arrows undo and redo.
     pub tape_combo: bool,
+    /// Large words over the display about the tape.
+    pub banner: Option<super::record::Banner>,
+    /// Keys whose press is the next step, drawn pulsing.
+    pub pulse: Vec<Control>,
 }
 
 impl View {
@@ -97,6 +101,8 @@ impl View {
         View {
             volume: m.mixer.mix.volume / reel_dsp::mix::MAX_LEVEL,
             tape_combo: m.tape.combo,
+            banner: super::record::banner(m),
+            pulse: super::record::pulsing(m),
             coach: coach::line(m),
             status: m.status.clone(),
             title: if m.sampling.is_some() && m.overlay.is_none() {

@@ -202,6 +202,48 @@ impl Glue {
         self.click(at);
     }
 
+    pub fn finger_down(&mut self, id: u64, p: Pos2) {
+        self.frame(vec![finger(id, TouchPhase::Start, p)]);
+    }
+
+    pub fn finger_up(&mut self, id: u64, p: Pos2) {
+        self.frame(vec![finger(id, TouchPhase::End, p)]);
+    }
+
+    /// A finger tap, as a touchscreen delivers it to the window.
+    pub fn tap(&mut self, p: Pos2) {
+        self.finger_down(1, p);
+        self.idle(3);
+        self.finger_up(1, p);
+        self.idle(1);
+    }
+
+    pub fn tap_control(&mut self, c: Control) {
+        let at = self.control(c);
+        self.tap(at);
+    }
+
+    /// The panel drawn offscreen at `size`, written as `<name>.png` under `REELSYNTH_PNG_DIR/<dir>`
+    /// when that is set; checks that every text fits. The next frame draws at the glue's size.
+    pub fn picture(&mut self, size: [f32; 2], dir: &str, name: &str) -> (reel_app::ui::render::Canvas, Layout) {
+        let p = &mut self.app.panel;
+        p.layout = None;
+        let canvas = reel_app::ui::render::render(size, 1.0, &[], |ui| p.show(ui));
+        if let Some(d) = crate::common::png_dir(dir) {
+            canvas.write_png(&d.join(format!("{name}.png"))).unwrap();
+        }
+        crate::common::assert_fits(&p.texts, name);
+        let layout = p.layout.clone().unwrap();
+        p.layout = None;
+        (canvas, layout)
+    }
+
+    /// Switches the panel's look as the settings page does.
+    pub fn skin(&mut self, skin: reel_app::panel::Skin) {
+        self.app.panel.model.settings.set("panel.skin", Some(skin.id()));
+        self.idle(2);
+    }
+
     /// Holds the mouse on `c` for `secs`, then lets go.
     pub fn long_press(&mut self, c: Control, secs: f64) {
         let at = self.control(c);
@@ -325,6 +367,10 @@ impl Glue {
         self.seconds(secs);
         self.last(secs)
     }
+}
+
+pub fn finger(id: u64, phase: TouchPhase, pos: Pos2) -> Event {
+    Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(id), phase, pos, force: None }
 }
 
 pub fn button(p: Pos2, pressed: bool, modifiers: Modifiers) -> Event {

@@ -44,7 +44,7 @@ fn record_track(w: &mut Walk, t: usize, key: i32, hint: &str) {
     let n = t + 1;
     w.step(&format!("arm-{n}"), hint, Press::Control(Control::Rec));
     assert!(w.shows(&format!("Track {n} armed")), "armed in words: {}", coach_line(&w.p.model));
-    w.step(&format!("play-{n}"), "PLAY (or Space) starts recording", Press::Control(Control::Play));
+    w.step(&format!("play-{n}"), "press PLAY", Press::Control(Control::Play));
     assert!(coach_line(&w.p.model).starts_with("Count-in"), "{}", coach_line(&w.p.model));
     pull(w, 2.1);
     w.step(&format!("counted-in-{n}"), "", Press::Events(vec![]));

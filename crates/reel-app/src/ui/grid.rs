@@ -30,7 +30,7 @@ pub fn layout(screen: Rect) -> Layout {
     let body_w = BODY_COLS * size;
     let body_h = BODY_ROWS * size;
     let left = (screen.left() + ((w - body_w) / 2.0).max(m)).round();
-    let strip_h = (h - 3.0 * m - body_h).min(unit * 13.0).max(strip);
+    let strip_h = strip;
     let y0 = (screen.top() + ((h - strip_h - m - body_h) / 2.0).max(m)).round();
     let body = Rect::from_min_size(pos2(left, y0 + strip_h + m), vec2(body_w, body_h));
     let o = (body.min + vec2(FRAME * size, FRAME * size)).round();
@@ -41,7 +41,7 @@ pub fn layout(screen: Rect) -> Layout {
     let readout = Rect::from_min_max(pos2(top.right() - readout_w, top.top()), top.max);
     let coach = Rect::from_min_max(top.min, pos2(readout.left() - m, top.bottom()));
     let display = span(o, size, 4, 1, 7, 2);
-    let sheet = Rect::from_min_max(pos2(screen.left() + m, y0), pos2(screen.right() - m, at(16, 3).bottom()));
+    let sheet = Rect::from_min_max(screen.min + vec2(m, m), pos2(screen.right() - m, at(16, 3).bottom()));
     let close_h = (unit * 2.0).max(MIN_TARGET);
     let sheet_close = Rect::from_min_size(pos2(sheet.right() - 2.0 * size, sheet.top()), vec2(2.0 * size, close_h));
     Layout {

@@ -83,6 +83,19 @@ pub struct TapeState {
     pub(super) pressed: [Option<f64>; 8],
     pub(super) wind: Option<(i8, f64)>,
     pub(super) wind_latched: bool,
+    /// REC is held down.
+    pub rec_held: bool,
+    /// REC was pressed again while armed and stopped: recording starts when it is let go,
+    /// unless PLAY or a key used the hold.
+    pub(super) rec_again: bool,
+    /// A large word on the display about what just happened.
+    pub flash: Option<super::record::Flash>,
+    /// Where the recording in progress began, so the take is drawn as it grows.
+    pub rec_from: Option<f64>,
+    /// Notes played since the tape last started, while recording and while not.
+    pub notes_recorded: u32,
+    pub notes_rolled: u32,
+    pub(super) stop_at: f64,
     watch: Option<Watch>,
     lost_seen: u64,
 }
@@ -113,6 +126,13 @@ impl Default for TapeState {
             pressed: [None; 8],
             wind: None,
             wind_latched: false,
+            rec_held: false,
+            rec_again: false,
+            flash: None,
+            rec_from: None,
+            notes_recorded: 0,
+            notes_rolled: 0,
+            stop_at: f64::NEG_INFINITY,
             watch: None,
             lost_seen: 0,
         }
@@ -337,6 +357,11 @@ pub fn tick(m: &mut Model) {
         trick_reverse: st.trick_reverse(),
         flushing: st.flushing(),
     };
+    match (m.tape.live.recording, m.tape.rec_from) {
+        (Some(_), None) => m.tape.rec_from = Some(m.tape.live.head),
+        (None, Some(_)) => m.tape.rec_from = None,
+        _ => {}
+    }
     if let Some(e) = st.take_edge() {
         if let Some(w) = m.tape.watch.as_mut() {
             w.edge = Some(e);
@@ -378,7 +403,7 @@ fn note(m: &mut Model, n: WriterNote) {
             } else if peak <= 0.0 && w.is_some_and(|w| w.level <= 0.0) {
                 format!("Track {t} recorded {len} of silence: the record level is 0 (orange encoder)")
             } else if peak <= 0.0 {
-                format!("Track {t} recorded {len} of silence: no key was played and no input reached the tape")
+                format!("Track {t} recorded {len} of silence: {}", super::record::silent_reason(m))
             } else if w.is_some_and(|w| lost > w.lost) {
                 let ms = (lost - w.map_or(0, |w| w.lost)) as f64 * 1000.0 / RATE as f64;
                 format!("Track {t} recorded {len}, but {ms:.0} ms were lost: the disk could not keep up")
@@ -394,6 +419,7 @@ fn note(m: &mut Model, n: WriterNote) {
             if peak > 0.0 {
                 super::mixer::recorded(m, track, &name);
             }
+            super::record::committed(m, track, end - start, peak);
             if let Some(w) = m.tape.watch.as_mut() {
                 w.lost = lost;
                 w.edge = None;
@@ -410,11 +436,13 @@ fn note(m: &mut Model, n: WriterNote) {
                     "Nothing recorded on track {t}: the tape did not move. PLAY rolls it; with SHIFT then REC, turn blue"
                 ),
             };
+            super::record::nothing(m, track);
         }
         WriterNote::Failed { track, error, .. } => {
             let text = format!("Track {} was not recorded: {error}", track + 1);
             m.status = text.clone();
             m.tape.failed = Some(text);
+            super::record::nothing(m, track);
         }
         WriterNote::Ended { .. } => m.tape.watch = None,
     }
@@ -509,13 +537,24 @@ pub fn coach(m: &Model) -> Option<String> {
     }
     if let Some((k, _)) = l.armed {
         let over = if super::tape_keys::overdub_note(m, k).is_empty() { "" } else { " (adds to what is there)" };
-        return Some(format!("Track {} armed{over}: PLAY (or Space) starts recording; REC again disarms", k + 1));
+        let again = if super::ease::on(m, super::ease::REC_AGAIN) { "PLAY or REC again" } else { "PLAY" };
+        return Some(format!("Track {} armed{over}: press {again} to record; STOP disarms", k + 1));
     }
+    if let Some(f) = m.tape.flash.as_ref().filter(|f| f.banner.big && m.now - f.at < f.hold) {
+        return Some(f.banner.sub.clone());
+    }
+
     if m.tape.erasing {
         return Some("Erase: press T1-T4 to erase that track (undo brings it back); BACK cancels".into());
     }
+    if m.mode.has_sounds() && l.state == PLAYING && m.tape.notes_rolled > 0 {
+        return Some(format!("Playing the tape, not recording: REC records on track {} from here", track(m) + 1));
+    }
     if m.mode != Mode::Tape {
         return None;
+    }
+    if l.state == PLAYING && m.tape.wind.is_none() && m.tape.tape.tracks.iter().all(|t| t.takes.is_empty()) {
+        return Some(format!("Playing, not recording: REC records on track {} from here", track(m) + 1));
     }
     let t = track(m) + 1;
     if m.tape.stop_latched {
@@ -554,6 +593,8 @@ pub struct TapeView {
     /// Seconds into the tape, and how much of it is wound onto the right reel (0 to 1).
     pub seconds: f32,
     pub wound: f32,
+    /// The take being recorded, from where it began to the head: its track and both ends.
+    pub growing: Option<(usize, f32, f32)>,
 }
 
 pub fn picture(m: &Model) -> TapeView {
@@ -586,6 +627,10 @@ pub fn picture(m: &Model) -> TapeView {
         bars: bars(m, start, span),
         seconds: (l.head / RATE as f64) as f32,
         wound: (l.head / t.tape.capacity.max(1) as f64).clamp(0.0, 1.0) as f32,
+        growing: match (l.recording, t.rec_from) {
+            (Some(k), Some(a)) => Some((k, frac(a.min(l.head)), frac(a.max(l.head)))),
+            _ => None,
+        },
     }
 }
 

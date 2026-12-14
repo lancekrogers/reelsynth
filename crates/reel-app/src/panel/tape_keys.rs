@@ -1,4 +1,5 @@
 use super::model::Model;
+use super::record::{self, flash};
 use super::tape::{self, SPEED_STEPS, TAP, ZOOMS, clock, link, percent, send, track, tracks_changed, watch};
 use super::types::{Control, Mode};
 use reel_tape::live::{COUNT_IN, PLAYING, STOPPED};
@@ -12,7 +13,10 @@ pub(super) fn press(m: &mut Model, c: Control, shift: bool) {
         m.tape.stop_latched = false;
     }
     match c {
-        Control::Rec => rec(m, false),
+        Control::Rec => {
+            m.tape.rec_held = true;
+            rec(m, false);
+        }
         Control::Play => play(m, shift),
         Control::Stop => stop(m),
         Control::Lift | Control::Drop | Control::Split => edit(m, c, shift),
@@ -26,6 +30,12 @@ pub(super) fn press(m: &mut Model, c: Control, shift: bool) {
 
 pub(super) fn release(m: &mut Model, c: Control) {
     match c {
+        Control::Rec => {
+            m.tape.rec_held = false;
+            if std::mem::take(&mut m.tape.rec_again) && m.tape.live.armed.is_some() {
+                play(m, false);
+            }
+        }
         Control::Stop => m.tape.stop_down = false,
         Control::OctaveDown | Control::OctaveUp => {
             if let Some((_, at)) = m.tape.wind
@@ -78,6 +88,8 @@ pub(super) fn release_all(m: &mut Model) {
         }
     }
     m.tape.stop_down = false;
+    m.tape.rec_held = false;
+    m.tape.rec_again = false;
     if m.tape.wind.is_some() && !m.tape.wind_latched {
         stop_wind(m);
     }
@@ -98,6 +110,7 @@ pub(super) fn rec_still(m: &mut Model) {
 fn rec(m: &mut Model, shift: bool) {
     if let Err(why) = &m.audio {
         m.status = format!("Cannot record: {why}; {NO_OUTPUT}");
+        record::warn(m, "NO SOUND OUTPUT");
         return;
     }
     let l = m.tape.live;
@@ -111,6 +124,7 @@ fn rec(m: &mut Model, shift: bool) {
         m.tape.live.armed = None;
         m.tape.watch_off();
         m.status = "Count-in cancelled: nothing will record".into();
+        flash(m, "COUNT-IN CANCELLED");
         return;
     }
     if let Some(k) = l.recording {
@@ -121,10 +135,12 @@ fn rec(m: &mut Model, shift: bool) {
         } else {
             format!("Recording on track {} ends", k + 1)
         };
+        flash(m, "RECORDING ENDS");
         return;
     }
     if let Err(e) = tape::ensure_disk(m) {
         m.status = format!("Cannot record: {e}");
+        record::warn(m, "CANNOT RECORD");
         return;
     }
     m.tape.failed = None;
@@ -142,14 +158,21 @@ fn rec(m: &mut Model, shift: bool) {
         send(m, TapeCmd::Arm { track: t, still: false });
         watch(m, t);
         m.tape.live.recording = Some(t);
+        m.tape.notes_recorded = 0;
         let over = overdub_note(m, t);
         m.status = format!("Recording track {} from {}{over}{quiet}", t + 1, clock(l.head));
+        return;
+    }
+    if l.armed.is_some() && super::ease::on(m, super::ease::REC_AGAIN) {
+        m.tape.rec_again = true;
+        m.status = "REC again: recording starts as you let go of it".into();
         return;
     }
     send(m, TapeCmd::Arm { track: t, still: false });
     if l.armed.is_some() {
         m.tape.live.armed = None;
         m.status = "Disarmed: nothing will record".into();
+        flash(m, "DISARMED");
         return;
     }
     m.tape.live.armed = Some((t, false));
@@ -161,15 +184,22 @@ fn rec(m: &mut Model, shift: bool) {
 fn play(m: &mut Model, shift: bool) {
     if let Err(why) = &m.audio {
         m.status = format!("Cannot play the tape: {why}; {NO_OUTPUT}");
+        record::warn(m, "NO SOUND OUTPUT");
         return;
     }
     let l = m.tape.live;
+    m.tape.rec_again = false;
     if l.rolling() && !shift {
         stop(m);
         return;
     }
+    if m.tape.rec_held && !shift && matches!(l.armed, Some((_, false))) && l.state == STOPPED {
+        record::record_now(m);
+        return;
+    }
     m.tape.wind = None;
     m.tape.wind_latched = false;
+    record::started(m);
     send(m, TapeCmd::Play { reverse: shift });
     let way = if shift { " backwards" } else { "" };
     match l.armed {
@@ -187,12 +217,14 @@ fn play(m: &mut Model, shift: bool) {
         _ => {
             m.tape.live.state = PLAYING;
             m.status = format!("Playing{way} from {}", clock(l.head));
+            flash(m, format!("PLAYING{}", way.to_uppercase()));
         }
     }
 }
 
 fn stop(m: &mut Model) {
     m.tape.stop_down = true;
+    m.tape.stop_at = m.now;
     let l = m.tape.live;
     if l.rolling() || l.recording.is_some() || l.armed.is_some() || m.tape.wind.is_some() {
         send(m, TapeCmd::Stop);
@@ -210,6 +242,16 @@ fn stop(m: &mut Model) {
             Some(why) => why,
             None => format!("Stopped at {}; << now goes to the start", clock(l.head)),
         };
+        if l.recording.is_some() {
+            m.tape.flash = None;
+        } else if l.state == PLAYING {
+            flash(m, "STOPPED");
+            record::stopped_unrecorded(m);
+        } else if l.armed.is_some() && l.state != COUNT_IN {
+            flash(m, "DISARMED");
+        } else {
+            flash(m, "STOPPED");
+        }
         return;
     }
     m.tape.stop_latched = true;
@@ -225,6 +267,12 @@ fn jump(m: &mut Model, end: bool) {
     m.tape.live.head = to;
     m.status =
         if end { format!("At the end of the last take, {}", clock(to)) } else { "At the start of the tape".into() };
+    flash(m, if end { "AT THE END" } else { "AT THE START" });
+}
+
+/// STOP is held, or was just pressed: the arrows jump to the start or end in any mode.
+pub(super) fn stop_jump(m: &Model) -> bool {
+    m.tape.stop_down || m.tape.stop_latched && m.now - m.tape.stop_at < 3.0
 }
 
 /// << and >> in tape mode: wind while held (a tap keeps winding), jump after STOP, move the
@@ -260,10 +308,26 @@ pub(super) fn arrow(m: &mut Model, dir: i8, shift: bool) {
     m.tape.wind = Some((dir, m.now));
     m.tape.wind_latched = false;
     m.status = if dir < 0 { "Rewinding" } else { "Winding forward" }.to_string() + " (a tap keeps it going)";
+    flash(m, if dir < 0 { "REWIND" } else { "FORWARD" });
 }
 
 /// Keys 1-8 in tape mode.
 pub(super) fn trick(m: &mut Model, i: usize, shift: bool) {
+    trick_press(m, i, shift);
+    let l = m.tape.live;
+    let word = match i {
+        0 => "LOOP IN".into(),
+        1 => "LOOP OUT".into(),
+        2 if l.looping => "LOOP ON".into(),
+        2 => "LOOP OFF".into(),
+        3 => if l.brk || m.tape.pressed[3].is_some() { "BREAK" } else { "BREAK OFF" }.to_string(),
+        4 => if m.tape.pressed[4].is_some() { "REVERSE" } else { "REVERSE OFF" }.to_string(),
+        _ => format!("KEY {}: LATER", i + 1),
+    };
+    flash(m, word);
+}
+
+fn trick_press(m: &mut Model, i: usize, shift: bool) {
     let l = m.tape.live;
     let head = l.head;
     match i {
@@ -432,6 +496,15 @@ fn edit(m: &mut Model, c: Control, shift: bool) {
         tracks_changed(m);
     }
     m.status = text;
+    let word = match (c, shift) {
+        _ if !changed => "NOTHING DONE",
+        (Control::Lift, true) => "LIFTED ALL",
+        (Control::Lift, _) => "LIFTED",
+        (Control::Drop, _) => "DROPPED",
+        (Control::Split, false) => "SPLIT",
+        _ => "JOINED",
+    };
+    flash(m, word);
 }
 
 fn undo(m: &mut Model, redo: bool) {
@@ -453,6 +526,7 @@ fn undo(m: &mut Model, redo: bool) {
     } else {
         format!("{name} done; Ctrl+Shift+Z redoes it")
     };
+    flash(m, if redo { "REDONE" } else { "UNDONE" });
 }
 
 /// The encoders in tape mode.
@@ -504,6 +578,7 @@ pub(super) fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
             m.tape.speed = next;
             send(m, TapeCmd::Speed(next));
             m.status = format!("Speed {}", percent(next));
+            flash(m, format!("SPEED {}", percent(next)));
         }
         _ => {
             let d = if shift { 0.01 } else { 0.02 };
@@ -511,6 +586,7 @@ pub(super) fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
             let lv = m.tape.level;
             send(m, TapeCmd::Level(lv));
             m.status = format!("Record level {:.0}%", lv * 100.0);
+            flash(m, format!("REC LEVEL {:.0}%", lv * 100.0));
         }
     }
 }
@@ -550,6 +626,7 @@ pub(super) fn t_key(m: &mut Model, i: usize, shift: bool) {
         m.tape.live.armed = Some((i, still));
     }
     m.status = format!("Track {}: REC records onto it, LIFT, DROP and SPLIT edit it", i + 1);
+    flash(m, format!("TRACK {}", i + 1));
     m.changed();
 }
 

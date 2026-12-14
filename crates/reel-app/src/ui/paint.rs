@@ -91,6 +91,12 @@ impl Pen<'_> {
         self.painter.galley(pos, galley, color);
     }
 
+    /// Whether `text` fits `rect` in `max_rows` at the smallest size `text` shrinks to.
+    pub fn fits(&self, rect: Rect, text: &str, max_rows: usize) -> bool {
+        let g = self.painter.layout(text.to_string(), FontId::proportional(MIN_SIZE), Color32::WHITE, rect.width());
+        g.rows.len() <= max_rows && g.size().y <= rect.height() + 0.5 && g.size().x <= rect.width() + 0.5
+    }
+
     pub fn button(&mut self, r: Rect, label: &str, fill: Color32, text: Color32, unit: f32) {
         self.painter.rect_filled(r, CornerRadius::same(6), fill);
         let rows = if label.contains(' ') { 2 } else { 1 };

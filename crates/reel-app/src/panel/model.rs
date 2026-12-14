@@ -304,8 +304,12 @@ impl Model {
             Control::Sound(i) => self.sound_key_down(i.min(7), shift),
             Control::OctaveDown | Control::OctaveUp if super::sequencer::arrow(self, c == Control::OctaveUp, shift) => {
             }
-            Control::OctaveDown if self.mode == Mode::Tape => tape_keys::arrow(self, -1, shift),
-            Control::OctaveUp if self.mode == Mode::Tape => tape_keys::arrow(self, 1, shift),
+            Control::OctaveDown if self.mode == Mode::Tape || tape_keys::stop_jump(self) => {
+                tape_keys::arrow(self, -1, shift)
+            }
+            Control::OctaveUp if self.mode == Mode::Tape || tape_keys::stop_jump(self) => {
+                tape_keys::arrow(self, 1, shift)
+            }
             Control::OctaveDown => self.octave_by(-1),
             Control::OctaveUp => self.octave_by(1),
             Control::Encoder(super::types::VOLUME) => {
@@ -400,6 +404,9 @@ impl Model {
             return;
         }
         self.overlay = None;
+        if self.sampling.is_some() {
+            super::sampling::close(self);
+        }
         super::sequencer::close_screens(self);
         self.mixer.path = false;
         self.mode = m;
@@ -634,6 +641,7 @@ impl Model {
                 return;
             }
         }
+        super::record::note(self);
         let velocity = self.velocity(source, position);
         let sounded = self.send(Command::NoteOn { note, velocity });
         self.held.push((source, note));
@@ -709,6 +717,7 @@ impl Model {
         match e {
             MidiEvent::NoteOff { note, .. } if self.seq.entering => super::sequencer::entered(self, note),
             MidiEvent::NoteOn { note, velocity, .. } => {
+                super::record::note(self);
                 super::sequencer::start_entry(self, self.shift());
                 self.played = true;
                 self.last_note = Some((note, velocity as f32 / 127.0));

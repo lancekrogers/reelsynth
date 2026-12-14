@@ -35,6 +35,9 @@ pub fn draw(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32, badge: Option
             _ => c.label(),
         };
         pen.button(r, &label, fill, text, l.unit);
+        if v.pulse.contains(&c) {
+            super::banner::pulse_rect(pen.painter, r, v.time);
+        }
     }
     display(pen, l, v);
     pen.painter.rect_filled(l.readout, CornerRadius::same(6), SCREEN);
@@ -125,6 +128,9 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
         pictures::lanes(pen.painter, l.lanes(), t);
     } else if pic.height() > 20.0 {
         pictures::draw(pen.painter, pic, v, l.unit);
+    }
+    if let Some(b) = &v.banner {
+        super::banner::draw(pen, inner, b, l.unit, v.time);
     }
     if l.grid() {
         return;

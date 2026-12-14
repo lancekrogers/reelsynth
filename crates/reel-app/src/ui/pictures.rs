@@ -351,6 +351,11 @@ pub fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
                 p.rect_stroke(take, 2.0, Stroke::new(1.5, TEXT), egui::StrokeKind::Inside);
             }
         }
+        if let Some((_, a, b)) = t.growing.filter(|g| g.0 == k) {
+            let take =
+                Rect::from_min_max(pos2(x(a), lane.top() + 3.0), pos2(x(b).max(x(a) + 3.0), lane.bottom() - 3.0));
+            p.rect_filled(take, 2.0, super::banner::REC_RED);
+        }
     }
     if (0.0..=1.0).contains(&t.head) {
         let h = x(t.head).clamp(r.left() + 2.0, r.right() - 2.0);

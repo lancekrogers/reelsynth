@@ -4,6 +4,7 @@
 pub mod browser;
 mod coach;
 mod controllers;
+pub mod ease;
 pub mod export;
 mod hardware;
 mod lists;
@@ -14,6 +15,7 @@ mod model;
 mod modules;
 pub mod naming;
 mod params;
+pub mod record;
 mod sampler;
 mod sampling;
 mod screens;
