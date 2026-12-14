@@ -2,7 +2,7 @@ use super::lists::ListRow;
 use super::model::{Model, TouchVelocity};
 use super::takeover::Takeover;
 use super::types::Overlay;
-use reel_audio::OutputOptions;
+use reel_audio::{DeviceEntry, OutputOptions};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
@@ -23,6 +23,14 @@ pub enum Row {
     Refresh,
     Close,
 }
+
+/// Seconds between looks at the MIDI inputs while one is chosen.
+pub const MIDI_LOOK: f64 = 1.0;
+
+/// Seconds before the same kept-out channel is said again.
+const IGNORED_AGAIN: f64 = 5.0;
+
+const MIDI_MISSING: &str = "the chosen MIDI input is not connected";
 
 pub const BUFFERS: [Option<u32>; 7] = [None, Some(64), Some(128), Some(256), Some(512), Some(1024), Some(2048)];
 
@@ -232,6 +240,82 @@ fn channel_text(c: Option<u8>) -> String {
     c.map_or("every channel".into(), |c| (c + 1).to_string())
 }
 
+/// What the status says when a note arrives on a channel other than the one chosen.
+pub fn ignored_text(m: &Model, channel: u8) -> String {
+    let listening = channel_text(midi_channel(m));
+    format!("MIDI on channel {} ignored: listening on {listening}. MENU, Settings, MIDI channel", channel + 1)
+}
+
+/// Says a note was kept out, once for a run of notes on the same channel.
+pub fn tell_ignored(m: &mut Model, channel: u8) {
+    if m.midi_told.is_some_and(|(c, t)| c == channel && (0.0..IGNORED_AGAIN).contains(&(m.now - t))) {
+        return;
+    }
+    m.midi_told = Some((channel, m.now));
+    m.status = ignored_text(m, channel);
+}
+
+/// A MIDI port's name without the address the system gave it this time ("24:0" on Linux), so
+/// a keyboard is known again when it comes back at another address.
+pub fn port_name(label: &str) -> &str {
+    let label = label.trim();
+    let label = match label.rfind(" [") {
+        Some(i) if label.ends_with(']') => &label[..i],
+        _ => label,
+    };
+    match label.rsplit_once(' ') {
+        Some((name, addr)) if is_address(addr) => name.trim_end(),
+        _ => label,
+    }
+}
+
+fn is_address(s: &str) -> bool {
+    let digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
+    s.split_once(':').is_some_and(|(a, b)| digits(a) && digits(b))
+}
+
+/// The chosen MIDI input as listed now: the port at its id if it is the same keyboard, else the
+/// same keyboard at another id. Another keyboard at its old id is never taken for it.
+fn find_chosen<'a>(list: &'a [DeviceEntry], id: &str, label: Option<&str>) -> Option<&'a DeviceEntry> {
+    let want = label.map(port_name);
+    let same = |d: &&DeviceEntry| want.is_none_or(|w| port_name(&d.label) == w);
+    list.iter().find(|d| d.id == id && same(d)).or_else(|| want.and_then(|_| list.iter().find(same)))
+}
+
+/// Follows the chosen MIDI keyboard being unplugged and plugged in again, every MIDI_LOOK
+/// seconds: closed when it goes, opened again when it is back, at whatever address it gets.
+pub fn follow_midi(m: &mut Model) {
+    if m.midi_looked.is_some_and(|t| (0.0..MIDI_LOOK).contains(&(m.now - t))) {
+        return;
+    }
+    m.midi_looked = Some(m.now);
+    let Some(id) = m.settings.get("midi.input").filter(|v| *v != "off").map(str::to_string) else { return };
+    let Ok(list) = m.host.list_midi() else { return };
+    let label = m.settings.get("midi.label").map(str::to_string);
+    let name = label.as_deref().map_or(id.as_str(), port_name).to_string();
+    let open = matches!(m.midi, Some(Ok(_)));
+    match find_chosen(&list, &id, label.as_deref()).cloned() {
+        None if open => {
+            m.host.close_midi();
+            m.midi = Some(Err(MIDI_MISSING.into()));
+            m.status = format!("MIDI keyboard {name} unplugged; it plays again when it is back");
+        }
+        None => {}
+        Some(d) if open && d.id == id => {}
+        Some(d) => {
+            if d.id != id {
+                m.settings.set("midi.input", Some(&d.id));
+                m.settings.set("midi.label", Some(&d.label));
+                m.changed();
+            }
+            apply_midi(m);
+            if let Some(Ok(name)) = &m.midi {
+                m.status = format!("MIDI keyboard: {name}; play it");
+            }
+        }
+    }
+}
+
 pub fn apply_midi(m: &mut Model) {
     m.midi = match m.settings.get("midi.input").filter(|v| *v != "off").map(str::to_string) {
         None => {
@@ -269,12 +353,18 @@ pub fn activate(m: &mut Model, i: usize) {
             };
         }
         Row::Midi(id) => {
+            let other = m.settings.get("midi.input") != Some(id.as_deref().unwrap_or("off"));
+            let reset = other && id.is_some() && midi_channel(m).is_some();
+            if reset {
+                m.settings.set("midi.channel", Some("all"));
+            }
             m.settings.set("midi.input", Some(id.as_deref().unwrap_or("off")));
             m.settings.set("midi.label", id.as_ref().map(|_| r.label.as_str()));
             apply_midi(m);
+            let every = if reset { "; listening on every channel" } else { "" };
             m.status = match &m.midi {
                 None => "MIDI input off".into(),
-                Some(Ok(name)) => format!("MIDI keyboard: {name}; play it"),
+                Some(Ok(name)) => format!("MIDI keyboard: {name}{every}; play it"),
                 Some(Err(e)) => format!("MIDI: {e}"),
             };
         }
