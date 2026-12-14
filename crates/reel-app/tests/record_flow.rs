@@ -204,7 +204,12 @@ fn a_take_made_on_the_synth_screen_is_found_from_the_start_and_plays_back() {
         g.seconds(2.2);
         notes(&mut g, Via::Mouse, 0.8);
         g.press(Control::Stop);
-        g.seconds(0.4);
+        for _ in 0..50 {
+            if g.view().banner.is_some_and(|b| b.title.starts_with("RECORDED")) {
+                break;
+            }
+            g.seconds(0.1);
+        }
         assert_eq!(g.app.panel.model.mode, Mode::Synth);
         assert!(banner(&g).1.contains("TAPE then <<"), "{:?}", banner(&g));
         g.press(Control::OctaveDown);
