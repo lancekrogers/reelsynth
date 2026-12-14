@@ -65,12 +65,25 @@ fn found(text: &[u8], avoid: &[(usize, u64)]) -> Vec<usize> {
                 h = h.wrapping_mul(BASE).wrapping_add(u64::from(low[i + len - 1]));
             }
             let edges = (i == 0 || !word(i - 1)) && !word(i + len);
-            if edges && want.contains(&mix(h ^ len as u64)) {
+            if edges && want.contains(&mix(h ^ len as u64)) && (len > SHORT || text_like(&low, i, len)) {
                 hits.push(i);
             }
         }
     }
     hits
+}
+
+/// Names this long or shorter are only counted in a line that reads as text.
+const SHORT: usize = 4;
+
+/// The line around `at`: the name alone, or with a space, or with at least six letters and
+/// spaces. Machine code spells short names among symbols; words do not.
+fn text_like(low: &[u8], at: usize, len: usize) -> bool {
+    let start = low[..at].iter().rposition(|b| *b == b'\n').map_or(0, |p| p + 1);
+    let end = low[at..].iter().position(|b| *b == b'\n').map_or(low.len(), |p| at + p);
+    let line = &low[start..end];
+    let letters = line.iter().filter(|b| b.is_ascii_alphabetic() || **b == b' ').count();
+    line.len() == len || line.contains(&b' ') || letters >= 6
 }
 
 fn context(text: &[u8], at: usize) -> String {
@@ -94,6 +107,17 @@ fn the_digest_search_finds_a_planted_name_as_a_whole_word_in_any_case() {
     for (len, _) in AVOID {
         assert!((3..=22).contains(&len));
     }
+}
+
+#[test]
+fn a_short_name_counts_alone_or_in_words_but_not_among_machine_code() {
+    let planted = [digest("qvx")];
+    assert!(found(b"tP=\\qvX\n", &planted).is_empty(), "symbols round a short name are machine code");
+    assert_eq!(found(b"ab\nQVX\ncd", &planted), vec![3], "a short name as its own string");
+    assert_eq!(found(b"made for the qvx look\n", &planted), vec![13], "a short name in a sentence");
+    assert!(found(b"x=qvx;y\n", &planted).is_empty(), "a short name between symbols");
+    let long = [digest("qvxwz")];
+    assert_eq!(found(b"tP=\\qvxwz\n", &long), vec![4], "longer names match anywhere as words");
 }
 
 fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
