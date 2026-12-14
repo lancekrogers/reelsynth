@@ -27,7 +27,8 @@ is the same press; what the app adds sits beside it and moves no key.
 | --- | --- | --- |
 | Settings | SHIFT then the output key (COM) | the same; also MENU, then Settings |
 | Mixdowns | the output key | the same; also MENU, then Mixdowns |
-| Pick a track, record | T1-T4; REC held and PLAY records at once; SHIFT then REC arms, and PLAY then counts in | T1-T4; REC (held or tapped) or SHIFT then REC arms, and PLAY starts: after a count-in while the count-in is on (MENU), at once when it is off |
+| Pick a track, record | T1-T4; REC held and PLAY records at once; REC held while playing records; SHIFT then REC arms, and PLAY then counts in | the same; also REC tapped arms and PLAY or REC again counts in (MENU switches the count-in off); REC while the tape plays records from there |
+| Go to the start | STOP with << (the older model's guide) | the same, held or tapped one after the other, from any screen |
 | Undo, redo a tape edit | TAPE held with << or >> | the same, or TAPE tapped in tape mode, then << or >>; also MENU, Ctrl or Cmd+Z |
 | Tape browser | SHIFT then TAPE | the same; also MENU, then Tapes |
 | Erase a track | in the tape browser | MENU, then "Erase a track" |
@@ -115,8 +116,8 @@ loads the file. A file that cannot be read is listed and says why.
 
 Test: `walk_tape.rs` `record_four_tracks_fix_one_change_speed_and_loop`. Pictures: `walk-tape`.
 
-1. Press TAPE. T1 picks track 1 and REC arms it.
-2. Press PLAY. The count-in sounds, then recording starts: play keys.
+1. Press TAPE. T1 picks track 1 and REC arms it: the display says ARMED - TRACK 1.
+2. Press PLAY. The count-in sounds and shows large, then recording starts: play keys.
 3. Press STOP: the take is stored. Press << to go back to the start and listen.
 4. Do the same for tracks 2, 3 and 4, each with a different sound.
 5. Slow the tape down.
@@ -126,6 +127,25 @@ Test: `walk_tape.rs` `record_four_tracks_fix_one_change_speed_and_loop`. Picture
 
 Proven: what the tape plays matches what an offline render of the same edits gives, sample for
 sample.
+
+## Recording from every hand, in both layouts
+
+Tests: `record_flow.rs`. Pictures: `record-flow`, at 1280x800 and 800x480, of each state.
+
+Each case runs through the window's own passes with the tape's workers on their own threads, by
+mouse, touch and the computer's keys, and reads the tape back afterwards:
+
+- REC, then PLAY: armed, the count-in, recording, and the take's length after STOP.
+- REC held with PLAY, and REC held while a key is played: recording starts at once.
+- REC twice: the count-in, then recording; with the setting off, the second REC disarms.
+- PLAY, then REC: the display says the tape is not recording until REC records from there.
+- PLAY with no track armed and keys played: STOP says nothing was recorded, and why.
+- Record level 0, a sampler with nothing sampled, no output: each is named after STOP.
+- Recording on the synth screen, then STOP and the left arrow: the take plays back.
+- The input key opened and closed, or left by another mode: the keys still sound and record.
+- A MIDI keyboard's notes are recorded.
+- Every tape press (play, stop, loop, speed, track, lift, drop, split, undo, redo) is
+  confirmed in large words.
 
 ## 6. Run a sequencer and record it to tape
 

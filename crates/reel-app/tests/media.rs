@@ -145,10 +145,11 @@ fn steps(dir: &Path) {
     record_track(&mut g, 1, 3, &[7, 9, 7, 4]);
     record_track(&mut g, 2, 6, &[-5, -3, 0]);
     record_track(&mut g, 3, 1, &[12, 14, 16, 14]);
+    g.seconds(2.0);
     still(&mut g, &dir.join("5-four-tracks.png"));
     g.press(Control::Mode(Mode::Mixer));
     g.press(Control::Play);
-    g.seconds(1.0);
+    g.seconds(2.0);
     still(&mut g, &dir.join("6-mixer.png"));
     g.press(Control::Stop);
 }

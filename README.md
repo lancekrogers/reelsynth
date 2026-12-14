@@ -52,12 +52,16 @@ its sound is [docs/media/first-song.mp4](docs/media/first-song.mp4).</sub>
 
    <img src="assets/steps/2-tape.png" alt="Tape mode on track 1" width="640">
 
-3. Press REC (the red dot). The top line says track 1 is armed.
+3. Press REC (the red dot). The display says ARMED - TRACK 1 in large letters, and PLAY pulses:
+   it is the next key to press. REC works the same from any screen.
 
    <img src="assets/steps/3-armed.png" alt="Track 1 armed" width="640">
 
-4. Press PLAY. Four clicks count you in, then everything you play is recorded. STOP ends it;
-   STOP, then the left arrow, goes back to the start.
+4. Press PLAY (or REC again). The display counts four clicks, then shows REC with the time on
+   tape: everything you play is recorded. STOP ends it, and the display says how long the take
+   is, or exactly why nothing was recorded. STOP, then the left arrow, goes back to the start;
+   PLAY plays it. To record at once with no count-in, as on the hardware, hold REC and press
+   PLAY, or hold REC and play a key.
 
    <img src="assets/steps/4-recording.png" alt="Recording track 1" width="640">
 
@@ -118,7 +122,9 @@ key, lift, drop and split, record, play and stop, the arrows and SHIFT, and the 
 fourteen white keys from F to E. The presses are the guide's: T1 to T4 per mode; SHIFT then T1,
 T3 or T4 for the engine, effect and modulator choosers; the tape's tricks on 1 to 8 (loop in,
 loop out, loop, break, reverse); SHIFT then TAPE for the tapes; the tape key with the arrows to
-undo and redo; SHIFT then REC to arm and PLAY to count in; SHIFT then LIFT for all tracks;
+undo and redo; REC held with PLAY, or REC held while you play a key, to record at once; SHIFT
+then REC to arm and PLAY to count in; STOP then an arrow to go to the start or the end of the
+last take, from any screen; SHIFT then LIFT for all tracks;
 SHIFT then PLAY to play backwards; SHIFT then T1 to T4 on the mixer to mute; the output key for
 mixdowns and SHIFT with it for settings; the metronome key for tempo with tap presses.
 
@@ -129,10 +135,20 @@ after the other, so one mouse pointer does everything: SHIFT then a key, the tap
 arrow. Undo steps are named. Holding help shows each key's name. The computer keyboard follows
 the panel's rows. The settings page switches to the studio look.
 
+The display says in large words what the tape is doing (ARMED - TRACK 1, the count-in, REC with
+the time on tape, PLAYING - NOT RECORDING), the key to press next pulses, and every tape press
+is confirmed for a moment; after STOP it says how long the take is or why nothing was recorded.
+Where the guide gives a press no job, it has one here: REC tapped alone arms, REC again while
+armed starts recording (a setting under "Added to the hardware's presses", on), and REC while
+the tape plays records from there at once. One addition changes what a key does, so it starts
+off: with "Armed: a key starts recording" on, the first note played while armed and stopped
+starts the recording. Leaving the input screen without sampling anything gives the sound back
+its engine.
+
 **Not here yet, or different.** SHIFT with the arrows moves the loop instead of jumping between
 beat markers; SHIFT then STOP (grid resolution), SHIFT then DROP (merge drop), chop and the two
-memories (keys 6 to 8) are later. SHIFT then help opens MENU rather than a built-in guide. REC
-held with PLAY counts in like REC tapped (the count-in is a MENU setting). The input key with
+memories (keys 6 to 8) are later. SHIFT then help opens MENU rather than a built-in guide. The count-in
+is switched in MENU (on the hardware in its settings). The input key with
 SHIFT lists WAV files rather than an input screen. Only three of the engines, three effects,
 three modulators and two sequencers are built; `PARITY.md` lists every behaviour with its status
 and the test that proves it. In a narrow window (portrait) the same keys are drawn in the
@@ -172,8 +188,11 @@ then Settings, tap the output you listen through, then tap it again. Check the v
 the master out on the mixer's T4): 80 is as mixed, 0 is silent. SHIFT then the mixer key shows
 the sound path from the keys to the output and names any level at zero in red.
 
-**Nothing recorded.** A track records only while armed and playing: T1 to T4, then REC (the top
-line says "armed"), then PLAY, and the take ends at STOP. If the top line says the record level
+**Nothing recorded.** A track records only while armed and playing: T1 to T4, then REC (the
+display says ARMED), then PLAY, and the take ends at STOP. PLAY alone plays the tape without
+recording, and the display says PLAYING - NOT RECORDING; REC then records from there. After STOP
+the display names what went wrong: no track armed, the record level at 0, or a sound that makes
+no sound (a sampler with nothing sampled). If the top line says the record level
 is 0, turn the orange encoder up on the tape screen. Recording adds to what is on the track; the
 coach says so before it starts. For sampling, the input is chosen once in Settings, and a take
 that holds nothing says why (no input, level zero, or nothing above the threshold).
