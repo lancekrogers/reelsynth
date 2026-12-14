@@ -29,9 +29,9 @@ fn each_screen_names_its_four_encoders() {
     press(&mut m, Control::T(2));
     assert_eq!(View::of(&m).encoders.iter().filter(|e| !e.dead).count(), 4);
     press(&mut m, Control::Mode(Mode::Tape));
-    assert_eq!(names(&m), ["scrub", "zoom", "speed", "record level"]);
+    assert_eq!(names(&m), ["scrub", "loop out", "speed", "record level"]);
     press(&mut m, Control::Shift);
-    assert_eq!(names(&m), ["slide take", "zoom", "speed steps", "record level"]);
+    assert_eq!(names(&m), ["slide take", "loop in", "speed steps", "record level"]);
     press(&mut m, Control::Shift);
     press(&mut m, Control::Mode(Mode::Mixer));
     assert_eq!(names(&m), ["track 1", "track 2", "track 3", "track 4"]);

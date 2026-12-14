@@ -478,37 +478,40 @@ pub fn readout(m: &Model) -> String {
     parts.join("  ")
 }
 
+fn point(p: Option<i64>) -> String {
+    p.map_or("not set".into(), |p| clock(p as f64))
+}
+
 /// The four encoders in tape mode.
 pub fn encoders(m: &Model, shift: bool) -> [Encoder; 4] {
     let t = &m.tape;
-    let span = ZOOMS[t.zoom];
     let rows = [
         (("scrub", clock(t.live.head)), ("slide take", format!("track {}", track(m) + 1))),
-        (("zoom", format!("{span:.0} s")), ("zoom", format!("{span:.0} s"))),
+        (("loop out", point(t.live.loop_out)), ("loop in", point(t.live.loop_in))),
         (("speed", percent(t.speed)), ("speed steps", percent(t.speed))),
         (("record level", format!("{:.0}%", t.level * 100.0)), ("record level", format!("{:.0}%", t.level * 100.0))),
     ];
     let helps = [
         "moves the tape; with SHIFT it slides the take under the head",
-        "how much tape the screen shows",
+        "where the loop ends; with SHIFT where it starts; tap it to show more or less tape",
         "tape speed and pitch, a quarter semitone a step; with SHIFT: octaves, fifths and fourths",
         "how loud the keys go onto the tape (heard at this level while a track is armed)",
     ];
     let positions = [
         (t.live.head / t.tape.capacity.max(1) as f64) as f32,
-        t.zoom as f32 / (ZOOMS.len() - 1) as f32,
+        t.live.loop_out.map_or(0.0, |p| p as f64 / t.tape.capacity.max(1) as f64) as f32,
         ((t.speed.log2() + 2.0) / 4.0) as f32,
         t.level,
     ];
     std::array::from_fn(|i| {
         let (main, alt) = rows[i].clone();
-        let (now, other) = if shift && i != 1 && i != 3 { (alt, main) } else { (main, alt) };
+        let (now, other) = if shift && i != 3 { (alt, main) } else { (main, alt) };
         Encoder {
             hue: Hue::ALL[i],
             name: now.0.into(),
             value: now.1,
             position: positions[i].clamp(0.0, 1.0),
-            other: (i == 0 || i == 2).then(|| (other.0.into(), other.1)),
+            other: (i < 3).then(|| (other.0.into(), other.1)),
             dead: false,
             help: helps[i].into(),
         }

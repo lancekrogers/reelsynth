@@ -239,6 +239,8 @@ pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
 pub fn encoder_press(m: &mut Model, i: usize) {
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
+    } else if i == 1 && m.mode == super::types::Mode::Tape {
+        super::tape_keys::zoom(m);
     } else if super::sampler::zoom(m, i) {
     } else if i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
         let mut synced = false;

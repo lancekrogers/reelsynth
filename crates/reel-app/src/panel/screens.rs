@@ -51,7 +51,7 @@ pub fn row(mode: Mode, page: usize) -> Row {
         (Mode::Synth | Mode::Drum, 2) => Row { main: params(Param::Effect), shifted: None },
         (Mode::Synth | Mode::Drum, _) => Row { main: params(Param::Modulator), shifted: None },
         (Mode::Tape, _) => Row {
-            main: ["scrub", "zoom", "speed", "record level"].map(|name| Slot::Dead { name, why: "tape mode" }),
+            main: ["scrub", "loop out", "speed", "record level"].map(|name| Slot::Dead { name, why: "tape mode" }),
             shifted: None,
         },
         (Mode::Mixer, p) => {

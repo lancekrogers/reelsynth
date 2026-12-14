@@ -63,6 +63,11 @@ pub enum TapeCmd {
         start: i64,
         end: i64,
     },
+    /// Sets the loop points, leaving the loop on or off as it is.
+    LoopPoints {
+        start: Option<i64>,
+        end: Option<i64>,
+    },
     /// Moves both loop points (and the head, while looping) by this many frames.
     LoopMove(i64),
     Break(bool),
@@ -341,6 +346,10 @@ impl Transport {
             TapeCmd::LoopSet { start, end } => {
                 self.set_loop(Some(start), Some(end));
                 self.looping = self.loop_len() > 0;
+                self.enter_loop();
+            }
+            TapeCmd::LoopPoints { start, end } => {
+                self.set_loop(start, end);
                 self.enter_loop();
             }
             TapeCmd::LoopMove(d) => self.move_loop(d),

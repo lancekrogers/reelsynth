@@ -554,10 +554,7 @@ pub(super) fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
             let to = (m.tape.live.head + steps as f64 * step).clamp(0.0, m.tape.tape.capacity as f64);
             m.status = format!("Tape to {}", clock(to));
         }
-        1 => {
-            m.tape.zoom = (m.tape.zoom as i32 + steps).clamp(0, ZOOMS.len() as i32 - 1) as usize;
-            m.status = format!("The screen shows {:.0} s of tape", ZOOMS[m.tape.zoom]);
-        }
+        1 => loop_point(m, steps as f64 * step, shift),
         2 => {
             let s = m.tape.speed;
             let next = if shift {
@@ -590,6 +587,29 @@ pub(super) fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
             flash(m, format!("REC LEVEL {:.0}%", lv * 100.0));
         }
     }
+}
+
+/// The ochre encoder: moves the loop out point, or with SHIFT the loop in point, starting
+/// from the head when the point is not set yet.
+fn loop_point(m: &mut Model, by: f64, inner: bool) {
+    let l = m.tape.live;
+    let cap = m.tape.tape.capacity;
+    let head = l.head.round() as i64;
+    let moved = |p: Option<i64>| (p.unwrap_or(head) + by.round() as i64).clamp(0, cap);
+    let (start, end) = if inner { (Some(moved(l.loop_in)), l.loop_out) } else { (l.loop_in, Some(moved(l.loop_out))) };
+    send(m, TapeCmd::LoopPoints { start, end });
+    m.tape.live.loop_in = start;
+    m.tape.live.loop_out = end;
+    let (word, at) = if inner { ("loop in", start) } else { ("loop out", end) };
+    let at = clock(at.unwrap_or(0) as f64);
+    m.status = format!("The {word} point is at {at}; key 3 turns the loop on and off");
+    flash(m, format!("{} {at}", word.to_uppercase()));
+}
+
+/// A tap on the ochre encoder in tape mode: how much tape the screen shows.
+pub(super) fn zoom(m: &mut Model) {
+    m.tape.zoom = (m.tape.zoom + 1) % ZOOMS.len();
+    m.status = format!("The screen shows {:.0} s of tape; tap again for more or less", ZOOMS[m.tape.zoom]);
 }
 
 /// SHIFT then TAPE: the next T key erases its track.
