@@ -55,6 +55,7 @@ fn with_recording(tmp: &TempDir, host: &FakeHost) -> reel_app::ui::Panel {
 }
 
 /// Filled meshes and how many triangles each has.
+#[cfg(not(feature = "release"))]
 fn meshes(shapes: &[Shape]) -> Vec<usize> {
     shapes
         .iter()
