@@ -1,5 +1,8 @@
 //! The mixer's strips: a needle meter per track that rests at the left when the track is silent
 //! and swings with its level, the pan between L and R, and the level as a large number.
+//! These are the hardware layout's; the studio look keeps its bar meters and faders.
+
+#![cfg(not(feature = "release"))]
 
 mod common;
 use common::*;
