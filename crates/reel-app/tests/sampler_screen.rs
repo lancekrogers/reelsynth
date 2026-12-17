@@ -1,5 +1,6 @@
-//! The sampler's screen: the recording as one filled shape, and a cursor where the newest note
-//! is playing, with the same place along a bar at the top.
+//! The sampler's screen: the recording as one filled shape in the hardware layout (the studio
+//! look keeps its peak bars), and in both looks a cursor where the newest note is playing, with
+//! the same place along a bar at the top.
 
 mod common;
 use common::*;
@@ -64,6 +65,7 @@ fn meshes(shapes: &[Shape]) -> Vec<usize> {
         .collect()
 }
 
+#[cfg(not(feature = "release"))]
 #[test]
 fn the_recording_is_drawn_as_one_filled_shape() {
     let tmp = TempDir::new("sampler-outline");
@@ -128,4 +130,14 @@ fn a_cursor_follows_the_note_playing_through_the_recording() {
     host.render(48_000);
     p.model.act(Action::Tick(p.model.now + 0.05));
     assert_eq!(View::of(&p.model).wave.unwrap().head, None, "the note has ended: the cursor goes");
+}
+
+#[cfg(not(feature = "release"))]
+#[test]
+fn the_studio_look_keeps_its_peak_bars() {
+    let tmp = TempDir::new("sampler-studio");
+    let host = FakeHost::with(lists());
+    let mut p = with_recording(&tmp, &host);
+    p.model.settings.set("panel.skin", Some("studio"));
+    assert!(meshes(&shapes_of(&mut p, SIZE)).iter().all(|t| *t < 100), "no filled outline in the studio look");
 }

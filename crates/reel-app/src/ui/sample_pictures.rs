@@ -34,7 +34,16 @@ pub fn draw(p: &Painter, r: Rect, w: &WaveView, unit: f32) {
     let mid = wave.center().y;
     p.line_segment([pos2(wave.left(), mid), pos2(wave.right(), mid)], Stroke::new(1.0, DIM.gamma_multiply(0.5)));
     let col = if w.meter.is_some_and(|m| m.2) { WARN } else { TEXT };
-    p.add(outline(wave, &w.peaks, col));
+    if super::paint::hardware() {
+        p.add(outline(wave, &w.peaks, col));
+    } else {
+        let n = w.peaks.len().max(1) as f32;
+        for (i, v) in w.peaks.iter().enumerate() {
+            let px = wave.left() + (i as f32 + 0.5) / n * wave.width();
+            let h = v.sqrt() * wave.height() * 0.48;
+            p.line_segment([pos2(px, mid - h.max(0.5)), pos2(px, mid + h.max(0.5))], Stroke::new(1.5, col));
+        }
+    }
     let flag = (wave.height() / 6.0).clamp(6.0, 12.0);
     for (i, (f, h)) in w.markers.iter().enumerate() {
         if shown(*f) {
