@@ -5,7 +5,7 @@ use super::paint::{ARMED, DIM, KEY, TEXT, WARN, hue};
 use crate::panel::Hue;
 use crate::panel::mixer::{MixerView, Stage};
 use egui::{Align2, Color32, FontId, Painter, Rect, Shape, Stroke, pos2, vec2};
-use reel_dsp::mix::{EQ_HZ, EQ_RANGE_DB, MAX_LEVEL, UNITY_LEVEL};
+use reel_dsp::mix::{EQ_HZ, EQ_RANGE_DB, MAX_LEVEL};
 
 /// Meters show -48 dB to +6 dB.
 const FLOOR_DB: f32 = -48.0;
@@ -52,22 +52,20 @@ fn strips(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
     let name_h = unit * 0.9;
     let w = r.width() / 5.0;
     for (i, s) in v.strips.iter().enumerate() {
-        let col = hue(Hue::ALL[i]);
+        let col = if s.mute { DIM } else { hue(Hue::ALL[i]) };
         let x0 = r.left() + w * i as f32;
-        let body = Rect::from_min_max(pos2(x0 + w * 0.12, r.top() + name_h), pos2(x0 + w * 0.88, r.bottom() - name_h));
-        let m = Rect::from_min_max(body.min, pos2(body.left() + body.width() * 0.32, body.bottom()));
-        meter(p, m, s.meter, if s.mute { DIM } else { col });
-        let fader = Rect::from_min_max(pos2(body.right() - body.width() * 0.4, body.top()), body.max);
-        p.rect_filled(Rect::from_center_size(fader.center(), vec2(3.0, fader.height())), 1.0, KEY);
-        let y = fader.bottom() - (s.level / MAX_LEVEL) * fader.height();
-        let unity = fader.bottom() - (UNITY_LEVEL / MAX_LEVEL) * fader.height();
-        p.line_segment([pos2(fader.left(), unity), pos2(fader.right(), unity)], Stroke::new(1.0, DIM));
-        let cap = Rect::from_center_size(pos2(fader.center().x, y), vec2(fader.width(), unit * 0.35));
-        p.rect_filled(cap, 2.0, if s.mute { DIM } else { col });
-        let pan_y = r.top() + name_h * 0.35;
-        let pan_x = x0 + w * 0.5 + s.pan * w * 0.38;
-        p.line_segment([pos2(x0 + w * 0.12, pan_y), pos2(x0 + w * 0.88, pan_y)], Stroke::new(1.0, KEY));
-        p.circle_filled(pos2(pan_x, pan_y), unit * 0.16, col);
+        let cell = Rect::from_min_max(pos2(x0 + w * 0.06, r.top()), pos2(x0 + w * 0.94, r.bottom() - name_h));
+        let dial = Rect::from_min_max(cell.min, pos2(cell.right(), cell.top() + cell.height() * 0.42));
+        needle(p, dial, s.meter, col, i);
+        let pan_y = dial.bottom() + cell.height() * 0.12;
+        let font = small(unit);
+        p.text(pos2(cell.left() + w * 0.12, pan_y), Align2::LEFT_CENTER, "L", font.clone(), DIM);
+        p.text(pos2(cell.right() - w * 0.12, pan_y), Align2::RIGHT_CENTER, "R", font, DIM);
+        let pan_x = cell.center().x + s.pan * w * 0.24;
+        p.circle_filled(pos2(pan_x, pan_y), unit * 0.18, col);
+        let num_h = (cell.bottom() - pan_y - unit * 0.4).min(w * 0.55).max(unit * 0.6);
+        let number = format!("{:02.0}", s.level.clamp(0.0, MAX_LEVEL));
+        p.text(pos2(cell.center().x, cell.bottom()), Align2::CENTER_BOTTOM, number, FontId::proportional(num_h), col);
         let label = if s.mute { format!("{} muted", i + 1) } else { format!("{} {}", i + 1, s.name) };
         let at = pos2(x0 + w * 0.5, r.bottom());
         let c = if s.mute { ARMED } else { TEXT };
@@ -78,6 +76,38 @@ fn strips(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
         p.galley(at - vec2(text.size().x / 2.0, text.size().y), text, c);
     }
     out_meters(p, Rect::from_min_max(pos2(r.left() + w * 4.0, r.top() + name_h), r.max), v, unit);
+}
+
+/// The needle's swing either side of straight up, in radians.
+const SWING: f32 = 0.9;
+
+/// A needle meter: a scale on an arc, red past 0 dB, and a needle from a pivot under it that
+/// rests at the left end when the track is silent and swings with its level.
+fn needle(p: &Painter, r: Rect, peak: f32, col: Color32, track: usize) {
+    let rad = (r.height() * 0.95).min(r.width() * 0.5);
+    let pivot = pos2(r.center().x, r.top() + rad * 1.02);
+    let at = |frac: f32, len: f32| {
+        let a = -SWING + 2.0 * SWING * frac;
+        pivot + vec2(a.sin(), -a.cos()) * len
+    };
+    let zero = meter_frac(1.0);
+    let arc = |from: f32, to: f32| (0..=16).map(|k| at(from + (to - from) * k as f32 / 16.0, rad * 0.9)).collect();
+    p.add(Shape::line(arc(0.0, zero), Stroke::new(1.0, TEXT.gamma_multiply(0.7))));
+    p.add(Shape::line(arc(zero, 1.0), Stroke::new(2.0, WARN)));
+    for k in 0..=6 {
+        let f = k as f32 / 6.0;
+        p.line_segment([at(f, rad * 0.9), at(f, rad * 0.78)], Stroke::new(1.0, TEXT.gamma_multiply(0.6)));
+    }
+    p.text(
+        at(0.5, rad * 0.55),
+        Align2::CENTER_CENTER,
+        format!("{}", track + 1),
+        FontId::proportional((rad * 0.3).max(6.0)),
+        DIM,
+    );
+    let f = meter_frac(peak);
+    let c = if peak >= 1.0 { WARN } else { col };
+    p.line_segment([pivot, at(f, rad * 0.95)], Stroke::new(1.5, c));
 }
 
 fn out_meters(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
