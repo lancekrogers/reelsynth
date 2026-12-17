@@ -108,6 +108,17 @@ fn index(kind: Kind) -> usize {
 }
 
 impl Instrument {
+    /// Where the newest note of the sampler in use is, as a fraction of the recording.
+    pub fn sample_head(&self) -> Option<f32> {
+        let len = self.sample.as_ref().map_or(0, |s| s.len());
+        let pos = match self.voice.engine {
+            Kind::Sampler => self.sampler.head(),
+            Kind::Drums => self.drums.head(),
+            _ => None,
+        }?;
+        (len > 0).then(|| (pos / len as f64).clamp(0.0, 1.0) as f32)
+    }
+
     pub fn new(rate: f32) -> Self {
         let env = Env { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.3 };
         let synths = Kind::MODELLED.map(|k| Synth::new(k, crate::sound::default_params(k), env, rate));

@@ -28,6 +28,8 @@ pub struct WaveView {
     pub meter: Option<(f32, f32, bool)>,
     /// Shown when there is nothing to draw.
     pub empty: String,
+    /// Where the newest note is playing, as a fraction of the recording.
+    pub head: Option<f32>,
 }
 
 /// The loudest level in each of `columns` parts of `frames`.
@@ -110,5 +112,6 @@ pub fn of(m: &Model) -> Option<WaveView> {
         label: if m.zoom.is_some() { format!("{label}, zoomed") } else { label },
         meter: None,
         empty: String::new(),
+        head: m.mixer.sample_head,
     })
 }

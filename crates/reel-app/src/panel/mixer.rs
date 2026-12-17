@@ -26,6 +26,8 @@ pub struct MixState {
     pub tracks: [f32; TRACKS],
     pub out: [f32; 2],
     pub reduction: f32,
+    /// Where the sampler's newest note is in its recording, 0 to 1, while one plays.
+    pub sample_head: Option<f32>,
     /// The sound last recorded on each track, from the tape's folder.
     pub names: [String; TRACKS],
     names_from: Option<PathBuf>,
@@ -144,6 +146,7 @@ pub fn tick(m: &mut Model) {
             *k = fall(*k, v);
         }
         s.reduction = fall(s.reduction, red);
+        s.sample_head = md.shared.sample_head();
     }
     load_names(m);
 }

@@ -285,6 +285,7 @@ impl Render for Machine {
             }
             self.tape.process_apart(&self.keys[..frames], &mut self.mixed[..frames], Some(&mut self.clicks[..frames]));
             self.mix_shared.note_tracks(self.tape.take_peaks());
+            self.mix_shared.note_sample_head(self.instrument.sample_head());
             self.master.process(&self.mix, self.tempo_sent, &mut self.mixed[..frames], Some(&self.mix_shared));
             if let Some(m) = &mut self.mixdown {
                 m.record(&self.mixed[..frames]);

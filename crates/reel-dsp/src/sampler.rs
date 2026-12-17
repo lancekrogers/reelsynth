@@ -162,6 +162,11 @@ impl SynthSampler {
         self.voices.iter().filter(|v| v.on).count()
     }
 
+    /// The frame of the recording the newest sounding note is at.
+    pub fn head(&self) -> Option<f64> {
+        self.voices.iter().filter(|v| v.on).max_by_key(|v| v.age).map(|v| v.pos)
+    }
+
     pub fn all_notes_off(&mut self) {
         for v in &mut self.voices {
             v.held = false;
@@ -384,6 +389,11 @@ impl DrumSampler {
 
     pub fn active_voices(&self) -> usize {
         self.hits.iter().filter(|h| h.on).count()
+    }
+
+    /// The frame of the recording the newest sounding hit is at.
+    pub fn head(&self) -> Option<f64> {
+        self.hits.iter().filter(|h| h.on).max_by_key(|h| h.age).map(|h| h.pos)
     }
 
     pub fn all_notes_off(&mut self) {
