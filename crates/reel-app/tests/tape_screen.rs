@@ -1,6 +1,8 @@
 //! The tape screen in the hardware layout: the counter over the reels, the reels themselves,
 //! the transport sign between them and the ruler under them.
 
+#![cfg(not(feature = "release"))]
+
 mod common;
 use common::*;
 use egui::{Pos2, Shape};
