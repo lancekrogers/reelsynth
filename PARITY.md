@@ -14,10 +14,10 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 
 | Status | Rows |
 | --- | --- |
-| done | 137 |
+| done | 138 |
 | later | 47 |
 | out | 11 |
-| **total** | **195** |
+| **total** | **196** |
 
 ## The official guide, procedure by procedure
 
@@ -292,6 +292,7 @@ unclear, with what the app does. Page numbers are the guide's.
 | E12 | Vocoder with the input as modulator | later |  | After the first version |
 | E13 | Input processor: volume, compressor, tone, overdrive | later |  | After the first version: input processing |
 | E14 | Number of engines | done | `fm_sidebands_sit_at_carrier_plus_minus_n_times_modulator`; `play_a_sound_and_change_it`; `sample_a_sound_and_play_it_on_keys` | Three engines and the two samplers in the first version; the rest are later rows |
+| E15 | The phase engine's picture in two panels: the bent wave, and the filter's response | done | `the_phase_picture_has_a_phase_panel_and_a_filter_panel`; `the_filter_response_moves_with_the_filter_and_the_tilt` | PHASE: one cycle of the wave over a dim sine, dashed guides at full level and at the knee the amount sets, DIST under it; FILTER: the harmonics the wave makes, dashed where a note starts and solid where the filter closes them to, the tilt's resonance as a dot that moves with the sweep, TILT under it |
 
 ## Sampling and the synth sampler
 
