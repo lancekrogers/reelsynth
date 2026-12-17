@@ -145,10 +145,14 @@ pub fn clock(frames: f64) -> String {
     format!("{}:{:02}.{}", t / 600, (t / 10) % 60, t % 10)
 }
 
-/// The tape counter over the reels: minutes, seconds and hundredths, as m:ss:cc.
+/// Steps of the tape counter's last field in a second.
+const COUNTER_STEPS: i64 = 24;
+
+/// The tape counter over the reels: minutes, seconds and 24ths of a second, as m:ss:ff.
 pub fn counter(frames: f64) -> String {
-    let t = (frames.max(0.0) / RATE as f64 * 100.0).floor() as i64;
-    format!("{}:{:02}:{:02}", t / 6000, (t / 100) % 60, t % 100)
+    let t = (frames.max(0.0) / RATE as f64 * COUNTER_STEPS as f64).floor() as i64;
+    let s = t / COUNTER_STEPS;
+    format!("{}:{:02}:{:02}", s / 60, s % 60, t % COUNTER_STEPS)
 }
 
 pub fn percent(speed: f64) -> String {

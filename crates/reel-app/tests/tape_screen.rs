@@ -57,7 +57,10 @@ fn the_tape_counter_reads_zero_at_the_start_and_follows_the_head() {
     assert!(texts.iter().any(|t| t.0 == "0:00:00"), "the counter reads 0:00:00 at the start: {texts:?}");
     p.model.tape.live.head = 72.5 * RATE;
     let texts = texts_in(&shapes_of(&mut p, SIZE));
-    assert!(texts.iter().any(|t| t.0 == "1:12:50"), "the counter follows the head to 1:12:50: {texts:?}");
+    assert!(texts.iter().any(|t| t.0 == "1:12:12"), "72.5 s reads 1:12:12, the last field in 24ths: {texts:?}");
+    p.model.tape.live.head = (59.0 + 23.5 / 24.0) * RATE;
+    let texts = texts_in(&shapes_of(&mut p, SIZE));
+    assert!(texts.iter().any(|t| t.0 == "0:59:23"), "the last step before a minute: {texts:?}");
 }
 
 #[test]
