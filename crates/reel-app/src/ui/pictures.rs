@@ -4,7 +4,7 @@
 use super::paint::{DIM, KEY, TEXT, hue};
 use crate::panel::{Hue, Light, Mode, View};
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
-use reel_dsp::{Kind, PlayMode, Topology};
+use reel_dsp::{Kind, PhaseVoice, PlayMode, Topology};
 use std::f32::consts::{PI, TAU};
 
 fn at(r: Rect, x: f32, y: f32) -> Pos2 {
@@ -42,7 +42,8 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
         (_, 0) => match s.engine {
             Kind::Fm => fm(p, r, &s.params, t),
             Kind::String => string(p, r, &s.params, t),
-            Kind::Phase => phase(p, r, &s.params, t),
+            Kind::Phase if super::paint::hardware() => phase(p, r, &s.params, t),
+            Kind::Phase => studio_phase(p, r, &s.params, t),
             Kind::Sampler | Kind::Drums => {}
         },
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
@@ -162,8 +163,8 @@ fn string(p: &Painter, r: Rect, params: &[f32; 4], t: f32) {
 }
 
 /// The phase engine as two panels: PHASE, the bent wave over one cycle with the knee the
-/// amount moves; FILTER, the harmonics it makes, open where a note starts (dashed) and where the
-/// filter closes them to (solid), with the tilt's resonance as a peak.
+/// amount moves; FILTER, the levels of the wave's first harmonics, where a note starts (dashed)
+/// and where the filter closes them to (solid), with a dot at the tilt's resonance.
 fn phase(p: &Painter, r: Rect, params: &[f32; 4], t: f32) {
     let r = r.shrink(6.0);
     let gap = r.width() * 0.04;
@@ -199,8 +200,72 @@ fn dashed(p: &Painter, pts: &[Pos2], w: f32, c: Color32) {
 fn phase_wave(p: &Painter, r: Rect, params: &[f32; 4], t: f32) {
     let r = panel(p, r, "PHASE", "DIST", hue(Hue::Green));
     let mid = r.center().y;
+    let amt = PhaseVoice::effective_amount(params, (t % 2.0) as f64);
+    let y = |v: f64| mid - v as f32 * r.height() * 0.45;
+    let x = |f: f64| r.left() + f as f32 * r.width();
+    let sine: Vec<Pos2> =
+        (0..=60).map(|i| i as f64 / 60.0).map(|f| pos2(x(f), y((std::f64::consts::TAU * f).cos()))).collect();
+    line(p, sine, 1.0, hue(Hue::Violet).gamma_multiply(0.4));
+    for level in [1.0, -1.0] {
+        dashed(p, &[pos2(r.left(), y(level)), pos2(r.right(), y(level))], 1.0, DIM.gamma_multiply(0.7));
+    }
+    let d = PhaseVoice::knee(amt);
+    dashed(p, &[pos2(x(d), r.top()), pos2(x(d), r.bottom())], 1.0, hue(Hue::Green).gamma_multiply(0.8));
+    let pts: Vec<Pos2> =
+        (0..=160).map(|i| i as f64 / 160.0).map(|f| pos2(x(f), y(PhaseVoice::wave_at(params, amt, f)))).collect();
+    line(p, pts, 2.0, hue(Hue::Blue));
+    p.circle_filled(pos2(x(d), y(PhaseVoice::wave_at(params, amt, d))), 3.5, hue(Hue::Green));
+}
+
+/// Harmonics shown in the filter panel.
+const HARMONICS: usize = 16;
+/// The filter panel's floor, in dB below a full-scale harmonic.
+const FLOOR_DB: f64 = 40.0;
+
+/// How loud each of the first harmonics of the phase wave is with distortion `amt`, 0 (the
+/// floor) to 1 (full scale): a Fourier sum over one cycle of the engine's own wave.
+fn phase_harmonics(params: &[f32; 4], amt: f64) -> [f32; HARMONICS] {
+    const N: usize = 512;
+    let wave: Vec<f64> = (0..N).map(|k| PhaseVoice::wave_at(params, amt, k as f64 / N as f64)).collect();
+    std::array::from_fn(|i| {
+        let h = (i + 1) as f64;
+        let (mut re, mut im) = (0.0, 0.0);
+        for (k, v) in wave.iter().enumerate() {
+            let a = std::f64::consts::TAU * h * k as f64 / N as f64;
+            re += v * a.cos();
+            im -= v * a.sin();
+        }
+        let mag = 2.0 * (re * re + im * im).sqrt() / N as f64;
+        let db = 20.0 * mag.max(1e-9).log10();
+        ((db + FLOOR_DB) / FLOOR_DB).clamp(0.0, 1.0) as f32
+    })
+}
+
+fn phase_filter(p: &Painter, r: Rect, params: &[f32; 4], _t: f32) {
+    let r = panel(p, r, "FILTER", "TILT", hue(Hue::Orange));
+    let x = |h: f32| r.left() + (h - 1.0) / (HARMONICS as f32 - 1.0) * r.width();
+    let y = |v: f32| r.bottom() - v * r.height();
+    let curve = |levels: [f32; HARMONICS]| -> Vec<Pos2> {
+        levels.iter().enumerate().map(|(i, v)| pos2(x((i + 1) as f32), y(*v))).collect()
+    };
+    let open = PhaseVoice::effective_amount(params, 0.0);
+    let closed = PhaseVoice::effective_amount(params, f64::INFINITY);
+    dashed(p, &curve(phase_harmonics(params, open)), 1.0, DIM);
+    let settled = phase_harmonics(params, closed);
+    line(p, curve(settled), 2.0, hue(Hue::Violet));
+    let tilt = params[3].clamp(0.0, 1.0);
+    if tilt > 0.02 {
+        let at = ((1.0 + 12.0 * closed).round() as usize).clamp(1, HARMONICS);
+        p.circle_filled(pos2(x(at as f32), y(settled[at - 1])), 3.0 + 2.0 * tilt, hue(Hue::Orange));
+    }
+}
+
+/// The studio look's phase picture: the bent wave over a sine in one plot.
+fn studio_phase(p: &Painter, r: Rect, params: &[f32; 4], t: f32) {
+    let r = r.shrink(8.0);
+    let mid = r.center().y;
     let since = (t % 2.0) as f64;
-    let amt = reel_dsp::PhaseVoice::effective_amount(params, since) as f32;
+    let amt = (params[1] as f64 * (1.0 - params[2] as f64 * (1.0 - (-since / 0.35).exp()))) as f32;
     let d = 0.5 - 0.49 * amt;
     let one = |f: f32| if f < d { 0.5 * f / d } else { 0.5 + 0.5 * (f - d) / (1.0 - d) };
     let two = |f: f32| {
@@ -214,54 +279,30 @@ fn phase_wave(p: &Painter, r: Rect, params: &[f32; 4], t: f32) {
         }
     };
     let (shape, tilt) = (params[0], params[3]);
-    let wave = |f: f32| {
+    let wave = |x: f32| {
+        let f = (x * 2.0).fract();
         let w = (1.0 - shape) * (TAU * one(f)).cos() + shape * (TAU * two(f)).cos();
         let res = (PI * f).sin() * (TAU * (1.0 + 12.0 * amt) * f).cos();
         (1.0 - tilt) * w + tilt * res
     };
-    let y = |v: f32| mid - v * r.height() * 0.45;
-    let x = |f: f32| r.left() + f * r.width();
-    let sine: Vec<Pos2> = (0..=60).map(|i| i as f32 / 60.0).map(|f| pos2(x(f), y((TAU * f).cos()))).collect();
-    line(p, sine, 1.0, hue(Hue::Violet).gamma_multiply(0.4));
-    for level in [1.0, -1.0] {
-        dashed(p, &[pos2(r.left(), y(level)), pos2(r.right(), y(level))], 1.0, DIM.gamma_multiply(0.7));
+    let sine: Vec<Pos2> = (0..=80)
+        .map(|i| {
+            let x = i as f32 / 80.0;
+            pos2(r.left() + x * r.width(), mid - (TAU * x * 2.0).cos() * r.height() * 0.4)
+        })
+        .collect();
+    let pts: Vec<Pos2> = (0..=240)
+        .map(|i| i as f32 / 240.0)
+        .map(|x| pos2(r.left() + x * r.width(), mid - wave(x) * r.height() * 0.4))
+        .collect();
+    line(p, sine, 1.0, hue(Hue::Violet).gamma_multiply(0.5));
+    line(p, pts, 2.5, hue(Hue::Green));
+    for c in 0..2 {
+        let x = r.left() + (c as f32 + d) / 2.0 * r.width();
+        p.circle_filled(pos2(x, mid), 4.0, hue(Hue::Blue));
     }
-    let knee = x(d);
-    dashed(p, &[pos2(knee, r.top()), pos2(knee, r.bottom())], 1.0, hue(Hue::Green).gamma_multiply(0.8));
-    let pts: Vec<Pos2> = (0..=160).map(|i| i as f32 / 160.0).map(|f| pos2(x(f), y(wave(f)))).collect();
-    line(p, pts, 2.0, hue(Hue::Blue));
-    p.circle_filled(pos2(knee, y(wave(d))), 3.5, hue(Hue::Green));
-}
-
-/// How loud harmonic `h` of the phase wave is, 0 to 1, with distortion `amt` and tilt `tilt`:
-/// the bent wave's harmonics fall away more slowly the more it is bent, and the tilt mixes in
-/// a resonance at harmonic 1 + 12 * amount.
-fn phase_harmonic(h: f32, amt: f32, tilt: f32) -> f32 {
-    let bent = (-(h - 1.0) / (0.6 + 6.0 * amt)).exp();
-    let at = 1.0 + 12.0 * amt;
-    let res = (-((h - at) / 1.4).powi(2)).exp();
-    ((1.0 - tilt) * bent + tilt * res).clamp(0.0, 1.0)
-}
-
-fn phase_filter(p: &Painter, r: Rect, params: &[f32; 4], t: f32) {
-    let r = panel(p, r, "FILTER", "TILT", hue(Hue::Orange));
-    let tilt = params[3].clamp(0.0, 1.0);
-    let open = params[1].clamp(0.0, 1.0);
-    let closed = reel_dsp::PhaseVoice::effective_amount(params, f64::INFINITY) as f32;
-    let top = 16.0;
-    let x = |h: f32| r.left() + (h - 1.0) / (top - 1.0) * r.width();
-    let y = |v: f32| r.bottom() - v * r.height();
-    let curve = |amt: f32| -> Vec<Pos2> {
-        (0..=90)
-            .map(|i| 1.0 + (top - 1.0) * i as f32 / 90.0)
-            .map(|h| pos2(x(h), y(phase_harmonic(h, amt, tilt))))
-            .collect()
-    };
-    dashed(p, &curve(open), 1.0, DIM);
-    line(p, curve(closed), 2.0, hue(Hue::Violet));
-    let now = reel_dsp::PhaseVoice::effective_amount(params, (t % 2.0) as f64) as f32;
-    let at = (1.0 + 12.0 * now).min(top);
-    p.circle_filled(pos2(x(at), y(phase_harmonic(at, now, tilt))), 3.5 + 2.0 * tilt, hue(Hue::Orange));
+    let tilt_h = tilt * r.height() * 0.2;
+    line(p, vec![pos2(r.left(), r.bottom()), pos2(r.right(), r.bottom() - tilt_h)], 2.0, hue(Hue::Orange));
 }
 
 fn envelope(p: &Painter, r: Rect, v: &View) {
