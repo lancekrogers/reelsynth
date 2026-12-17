@@ -63,3 +63,13 @@ fn each_track_shows_its_level_as_a_number() {
     assert!(texts.iter().any(|t| t.0 == "07"), "a track turned down to 7 reads 07");
     assert_eq!(numbers(&mut p), 4, "one number per track");
 }
+
+#[test]
+fn the_studio_look_keeps_its_bar_meters() {
+    let tmp = TempDir::new("mixer-studio");
+    let host = FakeHost::default();
+    let mut p = open(&tmp, &host);
+    p.model.settings.set("panel.skin", Some("studio"));
+    press(&mut p.model, Control::Mode(Mode::Mixer));
+    assert!(needles(&shapes_of(&mut p, SIZE)).is_empty(), "no needles in the studio look");
+}
