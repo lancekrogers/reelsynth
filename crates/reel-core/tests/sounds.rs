@@ -1,5 +1,5 @@
 use reel_core::preset::{parse, to_text};
-use reel_core::{Bank, EffectKind, ModKind, PresetError, Presets, SLOTS, Sound, Sounds, Stamp};
+use reel_core::{Bank, EffectKind, HIT_ENV, ModKind, PresetError, Presets, SLOTS, Sound, Sounds, Stamp};
 use reel_dsp::measure::demo_settings;
 use reel_dsp::{Event, Kind, PlayMode, SR, render};
 use std::fs;
@@ -96,6 +96,34 @@ fn swapping_the_engine_keeps_envelope_effect_modulator_and_play() {
     );
     assert_eq!(after.name, before.name);
     assert!(bank.slot(2).changed());
+}
+
+#[test]
+fn drums_with_a_sound_per_key_ring_out_and_the_old_envelope_comes_back_after_them() {
+    let mut bank = Bank::synth();
+    bank.load(2, dressed(), None).unwrap();
+    let own = bank.slot(2).sound.env;
+    let mut swap = |k: Kind| {
+        bank.swap_engine(2, k).unwrap();
+        bank.slot(2).sound.env
+    };
+    assert_ne!(own, HIT_ENV);
+    assert_eq!(swap(Kind::TwoTone), HIT_ENV);
+    assert_eq!(swap(Kind::Drums), HIT_ENV);
+    assert_eq!(swap(Kind::TwoTone), HIT_ENV);
+    assert_eq!(swap(Kind::Phase), own, "by way of both drum engines");
+    assert_eq!(swap(Kind::Drums), own, "the drum sampler does not use it");
+    assert_eq!(swap(Kind::TwoTone), HIT_ENV);
+    bank.select(2);
+    bank.edit(|s| s.env.release = 0.4);
+    let mut swap = |k: Kind| {
+        bank.swap_engine(2, k).unwrap();
+        bank.slot(2).sound.env
+    };
+    assert_eq!(swap(Kind::Fm).release, 0.4, "an envelope set by hand is kept");
+    bank.load(2, Sound { env: HIT_ENV, ..dressed().with_engine(Kind::TwoTone) }, None).unwrap();
+    bank.swap_engine(2, Kind::Fm).unwrap();
+    assert!(bank.slot(2).sound.env.release < 1.0, "a saved kit's ringing does not stay on a synth");
 }
 
 #[test]

@@ -87,14 +87,14 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
     let mut out = Vec::new();
     let held = length(m, d.slot);
     let title = match &held {
-        Some(len) => format!("Mixdown {n}: {len}"),
-        None => format!("Mixdown {n}: empty"),
+        Some(len) => format!("Mixdown {n}, side {}: {len}", side(d.slot)),
+        None => format!("Mixdown {n}, side {}: empty", side(d.slot)),
     };
     out.push((Item::Info, ListRow::heading(&title)));
     if d.recording {
         let secs = recorded_seconds(m);
         let left = clock((MIXDOWN_SECONDS as f64 - secs).max(0.0) * reel_tape::RATE as f64);
-        out.push((Item::Stop, row(format!("Stop recording mixdown {n}"), &format!("{left} left"))));
+        out.push((Item::Stop, row(format!("Stop recording mixdown {n}"), &format!("T2; {left} left"))));
     } else if d.storing {
         out.push((Item::Info, ListRow::heading("Storing the mixdown...")));
     } else if d.asking {
@@ -102,20 +102,23 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
         out.push((Item::Overwrite(false), row(format!("No: keep mixdown {n}"), "")));
         out.push((Item::Overwrite(true), row(format!("Yes: record over mixdown {n} ({len})"), "it is replaced")));
     } else {
-        out.push((Item::Record, row(format!("Record mixdown {n}: everything heard from now"), "up to 6:00")));
+        out.push((Item::Record, row(format!("Record mixdown {n}: everything heard from now"), "T4; up to 6:00")));
     }
     if held.is_some() && !d.recording && !d.storing {
         if d.playing {
-            out.push((Item::StopPlaying, row(format!("Stop playing mixdown {n}"), "")));
+            out.push((Item::StopPlaying, row(format!("Stop playing mixdown {n}"), "T2")));
         } else {
-            out.push((Item::Play, row(format!("Play mixdown {n}"), "")));
+            out.push((Item::Play, row(format!("Play mixdown {n}"), "T1")));
         }
         out.push((Item::Export, row(format!("Export mixdown {n} as a WAV file"), "choose where")));
     }
     if !d.recording && !d.storing {
         let other = 1 - d.slot;
         let what = length(m, other).unwrap_or_else(|| "empty".into());
-        out.push((Item::Other, row(format!("Use mixdown {} instead ({what})", other + 1), "prepare another")));
+        out.push((
+            Item::Other,
+            row(format!("Use mixdown {} instead ({what})", other + 1), &format!("T3; side {}", side(other))),
+        ));
     }
     out.push((Item::Info, ListRow::heading("Straight from the tape")));
     out.push((Item::Bounce, row("Mix down the whole tape now and export it".into(), "choose where")));
@@ -129,6 +132,39 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
         out.push((Item::Info, ListRow::tall(&text)));
     }
     out
+}
+
+/// The two kept mixdowns as the sides of a tape.
+fn side(slot: usize) -> char {
+    if slot == 0 { 'A' } else { 'B' }
+}
+
+/// T1 to T4 on the list of mixdowns: play, stop (or play when nothing runs), the other side,
+/// record. Each does what its row does, and nothing when the row is not there; recording over a
+/// kept mixdown still asks, and only the rows answer.
+pub fn t_key(m: &mut Model, i: usize) {
+    if m.mixdown.asking {
+        m.status = format!("Mixdown {} is kept until you pick Yes; T keys do not answer", m.mixdown.slot + 1);
+        return;
+    }
+    let wants: &[Item] = match i {
+        0 => &[Item::Play],
+        1 => &[Item::Stop, Item::StopPlaying, Item::Play],
+        2 => &[Item::Other],
+        _ => &[Item::Record],
+    };
+    let rows = entries(m);
+    match wants.iter().find(|w| rows.iter().any(|(r, _)| r == *w)) {
+        Some(item) => run(m, *item),
+        None => {
+            m.status = match (m.mixdown.recording, m.mixdown.storing) {
+                (true, _) => format!("Mixdown {} is recording: T2 completes it", m.mixdown.slot + 1),
+                (_, true) => "The mixdown is being stored: a moment".into(),
+                _ if m.mixdown.playing => format!("Mixdown {} is playing: T2 stops it", m.mixdown.slot + 1),
+                _ => format!("Mixdown {} is empty: T4 records it", m.mixdown.slot + 1),
+            }
+        }
+    }
 }
 
 fn recorded_seconds(m: &Model) -> f64 {

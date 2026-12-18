@@ -1,15 +1,23 @@
 //! The sequencers, run in the audio callback: a note loop that repeats the notes entered, a
-//! sixteen-step grid, an arpeggiator of the keys held and a note latch. The first two are
-//! transposed by the key that plays them; every note lands on its frame of the tempo.
+//! sixteen-step grid, an arpeggiator of the keys held, a note latch, loops on the white keys
+//! played in pairs, a drawn line and notes bouncing in a container. The loop, the grid and the
+//! line are transposed by the key that plays them; every note lands on its frame of the tempo.
 
+use crate::click_sync::ClickRate;
 use crate::instrument::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU64, Ordering};
 
 mod keys;
+mod line;
+mod pairs;
 mod phrase;
+mod tumble;
 
+pub use line::*;
+pub use pairs::*;
 pub use phrase::*;
+pub use tumble::{BALL, BALLS, FASTEST, SHAPES, Tumble};
 
 /// Steps per beat: sixteenth notes.
 pub const STEPS_PER_BEAT: f64 = 4.0;
@@ -21,22 +29,31 @@ const GATE: f64 = 0.5;
 /// What the panel reads back from the callback.
 #[derive(Debug, Default)]
 pub struct SeqShared {
-    /// The note or step playing (the note itself for the arpeggiator), or -1.
+    /// The note or step playing (the note itself for the arpeggiator and the bouncing notes,
+    /// the steps since the start for the paired loops), or -1.
     pub at: AtomicI32,
+    /// Which note of its pass the arpeggiator is playing, counted from 0, or -1.
+    pub place: AtomicI32,
     pub playing: AtomicBool,
     /// The tempo in use, as `f64` bits (it follows MIDI clock and the tape when asked to).
     pub bpm: AtomicU64,
     /// Beats counted since the clock started, for the metronome light.
     pub beats: AtomicU64,
-    /// The keys the arpeggiator plays from, or the notes latched, in the order they came.
+    /// The keys the arpeggiator plays from, the notes latched, the keys of the loops playing
+    /// or the notes of the balls, in the order they came.
     pub keys: [AtomicU8; ARP_KEYS],
     pub keys_n: AtomicU8,
+    /// Where each ball is, two `f32`, the container's corners at 1 from the middle.
+    pub balls: [AtomicU64; BALLS],
+    /// How far the container has turned, anticlockwise in radians, as `f64` bits.
+    pub turned: AtomicU64,
 }
 
 impl SeqShared {
     pub fn new() -> Arc<SeqShared> {
         let s = SeqShared::default();
         s.at.store(-1, Ordering::Relaxed);
+        s.place.store(-1, Ordering::Relaxed);
         s.bpm.store(120f64.to_bits(), Ordering::Relaxed);
         Arc::new(s)
     }
@@ -49,7 +66,24 @@ impl SeqShared {
         usize::try_from(self.at.load(Ordering::Relaxed)).ok()
     }
 
-    /// The keys the arpeggiator or the latch holds.
+    pub fn place(&self) -> Option<usize> {
+        usize::try_from(self.place.load(Ordering::Relaxed)).ok()
+    }
+
+    /// Each ball's note and where it is.
+    pub fn balls(&self) -> Vec<(u8, [f32; 2])> {
+        let place = |at: &AtomicU64| {
+            let v = at.load(Ordering::Relaxed);
+            [f32::from_bits((v >> 32) as u32), f32::from_bits(v as u32)]
+        };
+        self.keys().into_iter().zip(self.balls.iter().map(place)).collect()
+    }
+
+    pub fn turned(&self) -> f64 {
+        f64::from_bits(self.turned.load(Ordering::Relaxed))
+    }
+
+    /// The keys the arpeggiator, the latch or the paired loops hold, or the balls' notes.
     pub fn keys(&self) -> Vec<u8> {
         let n = (self.keys_n.load(Ordering::Relaxed) as usize).min(ARP_KEYS);
         self.keys[..n].iter().map(|k| k.load(Ordering::Relaxed)).collect()
@@ -84,8 +118,17 @@ pub enum SeqCmd {
     ClockStart,
     ClockContinue,
     ClockStop,
-    /// Moves the beat this many MIDI clocks.
+    /// Moves the beat this many MIDI clocks, with the tempo as it was: the sequencers, the click
+    /// sync pulses and the rolling tape.
     Nudge(i8),
+    /// As `Nudge`, in quarters of a clock.
+    NudgeFine(i8),
+    /// The pulse on the left of the device's output, with the sound as mono on the right.
+    Click(ClickRate),
+    /// The tape's speed follows the MIDI clock: 1 at the tempo set.
+    TapeFollows(bool),
+    /// Turns the bouncing notes' container by hand, in encoder steps.
+    Spin(i8),
 }
 
 /// The sequencer the callback runs.
@@ -128,6 +171,12 @@ pub struct Sequencer {
     /// The latch's keys and the notes they sound.
     pinned: [(u8, u8); LATCHED],
     pinned_n: usize,
+    /// The keys whose paired loops play.
+    layers: [u8; 2],
+    layers_n: usize,
+    tumbler: tumble::Tumbler,
+    /// The tick of the next hit, or how far ahead was looked for one.
+    next_hit: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -141,6 +190,7 @@ struct Paused {
     index: usize,
     backwards: bool,
     pos: usize,
+    layers: ([u8; 2], usize),
 }
 
 impl Default for Sequencer {
@@ -180,6 +230,10 @@ impl Sequencer {
             once_done: false,
             pinned: [(0, 0); LATCHED],
             pinned_n: 0,
+            layers: [0; 2],
+            layers_n: 0,
+            tumbler: tumble::Tumbler::new(),
+            next_hit: 0,
         }
     }
 
@@ -220,7 +274,11 @@ impl Sequencer {
         self.armed
             && !self.entry
             && self.phrase.ready()
-            && (self.phrase.kind != SeqKind::Latch || note >= self.phrase.latch.split)
+            && match self.phrase.kind {
+                SeqKind::Latch => note >= self.phrase.latch.split,
+                SeqKind::Pairs => loop_of(note).is_some(),
+                _ => true,
+            }
     }
 
     pub fn set_phrase(&mut self, p: Phrase, out: &mut impl FnMut(Command)) {
@@ -243,6 +301,8 @@ impl Sequencer {
                     self.drop_keys_let_go();
                 }
             }
+            SeqKind::Pairs => self.relayer(),
+            SeqKind::Bounce => self.look_ahead(),
             _ => {}
         }
         let by_hand = p.kind == SeqKind::NoteLoop && p.manual;
@@ -309,7 +369,7 @@ impl Sequencer {
         match self.phrase.kind {
             SeqKind::NoteLoop => self.phrase.count as usize,
             SeqKind::Steps => self.phrase.length.clamp(1, STEPS as u8) as usize,
-            SeqKind::Arp | SeqKind::Latch => 0,
+            SeqKind::Arp | SeqKind::Latch | SeqKind::Pairs | SeqKind::Line | SeqKind::Bounce => 0,
         }
     }
 
@@ -318,8 +378,8 @@ impl Sequencer {
         match self.phrase.kind {
             SeqKind::NoteLoop => self.phrase.manual,
             SeqKind::Arp => self.phrase.arp.trigger == ArpTrigger::KeySteps || self.once_done,
-            SeqKind::Latch => true,
-            SeqKind::Steps => false,
+            SeqKind::Latch | SeqKind::Bounce => true,
+            SeqKind::Steps | SeqKind::Pairs | SeqKind::Line => false,
         }
     }
 
@@ -331,9 +391,12 @@ impl Sequencer {
         self.release_all(out);
         self.unpin_all(out);
         self.keys_n = 0;
+        self.layers_n = 0;
+        self.empty_container();
         self.publish_keys();
         if let Some(s) = &self.shared {
             s.at.store(-1, Ordering::Relaxed);
+            s.place.store(-1, Ordering::Relaxed);
             s.playing.store(false, Ordering::Relaxed);
         }
     }
@@ -352,6 +415,10 @@ impl Sequencer {
 
     /// Stops, remembering where, so `resume` goes on from the next step.
     pub fn pause(&mut self, out: &mut impl FnMut(Command)) {
+        if self.phrase.kind == SeqKind::Bounce {
+            self.release_all(out);
+            return;
+        }
         if !self.playing || self.phrase.kind == SeqKind::Latch {
             return;
         }
@@ -365,6 +432,7 @@ impl Sequencer {
             index: self.index,
             backwards: self.backwards,
             pos: self.pos,
+            layers: (self.layers, self.layers_n),
         };
         let keys = (self.keys, self.keys_n);
         self.stop(out);
@@ -388,8 +456,10 @@ impl Sequencer {
         self.index = p.index.min(self.len().saturating_sub(1));
         self.backwards = p.backwards;
         self.pos = p.pos;
+        (self.layers, self.layers_n) = p.layers;
         self.playing = true;
         self.stop_pending = false;
+        self.publish_keys();
         true
     }
 
@@ -414,6 +484,8 @@ impl Sequencer {
         match self.phrase.kind {
             SeqKind::Arp => self.phrase.arp.gate.clamp(1, MAX_GATE) as f64 / PULSES_PER_STEP,
             SeqKind::NoteLoop if self.phrase.manual => f64::INFINITY,
+            SeqKind::Line => f64::INFINITY,
+            SeqKind::Bounce => 1.0,
             _ => GATE * self.phrase.step_len(),
         }
     }
@@ -423,7 +495,8 @@ impl Sequencer {
         if !self.playing {
             return f64::INFINITY;
         }
-        let mut t = self.onset(self.next) - self.phase;
+        let next = if self.phrase.kind == SeqKind::Bounce { self.hit_at() } else { self.onset(self.next) };
+        let mut t = next - self.phase;
         for (_, off) in &self.sounding[..self.sounding_n] {
             t = t.min(off - self.phase);
         }
@@ -433,6 +506,10 @@ impl Sequencer {
     /// Moves on by `steps`, starting and ending notes on the way.
     pub fn advance(&mut self, steps: f64, out: &mut impl FnMut(Command)) {
         if !self.playing {
+            return;
+        }
+        if self.phrase.kind == SeqKind::Bounce {
+            self.advance_balls(steps, out);
             return;
         }
         let end = self.phase + steps;
@@ -494,9 +571,11 @@ impl Sequencer {
     fn fire(&mut self, out: &mut impl FnMut(Command)) {
         let step = self.next;
         self.next += 1;
-        if self.phrase.kind == SeqKind::Arp {
-            self.fire_arp(step, out);
-            return;
+        match self.phrase.kind {
+            SeqKind::Arp => return self.fire_arp(step, out),
+            SeqKind::Pairs => return self.fire_pairs(step, out),
+            SeqKind::Line => return self.fire_line(step, out),
+            _ => {}
         }
         let len = self.len();
         if len == 0 {

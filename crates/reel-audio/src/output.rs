@@ -12,6 +12,9 @@ pub struct OutputOptions {
     pub device: Option<String>,
     /// Requested buffer in frames; the device default is used if it is refused.
     pub buffer_frames: Option<u32>,
+    /// Channels wanted, when more than the device opens with by itself may be needed; it opens
+    /// as it would without this if it has not that many.
+    pub channels: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -21,6 +24,10 @@ pub struct OutputInfo {
     pub device: String,
     pub sample_rate: u32,
     pub channels: u16,
+    /// More channels were opened than the device opens with by itself.
+    pub widened: bool,
+    /// The most channels the device offers at this rate and format.
+    pub widest: u16,
     pub format: String,
     /// What was asked for: a frame count or "default".
     pub requested_buffer: String,
@@ -73,6 +80,23 @@ fn find_output(host: &cpal::Host, id: Option<&str>) -> Result<cpal::Device, Audi
     }
 }
 
+/// The channels to open a device with that opens with `own` by itself: those, or the fewest of
+/// `offered` that are enough for what is `asked`.
+pub fn channels_to_open(own: u16, asked: Option<u16>, offered: &[u16]) -> u16 {
+    let Some(asked) = asked.filter(|n| *n > own) else { return own };
+    offered.iter().copied().filter(|n| *n >= asked).min().unwrap_or(own)
+}
+
+/// The channel counts `device` offers at the rate and format it opens with.
+fn offered(device: &cpal::Device, own: &cpal::SupportedStreamConfig) -> Vec<u16> {
+    let Ok(configs) = device.supported_output_configs() else { return Vec::new() };
+    let rates = |c: &cpal::SupportedStreamConfigRange| c.min_sample_rate()..=c.max_sample_rate();
+    configs
+        .filter(|c| c.sample_format() == own.sample_format() && rates(c).contains(&own.sample_rate()))
+        .map(|c| c.channels())
+        .collect()
+}
+
 /// Opens the chosen output and plays what `make` builds for the stream's rate through it.
 pub fn start_output<R: Render>(
     make: &mut dyn FnMut(u32) -> R,
@@ -91,11 +115,16 @@ pub fn start_output<R: Render>(
         device: name,
         sample_rate: base.sample_rate,
         channels: base.channels,
+        widened: false,
+        widest: base.channels,
         format: format!("{format}"),
         requested_buffer: "default".into(),
         buffer_frames: None,
         fallback: None,
     };
+    let offered = offered(&device, &supported);
+    info.widest = offered.iter().copied().fold(base.channels, u16::max);
+    let channels = channels_to_open(base.channels, opts.channels, &offered);
     let mut attempts = vec![BufferSize::Default];
     if let Some(frames) = opts.buffer_frames {
         info.requested_buffer = frames.to_string();
@@ -110,14 +139,17 @@ pub fn start_output<R: Render>(
         }
     }
     let mut last = None;
-    for buffer_size in attempts {
-        let config = StreamConfig { buffer_size, ..base };
+    let own = attempts.clone().into_iter().map(|b| (base.channels, b));
+    let wide = attempts.into_iter().map(|b| (channels, b)).filter(|(n, _)| *n != base.channels);
+    for (channels, buffer_size) in wide.chain(own) {
+        let config = StreamConfig { channels, buffer_size, ..base };
         let (senders, engine) = engine_pair(make(config.sample_rate));
         let status = engine.status().clone();
         status.set_rate(config.sample_rate);
         match build(&device, &config, format, engine, status.clone()) {
             Ok(stream) => {
                 stream.play().map_err(|e| AudioError::Play(e.to_string()))?;
+                (info.channels, info.widened) = (channels, channels != base.channels);
                 info.buffer_frames = stream.buffer_size().ok();
                 return Ok((senders, Output { _stream: stream, info, status }));
             }

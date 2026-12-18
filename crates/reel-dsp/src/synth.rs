@@ -3,6 +3,8 @@ use crate::env::{Adsr, Env, Stage};
 use crate::layers::second_value;
 use crate::osc::Osc;
 use crate::play::{Play, PlayMode};
+use crate::sampler::{SLICES, slice_of};
+use crate::two_tone::{Tone, Tones, first_kit};
 
 pub const MAX_VOICES: usize = 8;
 pub const MAX_OVERSAMPLE: usize = 16;
@@ -33,10 +35,13 @@ pub enum Kind {
     Noisy,
     Sampler,
     Drums,
+    InputProcessor,
+    Vocoder,
+    TwoTone,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 13] = [
+    pub const ALL: [Kind; 16] = [
         Kind::Fm,
         Kind::String,
         Kind::Phase,
@@ -50,8 +55,11 @@ impl Kind {
         Kind::Noisy,
         Kind::Sampler,
         Kind::Drums,
+        Kind::InputProcessor,
+        Kind::Vocoder,
+        Kind::TwoTone,
     ];
-    /// The engines that make their sound from a model, not from a recording.
+    /// The engines that make a pitched sound from a model, not from a recording.
     pub const MODELLED: [Kind; 11] = [
         Kind::Fm,
         Kind::String,
@@ -64,6 +72,25 @@ impl Kind {
         Kind::Bits,
         Kind::Layers,
         Kind::Noisy,
+    ];
+
+    /// The engines that work on the sound input.
+    pub const INPUT: [Kind; 2] = [Kind::InputProcessor, Kind::Vocoder];
+    /// The engines that play a note with a [`Synth`].
+    pub const VOICED: [Kind; 13] = [
+        Kind::Fm,
+        Kind::String,
+        Kind::Phase,
+        Kind::Dual,
+        Kind::Stack,
+        Kind::Shaper,
+        Kind::PulsePair,
+        Kind::Spectral,
+        Kind::Bits,
+        Kind::Layers,
+        Kind::Noisy,
+        Kind::Vocoder,
+        Kind::TwoTone,
     ];
 
     pub fn name(self) -> &'static str {
@@ -81,11 +108,24 @@ impl Kind {
             Kind::Noisy => "noisy-saws",
             Kind::Sampler => "sampler",
             Kind::Drums => "drum-sampler",
+            Kind::InputProcessor => "input-processor",
+            Kind::Vocoder => "channel-vocoder",
+            Kind::TwoTone => "two-tone-drum",
         }
     }
 
     pub fn samples(self) -> bool {
         matches!(self, Kind::Sampler | Kind::Drums)
+    }
+
+    /// Whether every key has a sound of its own, kept apart from the engine's four values.
+    pub fn keyed(self) -> bool {
+        matches!(self, Kind::TwoTone)
+    }
+
+    /// Whether the engine needs the sound input.
+    pub fn takes_input(self) -> bool {
+        Kind::INPUT.contains(&self)
     }
 
     pub fn param_names(self) -> [&'static str; 4] {
@@ -103,6 +143,9 @@ impl Kind {
             Kind::Noisy => ["modulation", "ground noise", "phase filter", "detune"],
             Kind::Sampler => ["start", "loop in", "loop out", "end"],
             Kind::Drums => ["attack", "gain", "release", "timing"],
+            Kind::InputProcessor => ["volume", "compressor", "tone", "overdrive"],
+            Kind::Vocoder => ["waveform", "formant", "bands", "mix"],
+            Kind::TwoTone => ["pitch", "waveform", "envelope", "cross mod"],
         }
     }
 
@@ -111,6 +154,7 @@ impl Kind {
         match self {
             Kind::Layers => Some(["frequency 2", "waveform 2", "envelope 2", "cutoff"]),
             Kind::Sampler => Some(["direction", "fine tune", "loop fade", "gain"]),
+            Kind::TwoTone => Some(["pitch 2", "waveform 2", "envelope 2", "cutoff"]),
             _ => None,
         }
     }
@@ -120,18 +164,19 @@ impl Kind {
     pub fn starting_shifted(self) -> Params {
         match self {
             Kind::Layers => [second_value(8.0), 0.7, 0.4, 0.7],
+            Kind::TwoTone => first_kit()[0].shifted,
             _ => [0.0, 0.5, 0.0, 0.5],
         }
     }
 
-    /// Internal rate as a multiple of the output rate. FM, Phase, the wave shaper and the two
-    /// layers' cross modulation reach far above Nyquist on high notes; the String loop is
+    /// Internal rate as a multiple of the output rate. FM, Phase, the wave shaper and cross
+    /// modulation reach far above Nyquist on high notes; the String loop is
     /// band-limited by its own filters.
     pub fn default_oversample(self) -> usize {
         match self {
-            Kind::Fm | Kind::Phase | Kind::Shaper | Kind::Layers => 4,
-            Kind::Dual | Kind::Stack | Kind::PulsePair | Kind::Spectral | Kind::Bits | Kind::Noisy => 2,
-            Kind::String | Kind::Sampler | Kind::Drums => 1,
+            Kind::Fm | Kind::Phase | Kind::Shaper | Kind::Layers | Kind::TwoTone => 4,
+            Kind::Dual | Kind::Stack | Kind::PulsePair | Kind::Spectral | Kind::Bits | Kind::Noisy | Kind::Vocoder => 2,
+            Kind::String | Kind::Sampler | Kind::Drums | Kind::InputProcessor => 1,
         }
     }
 
@@ -174,6 +219,8 @@ struct Slot {
     detune: f64,
     /// Pitch the oscillator plays now, bend and detune included.
     applied: f64,
+    /// The sound of its key as the modulator leaves it, where every key has its own.
+    tone: Tone,
 }
 
 impl Slot {
@@ -191,6 +238,7 @@ impl Slot {
             glide: 0.0,
             detune: 0.0,
             applied: 0.0,
+            tone: Tone { main: [0.0; 4], shifted: [0.0; 4] },
         }
     }
 
@@ -255,6 +303,8 @@ pub struct Synth {
     n_held: usize,
     pitch_offset: f64,
     curve: f32,
+    /// The sound of every key, where the engine keeps one for each.
+    tones: Tones,
 }
 
 pub fn note_hz(note: f32) -> f32 {
@@ -268,12 +318,13 @@ impl Synth {
 
     pub fn with_oversample(kind: Kind, params: impl Into<Values>, env: Env, sr: f32, factor: usize) -> Self {
         let Values { params, shifted } = params.into();
+        let shifted = shifted.unwrap_or(kind.starting_shifted());
         let factor = factor.clamp(1, MAX_OVERSAMPLE);
         let rate = sr * factor as f32;
         Synth {
             kind,
             params,
-            shifted: shifted.unwrap_or(kind.starting_shifted()),
+            shifted,
             env,
             sr,
             slots: (0..MAX_VOICES).map(|_| Slot::idle(kind, env, rate)).collect(),
@@ -289,7 +340,34 @@ impl Synth {
             n_held: 0,
             pitch_offset: 0.0,
             curve: VELOCITY_CURVE,
+            tones: [Tone { main: params, shifted }; SLICES],
         }
+    }
+
+    /// The sound of one key, for an engine that keeps one for each; a note on it changes too.
+    pub fn set_tone(&mut self, key: usize, tone: Tone) {
+        let Some(t) = self.tones.get_mut(key) else { return };
+        *t = tone;
+        for s in self.slots.iter_mut().filter(|s| slice_of(s.note) == key) {
+            s.tone = tone;
+        }
+    }
+
+    pub fn tones(&self) -> &Tones {
+        &self.tones
+    }
+
+    /// Plays the sounding notes with their keys' first four values changed by `moved`.
+    pub fn move_tones(&mut self, mut moved: impl FnMut(Params) -> Params) {
+        for s in self.slots.iter_mut().filter(|s| s.sounding()) {
+            let t = self.tones[slice_of(s.note)];
+            s.tone = Tone { main: moved(t.main), ..t };
+        }
+    }
+
+    /// Whether notes are played one voice each, whatever the play mode.
+    fn poly(&self) -> bool {
+        self.play.mode == PlayMode::Poly || self.kind.keyed()
     }
 
     pub fn play(&self) -> Play {
@@ -369,7 +447,7 @@ impl Synth {
     }
 
     pub fn note_on(&mut self, note: u8, velocity: f32) {
-        if self.play.mode == PlayMode::Poly {
+        if self.poly() {
             self.poly_on(note, velocity);
         } else {
             self.mono_on(note, velocity);
@@ -377,7 +455,7 @@ impl Synth {
     }
 
     pub fn note_off(&mut self, note: u8) {
-        if self.play.mode == PlayMode::Poly {
+        if self.poly() {
             for s in self.slots.iter_mut().filter(|s| s.note == note && s.held) {
                 s.held = false;
                 s.env.gate_off();
@@ -407,6 +485,7 @@ impl Synth {
         };
         let clock = self.clock;
         let s = &mut self.slots[i];
+        s.tone = self.tones[slice_of(note)];
         s.osc.start(note, &p, &shifted, sr, clock);
         s.env = Adsr::new(self.env, sr);
         s.env.gate_on();
@@ -528,6 +607,11 @@ impl Synth {
         }
     }
 
+    /// How open the most open voice's envelope is, 0 to 1.
+    pub fn openness(&self) -> f32 {
+        self.slots.iter().filter(|s| s.sounding()).fold(0.0, |m, s| m.max(s.env.level))
+    }
+
     pub fn active_voices(&self) -> usize {
         self.slots.iter().filter(|s| s.env.stage != Stage::Idle).count()
     }
@@ -554,6 +638,7 @@ impl Synth {
             side_scratch.fill(0.0);
             let (p, shifted) = (self.params, self.shifted);
             let bend = self.bend as f64 * self.play.bend_range as f64 + self.pitch_offset;
+            let keyed = self.kind.keyed();
             for &i in &self.order {
                 let s = &mut self.slots[i];
                 if s.env.stage == Stage::Idle {
@@ -561,6 +646,7 @@ impl Synth {
                 }
                 s.advance(chunk.len());
                 s.apply_pitch(bend);
+                let (p, shifted) = if keyed { (s.tone.main, s.tone.shifted) } else { (p, shifted) };
                 for (o, so) in scratch.iter_mut().zip(side_scratch.iter_mut()) {
                     let (x, y) = s.osc.tick(&p, &shifted);
                     let g = s.env.step() * s.gain;

@@ -3,6 +3,7 @@ use egui::{Pos2, Rect, pos2, vec2};
 
 /// The smallest side of anything a finger presses, in points.
 pub const MIN_TARGET: f32 = 44.0;
+const LIST_KEY_GAP: f32 = 4.0;
 const WHITE: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
 
 /// Where everything sits for one window size.
@@ -33,6 +34,8 @@ pub struct Layout {
     pub sheet_close: Rect,
     /// Where choosers open instead, when that leaves the T keys and encoders in reach.
     pub chooser_sheet: Option<Rect>,
+    /// Buttons under the list of sounds where it covers the panel's keys; else nothing.
+    pub list_keys: Rect,
     /// Text size in points.
     pub unit: f32,
     pub portrait: bool,
@@ -143,6 +146,7 @@ impl Layout {
             sheet: Rect::from_min_max(pos2(inner.left(), middle.top()), pos2(inner.right(), keyboard.top() - g)),
             sheet_close: Rect::NOTHING,
             chooser_sheet: Some(display),
+            list_keys: Rect::NOTHING,
             unit,
             portrait: false,
             skin: Skin::Studio,
@@ -189,6 +193,7 @@ impl Layout {
             sheet: Rect::from_min_max(mode_row.min, pos2(enc_row.right(), keyboard.top() - g)),
             sheet_close: Rect::NOTHING,
             chooser_sheet: None,
+            list_keys: Rect::NOTHING,
             unit,
             portrait: true,
             skin: Skin::Studio,
@@ -326,6 +331,31 @@ impl Layout {
             l.sheet_close = Rect::from_min_size(pos2(s.right() - 96.0, s.top()), vec2(96.0, l.sheet_title()));
         }
         l
+    }
+
+    /// This layout with the list of sounds open, which needs SHIFT, LIFT and DROP in reach: on the
+    /// grid it lies over the keyboard alone, and where a list covers all keys, buttons for their
+    /// jobs go under it.
+    pub fn for_sounds(&self) -> Layout {
+        let mut l = self.for_chooser();
+        let mut s = l.sheet;
+        if self.grid() {
+            s.min.x = self.keyboard.left() + 2.0;
+        } else if self.chooser_sheet.is_none() {
+            let (keys, rest) = cut_bottom(s, 2.0 * MIN_TARGET + LIST_KEY_GAP, 2.0 * LIST_KEY_GAP);
+            l.list_keys = keys;
+            s = rest;
+        }
+        l.sheet = s;
+        l.sheet_close = Rect::from_min_size(pos2(s.right() - 96.0, s.top()), vec2(96.0, l.sheet_title()));
+        l
+    }
+
+    /// Where the ten buttons under the list of sounds are, in two rows.
+    pub fn list_key_rects(&self) -> [Rect; 10] {
+        let [a, b]: [Rect; 2] = down(self.list_keys, LIST_KEY_GAP);
+        let (a, b): ([Rect; 5], [Rect; 5]) = (across(a, LIST_KEY_GAP), across(b, LIST_KEY_GAP));
+        std::array::from_fn(|i| if i < 5 { a[i] } else { b[i - 5] })
     }
 
     /// The line showing the name being typed.

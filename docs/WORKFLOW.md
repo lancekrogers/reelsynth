@@ -34,13 +34,16 @@ is the same press; what the app adds sits beside it and moves no key.
 | Erase a track | in the tape browser | MENU, then "Erase a track" |
 | Engine, effect, modulator chooser | SHIFT then T1, T3, T4 | the same |
 | Tempo | the metronome key; presses tap | the same |
+| Sounds, kits and their folders | SHIFT then a sound key; there SHIFT then T1 makes a folder, LIFT then DROP copies, T1 to T4 rename and delete | the same: T1 and T2 name and delete the folder, T3 and T4 the sound; in a tall window, buttons under the list; also MENU |
 | Sequencer | the sequencer key; SHIFT for its chooser | the same |
-| Sampling | the input key (microphone) | the same; SHIFT then it lists WAV files (on the hardware it opens the input screen) |
+| Sampling | the input key (microphone) | the same; SHIFT then it lists WAV files (on the hardware it opens the input screen, as here on the vocoder and the input processor) |
 | Help | the help key; with another key, help on that key; SHIFT then help opens the built-in guide | the help key, and with help on any press says what that control does and does nothing; SHIFT then help opens MENU, as does the square key beside the volume knob |
 | Lessons | none | offered once on the first launch; MENU, first row; F12. Back, Skip step and Quit beside the top line (Page Up, Page Down) |
-| Jump between beat markers | SHIFT with << or >> | not here: SHIFT with << or >> moves the loop |
-| Tape grid resolution | SHIFT then STOP | not here |
-| Merge drop | SHIFT then DROP | not here (later) |
+| Jump between beat markers | SHIFT with << or >> | the same with the loop off; with it on they move the loop by its length |
+| Tape grid resolution | SHIFT then STOP | the same; also MENU |
+| Merge drop | SHIFT then DROP | the same; also MENU |
+| Chop, memories | keys 6, 7 and 8 in tape and mixer mode | the same, held or tapped; SHIFT with 6 steps the chop's length, with 7 or 8 clears the memory |
+| Mixdown sides | T3 in the mixdowns; T1 plays, T2 completes, T4 records | the same; also the rows of the list |
 | Volume | the volume knob | the volume knob, or [ and ]; mixdowns are made before it |
 
 ## 0. The lessons
@@ -96,6 +99,14 @@ Test: `walk_effects.rs` `add_an_effect_and_a_modulator_and_hear_them`. Pictures:
 5. Switch both off: the sound is dry again.
 
 Proven: every change is measured in the audio the walk records, not only on the screen.
+
+The other modulators have their own walks in `walk_modulators.rs`:
+
+- `clap_into_the_microphone_to_duck_a_chord`, pictures in `walk-follower`. The follower's source
+  is turned to the input; nothing listens until SAMPLE is pressed twice, and the input is never
+  heard;
+- `let_chance_move_one_value_then_another`, pictures in `walk-randomiser`;
+- `sweep_the_sound_with_the_mod_wheel`, pictures in `walk-controllers`.
 
 ## 4. Sample a sound and play it on keys; make a drum kit; load a file
 
@@ -161,7 +172,7 @@ mouse, touch and the computer's keys, and reads the tape back afterwards:
 
 Test: `walk_sequencer.rs` `run_a_sequencer_and_record_it_to_tape`. Pictures: `walk-sequencer`.
 
-1. The first press of SEQ lists the four sequencers. Choose the note loop.
+1. The first press of SEQ lists the seven sequencers. Choose the note loop.
 2. Enter eight steps with keys, including a rest.
 3. Hold C4 to play the loop, and add E4 to it.
 4. Press the blue encoder: each key now plays the next note. Press it again for the tempo, then
@@ -185,6 +196,24 @@ Pictures: `walk-key-sequencers`.
 4. In MENU, choose the note latch. Turn the split up to C4.
 5. Press C4 and let go: it stays on. Keys below the split play as usual.
 6. Press the orange encoder to let go of every latched note.
+
+## Play two loops, draw a line and drop notes in a container
+
+Tests: `walk_motion_sequencers.rs` `play_two_loops_at_once_and_put_a_note_in_one`,
+`draw_a_line_play_it_take_some_back_and_wipe_it` and
+`drop_notes_in_the_container_and_let_them_out`. Pictures: `walk-pairs`, `walk-line`,
+`walk-bounce`.
+
+1. Press SEQ and choose the paired loops. Hold C4: its loop plays. Hold E4 as well: its loop
+   joins in step. Switch hold on and let go; a key now adds its loop or takes it away.
+2. Press SHIFT, then keys: the notes go into the loop last pressed, at the cursor. SHIFT and the
+   orange encoder choose what a second key does: join, replace or fill in.
+3. Choose the drawn line. Turn the blue encoder to draw along and the second one to draw up and
+   down, then hold a key to play it. SHIFT and orange start it with no key held; SHIFT and blue
+   to the left take it back; a press on blue wipes the page, and the next brings it back.
+4. Choose the bouncing notes. Press keys to drop notes in: each plays when it hits a side. Turn
+   the rotation and the heaviness, or use SHIFT and blue to turn the container by hand. Turn
+   shape to the end to let the notes out.
 
 ## 7. Mix four tracks
 
@@ -222,6 +251,61 @@ Proven: every file is read back with an independent WAV reader.
 - Each track matches its tape track exactly.
 - Nothing is written outside the chosen folder.
 - An existing file is never replaced.
+
+## Chop, remember, merge, resample and keep a sound on tape
+
+Test: `walk_tape_tricks.rs` `chop_remember_merge_resample_and_keep_a_sound_on_tape`. Pictures:
+`walk-tape-tricks`.
+
+1. Record a take on track 1 and one on track 2. Go to the start and press PLAY.
+2. Tap key 6: the tape repeats in time. Tap it again: it plays on.
+3. Tap key 7 and turn the gray encoder down: the tape slows and memory 1 keeps the speed. Tap
+   key 7 again: the speed is what it was.
+4. MENU, then "Beat markers": the lines on the tape come closer. "On to the next beat marker"
+   moves the head to one.
+5. MENU, then "Lift the takes under the head on all tracks", then "Drop all that is lifted
+   merged": the two takes are one, on one track.
+6. Pick track 4. MENU, then "Resample everything heard", then PLAY, and STOP: the track holds
+   what was heard.
+7. In SYNTH press LIFT, then in TAPE press DROP: the sound is kept on the tape.
+8. Press the output key. T3 turns to mixdown 2 (side B), T4 records, T2 completes, T1 plays.
+   In the studio look open the list from MENU and tap its rows.
+
+## Each track on outputs of its own
+
+Test: `walk_channels_out.rs` `give_each_track_a_pair_of_its_own_and_come_back`. Pictures:
+`walk-outs-hardware` and `walk-outs-studio`.
+
+1. SHIFT, the output key, T1; or MENU, then System. Turn blue to the last setting, system.
+2. Turn orange: on the system's default output it says to choose the output by name first.
+3. Press orange for all settings, tap the interface, tap it again, and close the list.
+4. Turn orange to 8: the display shows track 3 on 5-6. Turn on to 10: it is on 7-8, with the
+   main out on 1-2. Turn back to 2.
+
+Proven: the choice on the display is what the output carries; `channels_out.rs` reads the
+channels back.
+
+## Keep sounds in folders of your own
+
+Tests in `walk_folders.rs`: `make_a_folder_fill_it_and_empty_it_again` by the keys, and
+`the_same_by_tapping_where_the_list_covers_the_keys` in a tall window. Pictures:
+`walk-folders-hardware` and `walk-folders-studio`.
+
+1. SHIFT, then sound key 1. The first encoder turns through the folders, the saved sounds and the
+   engines; the second picks a sound.
+2. Pick a starting sound and press LIFT. SHIFT then T1, type a name, Done: the list shows the new
+   folder, empty.
+3. DROP puts a copy in it, and key 1 loads it. Dropped twice, the second copy takes the next free
+   number, and the app says so.
+4. SHIFT, key 1: the list opens on that folder. T3 names the sound, and the key that holds it
+   follows. T4, then T4 again, deletes it; the key keeps playing what it has.
+5. T2, then T2 again, deletes the folder. One with anything in it stays, and the app says what it
+   holds.
+
+Sounds saved before there were folders stay where they were, under "Saved sounds". Folders are
+plain folders inside `sounds` in the data folder, so files can also be moved there by hand. What
+else can go wrong (a folder removed outside the app, one that does not allow changes, a file that
+cannot be read) is in `sound_folders.rs`, and the files themselves in reel-core's `folders.rs`.
 
 ## 9. Quit and come back
 

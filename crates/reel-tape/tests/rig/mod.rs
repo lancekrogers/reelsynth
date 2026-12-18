@@ -12,6 +12,8 @@ pub struct Rig {
     pub w: Workers,
     pub tape: Tape,
     pub block: usize,
+    /// Hands each block played, at this level, to a recording of everything heard.
+    pub master: f32,
 }
 
 impl Rig {
@@ -23,7 +25,7 @@ impl Rig {
         let (panel, audio, w) = link(config);
         let t = Transport::new(rate, audio);
         panel.set_tape(tape.shared_store(), tape.snapshot(), tape.capacity, tape.folder().map(|p| p.to_path_buf()));
-        let mut r = Rig { panel, t, w, tape, block: 256 };
+        let mut r = Rig { panel, t, w, tape, block: 256, master: 1.0 };
         r.t.apply(TapeCmd::CountIn { beats: 0, bpm: 120.0 });
         r.run(&[[0.0; 2]; 256]);
         r
@@ -35,6 +37,8 @@ impl Rig {
         for (i, o) in input.chunks(self.block).zip(out.chunks_mut(self.block)) {
             self.w.pump();
             self.t.process(i, o);
+            let heard: Vec<Frame> = o.iter().map(|f| f.map(|x| x * self.master)).collect();
+            self.t.take_heard(&heard);
         }
         out
     }
@@ -57,8 +61,9 @@ impl Rig {
             let got = self.panel.notes();
             let idle = got.is_empty() && !self.panel.status.flushing() && self.panel.status.recording().is_none();
             for n in got {
-                if let WriterNote::Committed { track, start, end, chunk, ref pass, .. } = n {
-                    assert!(self.tape.adopt(track, start, end, chunk));
+                if let WriterNote::Committed { track, start, end, chunk, ref pass, replaced, .. } = n {
+                    let what = if replaced { "resample onto" } else { "record" };
+                    assert!(self.tape.adopt_as(what, track, start, end, chunk));
                     let _ = std::fs::remove_file(pass);
                 }
                 notes.push(n);

@@ -1,6 +1,9 @@
-use crate::store::ChunkId;
+use crate::error::TapeError;
+use crate::store::{ChunkId, STREAM_BLOCK};
 use crate::tape::Tape;
-use crate::track::Take;
+use crate::track::{Take, Track};
+use reel_dsp::Frame;
+use std::io;
 
 /// One piece of the lift buffer: a take from `track`, its start counted from the buffer's start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,5 +137,69 @@ impl Tape {
         }
         self.changed(format!("drop on {}", track_name(&tracks)), before, Vec::new());
         Some(end)
+    }
+
+    /// Adds what `track` holds from `at` on to `out`. A piece that cannot be read is an error.
+    fn add(&self, track: &Track, at: i64, out: &mut [Frame], scratch: &mut Vec<Frame>) -> io::Result<()> {
+        scratch.resize(out.len(), [0.0; 2]);
+        track.read_range(&*self.store, at, scratch).map_err(|(_, e)| e)?;
+        for (o, f) in out.iter_mut().zip(scratch.iter()) {
+            *o = [o[0] + f[0], o[1] + f[1]];
+        }
+        Ok(())
+    }
+
+    /// Drops the lift buffer at `pos` on `track` alone, every part of it summed with the others
+    /// and with what lies there already, as one take. Returns the end of the drop, or none when
+    /// nothing is lifted or there is no room. On an error the tape is as it was.
+    pub fn merge_drop_at(&mut self, track: usize, pos: i64) -> Result<Option<i64>, TapeError> {
+        let Some(lifted) = self.clipboard.clone() else { return Ok(None) };
+        let end = pos.saturating_add(lifted.len).min(self.capacity);
+        if track >= self.tracks.len() || pos < 0 || end <= pos {
+            return Ok(None);
+        }
+        let name = format!("merge drop on track {}", track + 1);
+        let parts: Vec<Track> = lifted.parts.iter().map(|p| Track { takes: vec![p.take] }).collect();
+        let mut scratch = Vec::new();
+        let chunk = self
+            .store
+            .create_streamed((end - pos) as u64, &mut |offset, block| {
+                block.fill([0.0; 2]);
+                self.add(&self.tracks[track], pos + offset as i64, block, &mut scratch)?;
+                parts.iter().try_for_each(|p| self.add(p, offset as i64, block, &mut scratch))
+            })
+            .map_err(|e| TapeError::io(name.clone(), e))?;
+        let before = self.tracks.clone();
+        self.tracks[track].cut_range(pos, end);
+        self.tracks[track].insert(Take { start: pos, len: end - pos, chunk, offset: 0 });
+        self.changed(name, before, Vec::new());
+        Ok(Some(end))
+    }
+
+    /// The first `most` frames of the lift buffer, its parts summed; none when it is empty.
+    pub fn lifted_sum(&self, most: usize) -> Result<Option<Vec<Frame>>, TapeError> {
+        let Some(lifted) = &self.clipboard else { return Ok(None) };
+        let mut out = vec![[0.0; 2]; (lifted.len.max(0) as usize).min(most)];
+        let mut scratch = Vec::new();
+        for (k, block) in out.chunks_mut(STREAM_BLOCK).enumerate() {
+            for p in &lifted.parts {
+                self.add(&Track { takes: vec![p.take] }, (k * STREAM_BLOCK) as i64, block, &mut scratch)
+                    .map_err(|e| TapeError::io("reading what is lifted", e))?;
+            }
+        }
+        Ok(Some(out))
+    }
+
+    /// Puts `frames` in the lift buffer as if lifted from `track`. On an error the buffer is as
+    /// it was.
+    pub fn hold(&mut self, track: usize, frames: &[Frame]) -> Result<(), TapeError> {
+        if frames.is_empty() || track >= self.tracks.len() {
+            return Ok(());
+        }
+        let chunk = self.store.create(frames).map_err(|e| TapeError::io("filling the lift buffer", e))?;
+        let take = Take { start: 0, len: frames.len() as i64, chunk, offset: 0 };
+        let old = self.clipboard.replace(Lifted { len: take.len, parts: vec![Part { track, take }] });
+        self.discard(old.iter().flat_map(|l| l.chunks()).collect());
+        Ok(())
     }
 }

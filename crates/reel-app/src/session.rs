@@ -78,12 +78,16 @@ pub fn open_with(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64, set: &[(Stri
     notes.extend(crate::panel::mixdown::restore(&mut m));
     settings_page::apply_output(&mut m);
     settings_page::apply_midi(&mut m);
+    notes.extend(crate::panel::tempo::reopened(&mut m));
     if let Some(Err(e)) = &m.midi {
         notes.push(format!("MIDI: {e}"));
     }
     m.status = match (&m.audio, notes.is_empty()) {
         (_, false) => notes.join("; "),
-        (Ok(info), true) => format!("Sound output: {}", info.device),
+        (Ok(info), true) => match crate::panel::outs::opened(&m, Default::default()) {
+            Some(what) => format!("Sound output: {}; {what}", info.device),
+            None => format!("Sound output: {}", info.device),
+        },
         (Err(e), true) => format!("No sound: {e}"),
     };
     m
@@ -93,6 +97,7 @@ fn restore(m: &mut Model, d: &Dirs) {
     let s = m.settings.clone();
     m.tempo = crate::panel::tempo::Tempo::from_settings(&s);
     m.mixer.mix = crate::panel::mixer::from_settings(&s);
+    m.memories = crate::panel::memories::Memories::from_settings(&s);
     crate::panel::sequencer::restore(m);
     if let Some(mode) = s.get("session.mode").and_then(Mode::from_name) {
         m.mode = mode;

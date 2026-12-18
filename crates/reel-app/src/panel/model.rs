@@ -1,4 +1,4 @@
-use super::lists::{self, Choice};
+use super::lists;
 use super::params::{Param, engine_label};
 use super::screens::{self, Slot};
 use super::takeover::{Knob, Takeover};
@@ -8,7 +8,7 @@ use super::types::{Action, Chooser, Control, Mode, Overlay, Source};
 use crate::dirs::Dirs;
 use crate::host::{DeviceLists, Host};
 use crate::settings::Settings;
-use reel_audio::{MidiEvent, OutputInfo};
+use reel_audio::OutputInfo;
 use reel_core::{Command, Sound, Sounds};
 
 /// How a touch or click on a key sets its velocity.
@@ -63,14 +63,15 @@ pub struct Model {
     pub now: f64,
     changed_at: Option<f64>,
     pub dirs: Option<Dirs>,
-    pub(super) choices: Vec<Choice>,
     /// The highlight of the open list was put there by a hand, not by opening the list.
     pub(super) list_touched: bool,
     pub(super) devices: DeviceLists,
-    knobs: [Knob; 4],
-    knob_target: Option<(Mode, usize, bool)>,
+    pub(super) knobs: [Knob; 4],
+    pub(super) knob_target: Option<(Mode, usize, bool)>,
     sound_key: Option<(usize, f64)>,
     pub mod_wheel: f32,
+    /// Where MIDI controllers 1 to 4 stand, once each has moved.
+    pub controllers: [Option<u8>; 4],
     pub level: f32,
     /// The newest output frames, for the stereo picture.
     pub scope: Box<[reel_dsp::Frame; reel_audio::SCOPE_FRAMES]>,
@@ -89,14 +90,23 @@ pub struct Model {
     pub slice: usize,
     /// A lifted drum slice, for DROP.
     pub clip: Option<reel_dsp::sampler::DrumSlice>,
-    /// The sampler point the picture is zoomed on.
+    pub(super) sent_tones: [Option<reel_dsp::two_tone::Tone>; reel_dsp::sampler::SLICES],
+    /// A lifted sound of one key, for DROP.
+    pub tone_clip: Option<reel_dsp::two_tone::Tone>,
+    pub(super) sound_list: super::sound_list::SoundList,
+    /// The sampler point the picture is zoomed on; for drums also 0, the pitch turned finely.
     pub zoom: Option<usize>,
+    /// The drum sampler's second screen shows the envelope a follower hears, not the shaper.
+    pub hit_envelope: bool,
     pub sampling: Option<super::sampling::Sampling>,
+    pub intake: super::intake::Intake,
     pub tempo: super::tempo::Tempo,
     /// The MIDI output notes go on to, if one is chosen.
     pub midi_out: Option<Result<String, String>>,
     pub seq: super::sequencer::SeqState,
     pub mixer: super::mixer::MixState,
+    pub memories: super::memories::Memories,
+    pub com: super::com::State,
     pub mixdown: super::mixdown::MixdownState,
     pub export: Option<super::export::ExportDialog>,
     /// The files the last export wrote.
@@ -133,13 +143,13 @@ impl Model {
             now: 0.0,
             changed_at: None,
             dirs: None,
-            choices: Vec::new(),
             list_touched: false,
             devices: DeviceLists::default(),
             knobs: [Knob::default(); 4],
             knob_target: None,
             sound_key: None,
             mod_wheel: 0.0,
+            controllers: [None; 4],
             level: 0.0,
             scope: Box::new([[0.0; 2]; reel_audio::SCOPE_FRAMES]),
             save_error: None,
@@ -153,12 +163,19 @@ impl Model {
             sent_slices: [None; reel_dsp::sampler::SLICES],
             slice: 0,
             clip: None,
+            sent_tones: [None; reel_dsp::sampler::SLICES],
+            tone_clip: None,
+            sound_list: Default::default(),
             zoom: None,
+            hit_envelope: false,
             sampling: None,
+            intake: Default::default(),
             tempo: Default::default(),
             midi_out: None,
             seq: Default::default(),
             mixer: Default::default(),
+            memories: Default::default(),
+            com: Default::default(),
             mixdown: Default::default(),
             export: None,
             last_export: Vec::new(),
@@ -167,6 +184,11 @@ impl Model {
 
     pub fn shift(&self) -> bool {
         self.shift_held || self.shift_latched
+    }
+
+    /// A held SHIFT did something: letting go of it does not latch it.
+    pub(super) fn mark_shift_used(&mut self) {
+        self.shift_used |= self.shift_held;
     }
 
     pub fn page(&self) -> usize {
@@ -184,6 +206,11 @@ impl Model {
     /// The sound the keys play.
     pub fn sound(&self) -> &Sound {
         self.bank().sound()
+    }
+
+    /// Which key's values the encoders turn, for an engine that keeps some for each.
+    pub(super) fn editing(&self) -> super::sampler::Editing {
+        super::sampler::Editing { key: self.slice, fine: self.zoom == Some(0), envelope: self.hit_envelope }
     }
 
     /// The MIDI note at the left of the keyboard strip.
@@ -223,7 +250,9 @@ impl Model {
     pub(super) fn send_sound(&mut self) {
         let cmd = self.sound().command();
         self.send(cmd);
+        super::intake::settle(self);
         super::sampler::sync(self);
+        super::two_tone::sync(self);
     }
 
     pub fn act(&mut self, action: Action) {
@@ -253,6 +282,7 @@ impl Model {
         if self.overlay.is_some() {
             super::sequencer::end_entry(self);
         }
+        super::midi_set::apply(self);
     }
 
     fn press(&mut self, c: Control) {
@@ -302,6 +332,7 @@ impl Model {
                 return;
             }
         }
+        super::intake::leave(self, c);
         match c {
             Control::Mode(Mode::Tape) if !shift && self.mode == Mode::Tape && self.overlay.is_none() => {
                 self.tape.combo_held = true;
@@ -318,6 +349,12 @@ impl Model {
                 tape_keys::trick(self, i.min(7), shift)
             }
             Control::Sound(i) => self.sound_key_down(i.min(7), shift),
+            Control::OctaveDown | Control::OctaveUp if super::com::controlling(self) => {
+                self.octave_by(if c == Control::OctaveUp { 1 } else { -1 })
+            }
+            Control::OctaveDown | Control::OctaveUp if self.tempo.screen && self.overlay.is_none() => {
+                super::sync::nudge(self, if c == Control::OctaveUp { 1 } else { -1 }, shift)
+            }
             Control::OctaveDown | Control::OctaveUp if super::sequencer::arrow(self, c == Control::OctaveUp, shift) => {
             }
             Control::OctaveDown if self.mode == Mode::Tape || tape_keys::stop_jump(self) => {
@@ -334,7 +371,11 @@ impl Model {
             Control::Encoder(i) => lists::encoder_press(self, i, shift),
             Control::Menu => lists::toggle_menu(self),
             Control::Back => lists::back(self),
+            Control::Lift | Control::Drop if super::folders::lift_drop(self, c == Control::Lift) => {}
             Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}
+            Control::Lift | Control::Drop if super::two_tone::lift_drop(self, c == Control::Lift) => {}
+            Control::Lift | Control::Drop if super::onto_tape::in_sound_mode(self, c == Control::Lift) => {}
+            Control::Sample if super::intake::press(self, shift) => {}
             Control::Sample if matches!(self.overlay, Some(Overlay::Files { .. })) => {
                 super::sampling::close(self);
                 super::sampling::open(self, 0);
@@ -370,7 +411,7 @@ impl Model {
                 if !self.shift_used {
                     self.shift_latched = !self.latched_at_press;
                     self.status = if self.shift_latched {
-                        "SHIFT latched for the next control".into()
+                        super::coach::shift_status(self).into()
                     } else {
                         "SHIFT released".into()
                     };
@@ -436,7 +477,7 @@ impl Model {
     }
 
     fn t_key(&mut self, i: usize, shift: bool) {
-        if lists::t_confirms(self, i) {
+        if super::folders::t_key(self, i, shift) || lists::t_confirms(self, i) || super::com::t_key(self, i) {
             return;
         }
         if self.mode == Mode::Tape || self.tape.erasing {
@@ -447,13 +488,13 @@ impl Model {
             super::mixer::t_key(self, i, shift);
             return;
         }
-        if shift {
+        if shift && !(i == 1 && super::intake::has_tuner(self)) {
             match i {
                 0 => lists::open_chooser(self, Chooser::Engine),
                 1 => {
                     self.pages[self.mode.index()] = 1;
                     self.shift_latched = true;
-                    self.status = "Play mode: SHIFT stays latched; tap SHIFT to go back to the envelope".into();
+                    self.status = "Play mode: SHIFT stays latched; tap SHIFT to go back".into();
                 }
                 2 => lists::open_chooser(self, Chooser::Effect),
                 _ => lists::open_chooser(self, Chooser::Modulator),
@@ -461,11 +502,14 @@ impl Model {
             return;
         }
         self.overlay = None;
+        if i == 1 && super::hits::press(self) {
+            return;
+        }
         if self.page() == i {
             match i {
                 2 => self.toggle_module(true),
                 3 => self.toggle_module(false),
-                _ => self.status = format!("This is the {} screen", self.mode.pages()[i]),
+                _ => self.status = format!("This is the {} screen", super::intake::pages(self)[i]),
             }
             return;
         }
@@ -473,7 +517,7 @@ impl Model {
         let s = self.sound();
         self.status = match i {
             0 => format!("{} engine of {}", engine_label(s.engine), s.name),
-            1 => "Envelope: attack, decay, sustain, release".into(),
+            1 => super::intake::second_page(self),
             2 => format!("Effect: press T3 again to turn it {}", if s.effect.on { "off" } else { "on" }),
             _ => format!("Modulator: press T4 again to turn it {}", if s.modulator.on { "off" } else { "on" }),
         };
@@ -507,7 +551,7 @@ impl Model {
             return;
         }
         if shift {
-            lists::open_chooser(self, Chooser::Sound { slot: i });
+            super::sound_list::open(self, i);
             return;
         }
         self.overlay = None;
@@ -518,7 +562,7 @@ impl Model {
         self.changed();
     }
 
-    fn octave_by(&mut self, d: i32) {
+    pub(super) fn octave_by(&mut self, d: i32) {
         let next = self.octave + d;
         if !OCTAVES.contains(&next) {
             self.status = format!("The keyboard is already at its {} octave", if d < 0 { "lowest" } else { "highest" });
@@ -531,7 +575,7 @@ impl Model {
 
     /// The parameter encoder `i` changes now, or why it changes nothing.
     pub fn encoder_slot(&self, i: usize) -> Slot {
-        let r = screens::row_for(self.mode, self.page(), self.sound(), self.slice);
+        let r = screens::row_for(self.mode, self.page(), self.sound(), self.editing());
         match (r.shifted, self.shift()) {
             (Some(sh), true) => sh[i].clone(),
             _ => r.main[i].clone(),
@@ -543,6 +587,9 @@ impl Model {
             return;
         }
         if lists::turn(self, i, steps) {
+            return;
+        }
+        if super::com::turn(self, i, steps) || super::intake::turn(self, i, steps) {
             return;
         }
         if self.sampling.is_some() {
@@ -570,15 +617,15 @@ impl Model {
             if self.mode == Mode::Tape || !matches!(self.page(), 0 | 3) {
                 self.shift_latched = false;
             }
-            if self.mode == Mode::Tape {
-                tape_keys::turn(self, i, steps, shift);
-            } else {
-                super::mixer::turn(self, i, steps, shift);
-            }
+            super::memories::turned(self, |m| match m.mode {
+                Mode::Tape => tape_keys::turn(m, i, steps, shift),
+                _ => super::mixer::turn(m, i, steps, shift),
+            });
             return;
         }
-        let fine = self.shift() && screens::row_for(self.mode, self.page(), self.sound(), self.slice).shifted.is_none()
-            || self.zoom.is_some() && self.page() == 0 && self.sound().engine.samples();
+        let fine = self.shift()
+            && screens::row_for(self.mode, self.page(), self.sound(), self.editing()).shifted.is_none()
+            || super::sampler::zoomed(self);
         if self.shift_held {
             self.shift_used = true;
         }
@@ -623,7 +670,9 @@ impl Model {
             return;
         }
         let note = (self.base_note() + key).clamp(0, 127) as u8;
-        super::sequencer::start_entry(self, self.shift());
+        if super::sequencer::key(self, note) {
+            return;
+        }
         super::sampler::key(self, note);
         if self.sampling.as_ref().is_some_and(|s| s.holder.is_none()) {
             let mute = super::sampling::key_down(self);
@@ -635,7 +684,9 @@ impl Model {
                 return;
             }
         }
-        super::record::note(self);
+        if !super::com::controlling(self) {
+            super::record::note(self);
+        }
         let velocity = self.velocity(source, position);
         let sounded = self.send(Command::NoteOn { note, velocity });
         self.held.push((source, note));
@@ -646,6 +697,9 @@ impl Model {
             Ok(_) => "No sound: the audio queue is full".into(),
             Err(why) => format!("No sound: {why}. MENU, then Settings, chooses an output"),
         };
+        if let Some(s) = super::com::played(self, note, velocity) {
+            self.status = s;
+        }
     }
 
     fn key_up(&mut self, source: Source) {
@@ -680,6 +734,7 @@ impl Model {
         self.tape.combo_held = false;
         super::sequencer::end_entry(self);
         tape_keys::release_all(self);
+        super::memories::release_all(self);
         if let Some(s) = self.sampling.as_mut().filter(|s| s.holder.is_some()) {
             s.holder = None;
             super::sampling::key_up(self);
@@ -701,68 +756,18 @@ impl Model {
             super::settings_page::tell_ignored(self, c);
         }
         super::settings_page::follow_midi(self);
+        super::com::tick(self);
         tape::tick(self);
         super::mixer::tick(self);
         super::mixdown::tick(self);
         super::sampling::pump(self);
+        super::intake::pump(self);
         self.level = self.host.peak().max(self.level * 0.8);
         if self.sound().engine.stereo() {
             self.host.scope(&mut self.scope);
         }
         if self.changed_at.is_some_and(|t| now - t >= SAVE_DELAY) {
             self.save_now();
-        }
-    }
-
-    fn midi_event(&mut self, e: MidiEvent) {
-        match e {
-            MidiEvent::NoteOff { note, .. } if self.seq.entering => super::sequencer::entered(self, note),
-            MidiEvent::NoteOn { note, velocity, .. } => {
-                super::record::note(self);
-                super::sequencer::start_entry(self, self.shift());
-                self.played = true;
-                self.last_note = Some((note, velocity as f32 / 127.0));
-                self.status = match &self.audio {
-                    Ok(_) => format!("MIDI {} at velocity {:.0}", note_name(note as i32), velocity as f32 / 1.27),
-                    Err(why) => format!("No sound: {why}. MENU, then Settings, chooses an output"),
-                };
-            }
-            MidiEvent::ControlChange { controller: 1, value, .. } => self.mod_wheel = value as f32 / 127.0,
-            MidiEvent::ControlChange { controller, value, .. } => {
-                if let Some(i) = ENCODER_CCS.iter().position(|c| *c == controller) {
-                    self.knob(i, value as f32 / 127.0);
-                } else {
-                    super::controllers::change(self, controller, value);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn knob(&mut self, i: usize, to: f32) {
-        let target = (self.mode, self.page(), self.shift());
-        if self.knob_target != Some(target) {
-            self.knobs = [Knob::default(); 4];
-            self.knob_target = Some(target);
-        }
-        let mode = self.takeover();
-        if self.mode == Mode::Mixer {
-            let shift = self.shift();
-            if let Some(now) = super::mixer::position(self, i, shift)
-                && let Some(v) = self.knobs[i].moved(mode, now, to)
-            {
-                super::mixer::set_position(self, i, v, shift);
-            }
-            return;
-        }
-        let Slot::Param(p) = self.encoder_slot(i) else { return };
-        let now = p.position(self.sound());
-        if let Some(v) = self.knobs[i].moved(mode, now, to) {
-            self.bank_mut().edit(|s| p.set_position(s, v));
-            let s = self.sound();
-            self.status = format!("{} {}", p.name(s), p.text(s));
-            self.send_sound();
-            self.changed();
         }
     }
 

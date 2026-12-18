@@ -103,11 +103,11 @@ const CHOOSE: &[Step] = &[
     s(
         "Press SHIFT, then key 3: the list of sounds for key 3 opens",
         &[Control::Shift, Control::Sound(2)],
-        |m, _| matches!(m.overlay, Some(Overlay::Choose { what: Chooser::Sound { .. }, .. })),
+        |m, _| matches!(m.overlay, Some(Overlay::Choose { what: Chooser::Sound { .. } | Chooser::Kit { .. }, .. })),
         "The sound list",
     ),
     s(
-        "Turn blue to another sound, then press key 3 again to load it",
+        "Turn blue to another engine, or {1} to another sound, then press key 3 again to load it",
         &[Control::Encoder(0), Control::Sound(2)],
         |m, _| m.overlay.is_none() && m.bank().selected() == 2,
         "Key 3 holds it now",
@@ -255,11 +255,12 @@ const MIXDOWN: &[Step] = &[
         |m, _| matches!(m.overlay, Some(Overlay::Mixdown { .. })),
         "The mixdowns",
     ),
+    s("Tap \"Record mixdown 1\": what you hear from now is recorded", &[], |m, _| m.mixdown.recording, "Mixing down"),
     s(
-        "Tap \"Record mixdown 1\", then press PLAY: what you hear is recorded",
+        "Press PLAY: the tape goes into the mixdown",
         &[Control::Play],
         |m, _| m.mixdown.recording && m.tape.live.rolling(),
-        "Mixing down",
+        "The tape plays",
     ),
     s(
         "After a moment press the output key again and tap \"Stop recording mixdown 1\"",

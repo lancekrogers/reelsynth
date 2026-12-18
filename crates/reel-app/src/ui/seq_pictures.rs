@@ -1,8 +1,7 @@
-//! The sequencers' and the tempo's pictures: the step grid (tapped to set steps), the note
-//! loop's notes, and the beat with the tempo.
+//! The sequencers' pictures: the step grid (tapped to set steps) and the note loop's notes.
 
-use super::paint::{ARMED, DIM, KEY, TEXT, hue};
-use crate::panel::{Hue, SeqView, TempoView};
+use super::paint::{DIM, KEY, TEXT, hue};
+use crate::panel::{Hue, SeqView};
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
 use reel_core::seq::{NOTE_VALUES, STEPS, SeqKind, TRIGGERS};
 
@@ -33,15 +32,24 @@ pub fn cell_at(r: Rect, p: Pos2) -> Option<usize> {
     cells(r, STEPS).position(|c| c.expand(2.0).contains(p))
 }
 
+/// Where the orange line that says the notes are held goes: under the title, whose letters
+/// reach a little into the picture.
+pub fn hold_y(r: Rect, unit: f32) -> f32 {
+    r.top() + unit * 0.3 + 2.0
+}
+
 pub fn draw(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     if s.phrase.hold && s.phrase.kind.stores_notes() {
-        let y = r.top() + 2.0;
+        let y = hold_y(r, unit);
         p.line_segment([pos2(r.left() + 6.0, y), pos2(r.right() - 6.0, y)], Stroke::new(2.5, hue(Hue::Orange)));
     }
     match s.kind {
         Some(SeqKind::Steps) => grid(p, r, s, unit),
         Some(SeqKind::Arp) => super::key_pictures::arpeggiator(p, r, s, unit),
         Some(SeqKind::Latch) => super::key_pictures::latch(p, r, s, unit),
+        Some(SeqKind::Pairs) => super::play_pictures::pairs(p, r, s, unit),
+        Some(SeqKind::Line) => super::play_pictures::line(p, r, s, unit),
+        Some(SeqKind::Bounce) => super::play_pictures::bounce(p, r, s, unit),
         _ => notes(p, r, s, unit),
     }
 }
@@ -135,26 +143,4 @@ fn rhythm(p: &Painter, r: Rect, s: &SeqView) {
             p.circle_stroke(at, gap * 0.28, Stroke::new(1.0, mark.gamma_multiply(0.6)));
         }
     }
-}
-
-pub fn tempo(p: &Painter, r: Rect, t: &TempoView, unit: f32) {
-    let r = r.shrink(6.0);
-    let top = Rect::from_min_max(r.min, pos2(r.right(), r.top() + r.height() * 0.55));
-    let size = (top.height() * 0.55).min(unit * 3.2);
-    let number = top.center() - vec2(0.0, unit * 0.5);
-    p.text(number, Align2::CENTER_CENTER, format!("{:.1}", t.bpm), FontId::proportional(size), hue(Hue::Blue));
-    let label = pos2(top.center().x, top.bottom());
-    p.text(label, Align2::CENTER_BOTTOM, format!("BPM, {}", t.source), FontId::proportional(unit * 0.8), DIM);
-    let row = Rect::from_min_max(pos2(r.left(), top.bottom() + 6.0), r.max);
-    let rad = (row.height() * 0.22).min(row.width() / 16.0);
-    for i in 0..4u64 {
-        let c = pos2(row.left() + row.width() * (0.2 + 0.2 * i as f32), row.center().y);
-        let lit = t.beat % 4 == i;
-        let col = if lit { if i == 0 { ARMED } else { hue(Hue::Green) } } else { KEY };
-        p.circle_filled(c, rad, col);
-        p.circle_stroke(c, rad, Stroke::new(1.0, DIM));
-    }
-    let click = if t.metronome > 0.0 { format!("click {:.0}", t.metronome * 100.0) } else { "click off".into() };
-    let at = pos2(row.right(), row.bottom());
-    p.text(at, Align2::RIGHT_BOTTOM, click, FontId::proportional(unit * 0.7), hue(Hue::Violet));
 }

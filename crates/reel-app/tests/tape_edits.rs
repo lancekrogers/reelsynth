@@ -382,7 +382,7 @@ fn loading_a_tape_puts_back_a_recording_a_crash_cut_short() {
     browser::run(&mut b.m, Item::New);
     let folder = b.tmp.0.join("data/tapes").join(&first);
     let (mut t, _) = reel_tape::Tape::open(&folder).unwrap();
-    let mut pass = reel_tape::pass::PassFile::create(&folder, 1).unwrap();
+    let mut pass = reel_tape::pass::PassFile::create(&folder, 1, false).unwrap();
     pass.write(100, &[[0.5, 0.5]; 400]).unwrap();
     pass.sync().unwrap();
     drop(pass);

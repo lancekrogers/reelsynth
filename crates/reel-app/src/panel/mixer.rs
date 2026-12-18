@@ -7,6 +7,7 @@ use super::params::{Param, effect_label};
 use super::screens::Encoder;
 use super::types::{Chooser, Hue, Mode};
 use reel_core::mixer::Mix;
+use reel_core::outs::Layout;
 use reel_core::{Command, EffectKind, Module, Sound};
 use reel_dsp::mix::{EQ_RANGE_DB, MAX_LEVEL, UNITY_LEVEL, level_db, release_seconds};
 use reel_tape::TRACKS;
@@ -117,7 +118,7 @@ fn store(mix: &Mix, s: &mut crate::settings::Settings) {
 
 /// Tells the callback the mix.
 pub fn send(m: &mut Model) {
-    let mix = m.mixer.mix;
+    let mix = super::memories::now(m).mix;
     m.send(Command::Mix(mix));
 }
 
@@ -127,6 +128,9 @@ pub fn stored(m: &mut Model) {
 }
 
 fn changed(m: &mut Model) {
+    if super::memories::storing(m) {
+        return;
+    }
     let mix = m.mixer.mix;
     store(&mix, &mut m.settings);
     send(m);
@@ -200,7 +204,7 @@ fn db_text(db: f32) -> String {
     if db == f32::NEG_INFINITY { "silent".into() } else { format!("{db:+.1} dB") }
 }
 
-fn pan_text(p: f32) -> String {
+pub(super) fn pan_text(p: f32) -> String {
     match (p * 100.0).round() as i32 {
         0 => "centre".into(),
         v if v < 0 => format!("L {}", -v),
@@ -208,7 +212,7 @@ fn pan_text(p: f32) -> String {
     }
 }
 
-fn band_db(v: f32) -> f32 {
+pub(super) fn band_db(v: f32) -> f32 {
     (v - 0.5) * 2.0 * EQ_RANGE_DB
 }
 
@@ -216,8 +220,12 @@ const BANDS: [&str; 3] = ["low", "mid", "high"];
 
 /// The master effect as a sound's effect, so the effect pages' names, values and pictures serve.
 pub fn fx_sound(m: &Model) -> Sound {
+    effect_of(m, &m.mixer.mix)
+}
+
+fn effect_of(m: &Model, mix: &Mix) -> Sound {
     let mut s = m.sound().clone();
-    s.effect = m.mixer.mix.fx;
+    s.effect = mix.fx;
     s
 }
 
@@ -234,7 +242,7 @@ pub fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
     if m.mode != Mode::Mixer {
         return None;
     }
-    let mix = &m.mixer.mix;
+    let mix = &super::memories::now(m).mix;
     if m.mixer.path {
         return Some(std::array::from_fn(|i| dead(i, "the sound path only shows; MIXER goes back")));
     }
@@ -277,7 +285,7 @@ pub fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
             enc(i, BANDS[i], v, e.values[i], help)
         }),
         (2, _) => {
-            let s = fx_sound(m);
+            let s = effect_of(m, mix);
             std::array::from_fn(|i| {
                 let p = Param::Effect(i);
                 let help = format!("{}; tap T3 to turn the master effect on or off", p.name(&s));
@@ -548,11 +556,12 @@ pub fn stages(m: &Model) -> Vec<Stage> {
         };
         Stage { short, name, value, stops }
     };
-    let mix = &m.mixer.mix;
+    let now = super::memories::now(m);
+    let mix = &now.mix;
     let s = m.sound();
     let mut v =
         vec![st(format!("keys: {}", s.name), format!("volume {:.0}", s.play.volume * 100.0), s.play.volume <= 0.0)];
-    v.push(st("record level".into(), format!("{:.0}", m.tape.level * 100.0), m.tape.level <= 0.0));
+    v.push(st("record level".into(), format!("{:.0}", now.level * 100.0), now.level <= 0.0));
     for (t, tr) in mix.tracks.iter().enumerate() {
         let value = if tr.mute { "muted".into() } else { format!("{:.0}, {}", tr.level, pan_text(tr.pan)) };
         let stops = tr.mute || tr.level <= 0.0;
@@ -567,7 +576,8 @@ pub fn stages(m: &Model) -> Vec<Stage> {
     v.push(st("master out".into(), out, o.left <= 0.0 && o.right <= 0.0));
     v.push(st("volume".into(), format!("{:.0}", mix.volume), mix.volume <= 0.0));
     let device = match &m.audio {
-        Ok(info) => info.device.clone(),
+        Ok(info) if super::outs::laid(m) == Layout::Main => info.device.clone(),
+        Ok(info) => format!("{}, {} channels", info.device, super::outs::text(m)),
         Err(_) => "none chosen".into(),
     };
     v.push(st("sound output".into(), device, m.audio.is_err()));
@@ -576,13 +586,17 @@ pub fn stages(m: &Model) -> Vec<Stage> {
 
 /// What stops sound, in words, from the keys to the output.
 pub fn problems(m: &Model) -> Vec<String> {
-    let mix = &m.mixer.mix;
+    let now = super::memories::now(m);
+    let mix = &now.mix;
     let mut out = Vec::new();
     if m.sound().play.volume <= 0.0 {
         out.push(format!("{}'s volume is 0: the keys are silent", m.sound().name));
     }
-    if m.tape.level <= 0.0 {
+    if now.level <= 0.0 {
         out.push("the record level is 0: the keys are not heard or recorded".into());
+    }
+    if m.audio.is_ok() && super::outs::laid(m) == Layout::Tracks {
+        return out;
     }
     for (t, tr) in mix.tracks.iter().enumerate() {
         if tr.mute {
@@ -616,7 +630,7 @@ pub fn title(m: &Model) -> Option<String> {
     }
     Some(match m.page() {
         0 => "Mixer".into(),
-        1 => format!("EQ{}", if m.mixer.mix.eq.amount <= 0.0 { " (out)" } else { "" }),
+        1 => format!("EQ{}", if super::memories::now(m).mix.eq.amount <= 0.0 { " (out)" } else { "" }),
         2 => {
             let fx = m.mixer.mix.fx;
             format!("Master {} ({})", effect_label(fx.kind).to_lowercase(), if fx.on { "on" } else { "off" })
@@ -628,6 +642,12 @@ pub fn title(m: &Model) -> Option<String> {
 pub fn coach(m: &Model) -> Option<String> {
     if m.mode != Mode::Mixer {
         return None;
+    }
+    if let Some(line) = super::memories::coach(m).filter(|_| !m.mixer.path) {
+        return Some(line);
+    }
+    if let Some(line) = super::outs::past_mixer(m) {
+        return Some(line);
     }
     if m.mixer.path {
         return Some(match problems(m).first() {
@@ -679,7 +699,7 @@ pub fn view(m: &Model) -> Option<MixerView> {
     if m.mode != Mode::Mixer || m.overlay.is_some() {
         return None;
     }
-    let mix = &m.mixer.mix;
+    let mix = &super::memories::now(m).mix;
     let strips = std::array::from_fn(|t| Strip {
         name: track_label(m, t),
         level: mix.tracks[t].level,
@@ -696,7 +716,7 @@ pub fn view(m: &Model) -> Option<MixerView> {
         reduction: m.mixer.reduction,
         drive: mix.out.drive,
         eq: std::array::from_fn(|i| (if e.on[i] { band_db(e.values[i]) * e.amount } else { 0.0 }, e.on[i])),
-        fx: fx_sound(m),
+        fx: effect_of(m, mix),
         path: m.mixer.path.then(|| stages(m)),
     })
 }

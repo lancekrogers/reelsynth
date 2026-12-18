@@ -1,5 +1,6 @@
-//! Sound input for sampling: opens the chosen input by its stable id and passes stereo frames
-//! to the panel through a ring. Opened only while sampling.
+//! Sound input for sampling and for the engines that work on a live input: opens the chosen input
+//! by its stable id and passes stereo frames to the panel through one ring and to the audio
+//! callback through another. Opened only when one of them needs it.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
@@ -17,6 +18,8 @@ const RING_SECONDS: usize = 2;
 pub struct Input {
     _stream: cpal::Stream,
     pub frames: Consumer<Frame>,
+    /// The same frames for the audio callback, until it takes them.
+    pub live: Option<Consumer<Frame>>,
     pub rate: u32,
     pub label: String,
     pub channels: u16,
@@ -50,6 +53,8 @@ pub fn start_input(id: &str, first: u16) -> Result<Input, String> {
     let config = supported.config();
     let channels = config.channels;
     let (tx, rx) = RingBuffer::new(config.sample_rate as usize * RING_SECONDS);
+    let (live_tx, live) = RingBuffer::new(config.sample_rate as usize * RING_SECONDS);
+    let tx = [tx, live_tx];
     let dropped = Arc::new(AtomicUsize::new(0));
     let failed = Arc::new(AtomicBool::new(false));
     let first = (first.max(1) - 1).min(channels.saturating_sub(1)) as usize;
@@ -61,13 +66,22 @@ pub fn start_input(id: &str, first: u16) -> Result<Input, String> {
         other => Err(format!("the input's {other} samples are not supported")),
     }?;
     stream.play().map_err(|e| format!("the input would not start: {e}"))?;
-    Ok(Input { _stream: stream, frames: rx, rate: config.sample_rate, label, channels, dropped, failed })
+    Ok(Input {
+        _stream: stream,
+        frames: rx,
+        live: Some(live),
+        rate: config.sample_rate,
+        label,
+        channels,
+        dropped,
+        failed,
+    })
 }
 
 fn build<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    mut tx: Producer<Frame>,
+    [mut tx, mut live]: [Producer<Frame>; 2],
     first: usize,
     (dropped, failed): (Arc<AtomicUsize>, Arc<AtomicBool>),
 ) -> Result<cpal::Stream, String>
@@ -84,6 +98,8 @@ where
                 for f in data.chunks(channels) {
                     let l = f.get(first).map_or(0.0, |x| f32::from_sample_(*x));
                     let r = f.get(second).map_or(l, |x| f32::from_sample_(*x));
+                    // Full only while no engine reads it.
+                    let _ = live.push([l, r]);
                     if tx.push([l, r]).is_err() {
                         dropped.fetch_add(1, Ordering::Relaxed);
                     }

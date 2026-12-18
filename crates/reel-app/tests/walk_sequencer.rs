@@ -159,8 +159,8 @@ fn run_a_sequencer_and_record_it_to_tape() {
     assert!(reel_app::panel::sequencer::phrase(&w.p.model).hold);
 
     w.step("menu-for-grid", "MENU", Press::Control(Control::Menu));
-    scroll_until(&mut w, "Sequencer: note loop, grid, arpeggiator, latch");
-    w.step("grid-chooser", "Sequencer", Press::Row("Sequencer: note loop, grid, arpeggiator, latch"));
+    scroll_until(&mut w, "Sequencer: note loop, grid, arpeggiator and others");
+    w.step("grid-chooser", "Sequencer", Press::Row("Sequencer: note loop, grid, arpeggiator and others"));
     w.step("highlight-grid", "Step grid", Press::Row("Step grid"));
     w.step("choose-grid", "Step grid", Press::Row("Step grid"));
     assert_eq!(reel_app::panel::sequencer::phrase(&w.p.model).kind, SeqKind::Steps);
@@ -182,7 +182,7 @@ fn run_a_sequencer_and_record_it_to_tape() {
     w.step("erase", "erase", Press::Encoder(0, 1));
     assert_eq!(set(&w), [0, 4, 8], "the step at the cursor is empty");
     w.step("section", "section", Press::Encoder(2, 4));
-    assert!(w.shows("from step 5"), "{}", w.p.model.status);
+    assert!(w.shows("section step 5"), "{}", w.p.model.status);
     w.step("section-back", "section", Press::Encoder(2, -4));
     w.step("grid-shift-back", "SHIFT again goes back", Press::Control(Control::Shift));
     let at = reel_app::ui::grid_step(&w.layout, 12).expect("the grid is drawn").center();

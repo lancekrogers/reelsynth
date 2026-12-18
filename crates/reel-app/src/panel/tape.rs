@@ -31,6 +31,7 @@ pub struct Live {
     pub looping: bool,
     pub brk: bool,
     pub trick_reverse: bool,
+    pub chop: bool,
     pub flushing: bool,
 }
 
@@ -68,6 +69,11 @@ pub struct TapeState {
     pub stop_latched: bool,
     pub brk_latched: bool,
     pub rev_latched: bool,
+    pub chop_latched: bool,
+    /// The recording armed or under way takes everything heard, in place of what is there.
+    pub resampling: bool,
+    /// The sound the lift buffer holds, if it is one.
+    pub held: super::onto_tape::Held,
     /// SHIFT then TAPE was pressed: T1-T4 erase a track.
     pub erasing: bool,
     /// Why the recording in progress is not being kept, shown again when it stops.
@@ -117,6 +123,9 @@ impl Default for TapeState {
             stop_latched: false,
             brk_latched: false,
             rev_latched: false,
+            chop_latched: false,
+            resampling: false,
+            held: Default::default(),
             erasing: false,
             failed: None,
             listed: Vec::new(),
@@ -287,16 +296,17 @@ pub fn attach(m: &mut Model) {
     let Some(l) = link(m) else { return };
     let t = &m.tape.tape;
     l.set_tape(t.shared_store(), t.snapshot(), t.capacity, t.folder().map(|p| p.to_path_buf()));
-    let (s, lv, beats, style) = (m.tape.speed, m.tape.level, beats(m), m.tape.tape.style);
+    let (now, beats, style) = (super::memories::now(m), beats(m), m.tape.tape.style);
     let live = m.tape.live;
     for c in [
-        TapeCmd::Speed(s),
-        TapeCmd::Level(lv),
+        TapeCmd::Speed(now.speed),
+        TapeCmd::Level(now.level),
         TapeCmd::CountIn { beats, bpm: m.tempo.bpm as f32 },
         TapeCmd::Style(style),
     ] {
         send(m, c);
     }
+    super::chop::attach(m);
     if let (Some(a), Some(b)) = (live.loop_in, live.loop_out) {
         send(m, TapeCmd::LoopSet { start: a, end: b });
         send(m, TapeCmd::LoopOn(live.looping));
@@ -335,7 +345,7 @@ pub(super) fn tracks_changed(m: &mut Model) -> bool {
 
 pub(super) fn watch(m: &mut Model, track: usize) {
     let lost = link(m).map_or(0, |l| l.status.lost());
-    m.tape.watch = Some(Watch { track, level: m.tape.level, lost, edge: None });
+    m.tape.watch = Some(Watch { track, level: super::memories::now(m).level, lost, edge: None });
 }
 
 /// Reads what the callback and the writer report.
@@ -349,6 +359,7 @@ pub fn tick(m: &mut Model) {
             note(m, n);
         }
     }
+    super::onto_tape::look(m);
     let Some(l) = link(m) else { return };
     let st = &l.status;
     let (loop_in, loop_out, looping) = st.loop_points();
@@ -365,6 +376,7 @@ pub fn tick(m: &mut Model) {
         looping,
         brk: st.breaking(),
         trick_reverse: st.trick_reverse(),
+        chop: st.chopping(),
         flushing: st.flushing(),
     };
     match (m.tape.live.recording, m.tape.rec_from) {
@@ -395,9 +407,10 @@ pub fn tick(m: &mut Model) {
 fn note(m: &mut Model, n: WriterNote) {
     let w = m.tape.watch;
     match n {
-        WriterNote::Committed { track, start, end, chunk, peak, pass, .. } => {
-            m.tape.tape.adopt(track, start, end, chunk);
-            let name = m.sound().name.clone();
+        WriterNote::Committed { track, start, end, chunk, peak, pass, replaced, .. } => {
+            let what = if replaced { "resample onto" } else { "record" };
+            m.tape.tape.adopt_as(what, track, start, end, chunk);
+            let name = if replaced { "resampled".into() } else { m.sound().name.clone() };
             let saved = tracks_changed(m);
             let unsaved = (!saved).then(|| m.status.clone());
             if saved && m.tape.tape.folder().is_some() {
@@ -407,7 +420,9 @@ fn note(m: &mut Model, n: WriterNote) {
             let len = clock((end - start) as f64);
             let lost = link(m).map_or(0, |l| l.status.lost());
             let edge = w.and_then(|w| w.edge);
-            m.status = if let Some(e) = edge.filter(|_| peak <= 0.0 && end - start < RATE as i64 / 10) {
+            m.status = if replaced && peak <= 0.0 {
+                format!("Track {t} took {len} of silence: nothing was heard from the master out")
+            } else if let Some(e) = edge.filter(|_| peak <= 0.0 && end - start < RATE as i64 / 10) {
                 let at = if e == EDGE_END { "end" } else { "start" };
                 format!("Track {t} recorded almost nothing: the tape was already at its {at}. Move the head first")
             } else if peak <= 0.0 && w.is_some_and(|w| w.level <= 0.0) {
@@ -420,6 +435,8 @@ fn note(m: &mut Model, n: WriterNote) {
             } else if let Some(e) = w.and_then(|w| w.edge) {
                 let at = if e == EDGE_END { "end" } else { "start" };
                 format!("Track {t} recorded {len}; recording stopped at the {at} of the tape")
+            } else if replaced {
+                format!("Resampled {len} onto track {t} at {}", clock(start as f64))
             } else {
                 format!("Track {t} recorded {len} at {}", clock(start as f64))
             };
@@ -458,6 +475,12 @@ fn note(m: &mut Model, n: WriterNote) {
     }
 }
 
+/// The tape's speed: the one set, or the MIDI clock's while it follows that.
+pub(super) fn speed_now(m: &Model) -> f64 {
+    let heard = link(m).filter(|_| m.tempo.leads_tape()).map(|l| l.status.speed());
+    heard.filter(|s| *s > 0.0).unwrap_or_else(|| super::memories::now(m).speed)
+}
+
 /// The line under the display: where the tape is, how fast, the loop, and what records.
 pub fn readout(m: &Model) -> String {
     let t = &m.tape;
@@ -473,7 +496,7 @@ pub fn readout(m: &Model) -> String {
         _ if t.wind.is_some() => "winding".into(),
         _ => "stopped".into(),
     });
-    parts.push(format!("speed {}", percent(t.speed)));
+    parts.push(format!("speed {}", percent(speed_now(m))));
     if let (Some(a), Some(b)) = (l.loop_in, l.loop_out) {
         parts.push(format!("loop {}-{} {}", clock(a as f64), clock(b as f64), if l.looping { "on" } else { "off" }));
     } else if let Some(a) = l.loop_in {
@@ -481,6 +504,12 @@ pub fn readout(m: &Model) -> String {
     }
     if l.brk {
         parts.push("break".into());
+    }
+    if l.chop {
+        parts.push(format!("chop {}", super::chop::name(m)));
+    }
+    if m.tempo.click() {
+        parts.insert(0, "CLICK SYNC".into());
     }
     if let Some(md) = super::mixdown::readout(m) {
         parts.insert(0, md);
@@ -495,11 +524,13 @@ fn point(p: Option<i64>) -> String {
 /// The four encoders in tape mode.
 pub fn encoders(m: &Model, shift: bool) -> [Encoder; 4] {
     let t = &m.tape;
+    let super::memories::Settled { level, .. } = super::memories::now(m);
+    let speed = speed_now(m);
     let rows = [
         (("scrub", clock(t.live.head)), ("slide take", format!("track {}", track(m) + 1))),
         (("loop out", point(t.live.loop_out)), ("loop in", point(t.live.loop_in))),
-        (("speed", percent(t.speed)), ("speed steps", percent(t.speed))),
-        (("record level", format!("{:.0}%", t.level * 100.0)), ("record level", format!("{:.0}%", t.level * 100.0))),
+        (("speed", percent(speed)), ("speed steps", percent(speed))),
+        (("record level", format!("{:.0}%", level * 100.0)), ("record level", format!("{:.0}%", level * 100.0))),
     ];
     let helps = [
         "moves the tape; with SHIFT it slides the take under the head",
@@ -510,8 +541,8 @@ pub fn encoders(m: &Model, shift: bool) -> [Encoder; 4] {
     let positions = [
         (t.live.head / t.tape.capacity.max(1) as f64) as f32,
         t.live.loop_out.map_or(0.0, |p| p as f64 / t.tape.capacity.max(1) as f64) as f32,
-        ((t.speed.log2() + 2.0) / 4.0) as f32,
-        t.level,
+        ((speed.log2() + 2.0) / 4.0) as f32,
+        level,
     ];
     std::array::from_fn(|i| {
         let (main, alt) = rows[i].clone();
@@ -535,6 +566,9 @@ pub fn coach(m: &Model) -> Option<String> {
     if let Some(k) = m.tape.writing_track().filter(|_| l.flushing || l.recording.is_none() && !l.rolling()) {
         return Some(format!("Storing the recording on track {}; edits on it wait a moment", k + 1));
     }
+    if let Some(k) = l.recording.filter(|_| m.tape.resampling) {
+        return Some(format!("Track {} takes everything heard: play along or just listen; STOP ends it", k + 1));
+    }
     if let Some(k) = l.recording {
         return Some(if l.armed.is_some_and(|a| a.1) || l.state != PLAYING {
             format!("Recording track {} with the reels still: turn blue to move the tape; STOP ends", k + 1)
@@ -549,7 +583,11 @@ pub fn coach(m: &Model) -> Option<String> {
         });
     }
     if let Some((k, _)) = l.armed {
-        let over = if super::tape_keys::overdub_note(m, k).is_empty() { "" } else { " (adds to what is there)" };
+        let over = match (super::tape_keys::overdub_note(m, k).is_empty(), m.tape.resampling) {
+            (true, _) => "",
+            (_, true) => " to resample (takes the place of what is there)",
+            _ => " (adds to what is there)",
+        };
         let again = if super::ease::on(m, super::ease::REC_AGAIN) { "PLAY or REC again" } else { "PLAY" };
         return Some(format!("Track {} armed{over}: press {again} to record; STOP disarms", k + 1));
     }
@@ -573,6 +611,9 @@ pub fn coach(m: &Model) -> Option<String> {
     if m.mode != Mode::Tape {
         return None;
     }
+    if let Some(line) = super::memories::coach(m) {
+        return Some(line);
+    }
     if l.state == PLAYING && m.tape.wind.is_none() && m.tape.tape.tracks.iter().all(|t| t.takes.is_empty()) {
         return Some(format!("Playing, not recording: REC records on track {} from here", track(m) + 1));
     }
@@ -584,7 +625,7 @@ pub fn coach(m: &Model) -> Option<String> {
     Some(if empty {
         format!("REC (or R) arms track {t}, then PLAY (or Space) records what you play")
     } else if l.rolling() {
-        "Keys 1 and 2 set loop in and out, 3 loops; 4 breaks, 5 reverses".into()
+        "Keys 1 and 2 set loop in and out, 3 loops; 4 breaks, 5 reverses, 6 chops; 7 and 8 are memories".into()
     } else if m.tape.head() >= m.tape.last_end() {
         "The head is past the takes: STOP then << goes to the start, then PLAY to listen".into()
     } else if m.tape.tape.tracks[t - 1].takes.is_empty() {
@@ -611,8 +652,8 @@ pub struct TapeView {
     pub reverse: bool,
     /// What the lift buffer holds, in words.
     pub lifted: String,
-    /// Where bars start, as fractions of the width, while the tempo follows the tape.
-    pub bars: Vec<f32>,
+    /// The beat markers as fractions of the width, and whether a bar starts at each.
+    pub marks: Vec<(f32, bool)>,
     /// Seconds into the tape, and how much of it is wound onto the right reel (0 to 1).
     pub seconds: f32,
     pub wound: f32,
@@ -647,8 +688,8 @@ pub fn picture(m: &Model) -> TapeView {
         counter: counter(l.head),
         rolling: l.rolling(),
         reverse: l.reverse,
-        lifted: lifted_words(&t.tape),
-        bars: bars(m, start, span),
+        lifted: super::onto_tape::words(m),
+        marks: super::grid::marks(m, start, span),
         seconds: (l.head / RATE as f64) as f32,
         wound: (l.head / t.tape.capacity.max(1) as f64).clamp(0.0, 1.0) as f32,
         growing: match (l.recording, t.rec_from) {
@@ -656,20 +697,6 @@ pub fn picture(m: &Model) -> TapeView {
             _ => None,
         },
     }
-}
-
-/// Bar lines over the tape: a bar is 16 sixteenths at the tempo set, the same length of tape
-/// whatever its speed, since the tempo moves with it.
-fn bars(m: &Model, start: f64, span: f64) -> Vec<f32> {
-    if !m.tempo.follows_tape || m.tempo.midi_clock {
-        return Vec::new();
-    }
-    let bar = 4.0 * 60.0 / m.tempo.bpm * RATE as f64;
-    if !bar.is_finite() || bar <= 0.0 || span / bar > 64.0 {
-        return Vec::new();
-    }
-    let first = (start / bar).ceil() as i64;
-    (first..).map(|k| k as f64 * bar).take_while(|p| *p < start + span).map(|p| ((p - start) / span) as f32).collect()
 }
 
 /// The lift buffer by where it came from and how long it is.

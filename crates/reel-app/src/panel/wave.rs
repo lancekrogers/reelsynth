@@ -3,7 +3,7 @@
 
 use super::model::Model;
 use super::types::Hue;
-use reel_dsp::sampler::SLICES;
+use reel_dsp::sampler::{DrumSlice, FadeEnd, SLICES};
 use reel_dsp::{Frame, Kind};
 
 const COLUMNS: usize = 240;
@@ -21,6 +21,8 @@ pub struct WaveView {
     pub markers: Vec<(f32, Hue)>,
     /// The part that plays (the selected slice, or start to end).
     pub shade: Option<(f32, f32)>,
+    /// How loud the slice plays along it: places and levels, where a fade or its SHIFT row shows.
+    pub level: Vec<(f32, f32)>,
     /// Other keys' slices, drawn faint.
     pub others: Vec<(f32, f32)>,
     pub label: String,
@@ -47,6 +49,21 @@ pub fn outline(frames: &[Frame], columns: usize) -> Vec<f32> {
         .collect()
 }
 
+/// The slice's level from its start to its end, with the fade on the side it is heard at.
+fn level(sl: &DrumSlice, shift: bool) -> Vec<(f32, f32)> {
+    if sl.end <= sl.start || sl.fade <= 0.0 && !shift {
+        return Vec::new();
+    }
+    let (top, far) = (sl.level.min(1.0), sl.fade * (sl.end - sl.start));
+    if sl.fade <= 0.0 {
+        vec![(sl.start, top), (sl.end, top)]
+    } else if (sl.fade_end == FadeEnd::Attack) != sl.reverse {
+        vec![(sl.start, 0.0), (sl.start + far, top), (sl.end, top)]
+    } else {
+        vec![(sl.start, top), (sl.end - far, top), (sl.end, 0.0)]
+    }
+}
+
 pub fn of(m: &Model) -> Option<WaveView> {
     let s = m.sound();
     if !m.mode.has_sounds() || !s.engine.samples() || m.page() != 0 {
@@ -70,7 +87,8 @@ pub fn of(m: &Model) -> Option<WaveView> {
     }
     let sample = s.sample.as_ref().and_then(|n| m.samples.get(n));
     let Some(sample) = sample.filter(|x| !x.is_empty()) else {
-        return Some(WaveView { empty: "No recording yet".into(), ..WaveView::default() });
+        let empty = if s.sample.is_some() { "Cannot be read" } else { "No recording yet" };
+        return Some(WaveView { empty: empty.into(), ..WaveView::default() });
     };
     let len = sample.len();
     let (markers, shade, others, label) = if s.engine == Kind::Drums {
@@ -81,14 +99,16 @@ pub fn of(m: &Model) -> Option<WaveView> {
             .map(|i| (s.slices[i].start, s.slices[i].end))
             .collect();
         let state = if super::sampler::slice_set(s, k) { sl.mode.name() } else { "empty" };
-        let label = format!("{}: {state}", super::sampler::key_name(m, k));
+        let stacked = if sl.stacked && m.shift() { ", stacked" } else { "" };
+        let label = format!("{}: {state}{stacked}", super::sampler::key_name(m, k));
         (vec![(sl.start, Hue::Green), (sl.end, Hue::Violet)], Some((sl.start, sl.end)), others, label)
     } else {
         let p = s.params;
         let markers = (0..4).map(|i| (p[i], Hue::ALL[i])).collect();
         (markers, Some((p[0], p[3])), Vec::new(), format!("{:.2} s", sample.seconds()))
     };
-    let window = match m.zoom {
+    let zoom = m.zoom.filter(|i| s.engine != Kind::Drums || *i > 0);
+    let window = match zoom {
         Some(i) => {
             let at = match s.engine {
                 Kind::Drums if i == 2 => s.slices[m.slice].end,
@@ -108,8 +128,9 @@ pub fn of(m: &Model) -> Option<WaveView> {
         window,
         markers,
         shade,
+        level: if s.engine == Kind::Drums { level(&s.slices[m.slice], m.shift()) } else { Vec::new() },
         others,
-        label: if m.zoom.is_some() { format!("{label}, zoomed") } else { label },
+        label: if zoom.is_some() { format!("{label}, zoomed") } else { label },
         meter: None,
         empty: String::new(),
         head: m.mixer.sample_head,

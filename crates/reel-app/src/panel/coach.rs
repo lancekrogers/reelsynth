@@ -5,6 +5,26 @@ use super::screens::Slot;
 use super::settings_page::{self, Row};
 use super::types::{Chooser, Hue, Overlay};
 
+/// What a SHIFT just tapped does on the screen shown: a turn uses it up on the tape, the tempo
+/// and the mixer's middle pages, and leaves it on everywhere else.
+pub fn shift_status(m: &Model) -> &'static str {
+    let turns_keep_it = match super::com::shown(m) {
+        Some(_) => super::com::controlling(m),
+        None => {
+            m.seq.screen
+                || m.mode.has_sounds() && !m.tempo.screen && m.sampling.is_none()
+                || m.mode == super::types::Mode::Mixer && !m.tempo.screen && matches!(m.page(), 0 | 3)
+        }
+    };
+    if super::sound_list::slot(m).is_some() {
+        "SHIFT is on: T1 makes a new folder"
+    } else if turns_keep_it && m.overlay.is_none() {
+        "SHIFT stays on while you turn: tap it again to end it"
+    } else {
+        "SHIFT is on for the next control only"
+    }
+}
+
 /// The next useful step in plain words, worked out from the state alone.
 pub fn line(m: &Model) -> String {
     if m.help {
@@ -19,7 +39,15 @@ pub fn line(m: &Model) -> String {
     if let Some(o) = m.overlay {
         return overlay(m, o);
     }
+    if let Some(line) = super::com::coach(m) {
+        return line;
+    }
     if let Some(line) = super::sampling::coach(m) {
+        return line;
+    }
+    if m.intake.screen
+        && let Some(line) = super::intake::coach(m)
+    {
         return line;
     }
     if let Some(line) = super::tempo::coach(m).or_else(|| super::sequencer::coach(m)) {
@@ -29,11 +57,20 @@ pub fn line(m: &Model) -> String {
         return "No sound output: tap MENU, then Settings, to choose one".into();
     }
     if m.shift_latched {
-        if m.mode.has_sounds() && m.page() == 1 {
+        if let Some(line) = super::hits::coach(m) {
+            return line;
+        }
+        if m.mode.has_sounds() && m.page() == 1 && !super::intake::has_tuner(m) {
             return "SHIFT on: encoders set play mode; T1 swaps the engine; SHIFT ends".into();
+        }
+        if m.mode.has_sounds() && m.page() == 0 && m.sound().engine == reel_dsp::Kind::Drums {
+            return "SHIFT on: encoders turn the second row, tap pan or fade to switch it; 1-8 list kits, SAMPLE a file".into();
         }
         if m.mode.has_sounds() && m.page() == 0 && m.sound().engine.shift_names().is_some() {
             return "SHIFT on: encoders turn the second row; T1 swaps the engine; SHIFT ends".into();
+        }
+        if m.mode.has_sounds() && m.page() == 3 && super::modulators::shift_row(m.sound().modulator.kind).is_some() {
+            return "SHIFT on: encoders turn the second row; T4 picks another modulator; SHIFT ends".into();
         }
         if m.mode.has_sounds() {
             return "SHIFT on: T1 engine, T3 effect, T4 modulator, 1-8 load, SAMPLE a file".into();
@@ -47,6 +84,18 @@ pub fn line(m: &Model) -> String {
         return line;
     }
     if let Some(line) = super::sampler::coach(m) {
+        return line;
+    }
+    if let Some(line) = super::hits::coach(m) {
+        return line;
+    }
+    if let Some(line) = super::two_tone::coach(m) {
+        return line;
+    }
+    if let Some(line) = super::intake::coach(m) {
+        return line;
+    }
+    if let Some(line) = super::modulators::unheard(m) {
         return line;
     }
     let name = &m.sound().name;
@@ -70,7 +119,11 @@ pub fn line(m: &Model) -> String {
         }
         if let Slot::Param(p) = m.encoder_slot(i) {
             let s = m.sound();
-            let what = if page == 0 { format!("{} {}", engine_label(s.engine), p.name(s)) } else { p.name(s).into() };
+            let what = match page {
+                0 => format!("{} {}", engine_label(s.engine), p.name(s)),
+                3 if s.modulator.kind == reel_core::ModKind::MidiControllers => format!("what {} moves", p.name(s)),
+                _ => p.name(s).into(),
+            };
             let tap = if page == 2 && i == 0 && s.effect.kind == reel_core::EffectKind::Delay {
                 if super::modules::delay_synced(s) { "; tap it for free time" } else { "; tap it to follow the tempo" }
             } else {
@@ -83,6 +136,9 @@ pub fn line(m: &Model) -> String {
         0 if s.engine.shift_names().is_some() => {
             "Hold SHIFT and turn for the second layer and the filter; T2 is the envelope".into()
         }
+        0 if super::intake::has_tuner(m) => {
+            "T2 is the tuner, T3 the effect, T4 the modulator; SAMPLE turns the input off".into()
+        }
         0 => "T2 is the envelope, T3 the effect, T4 the modulator; keys 1-8 pick sounds".into(),
         1 => "SHIFT then T1 changes the engine; keys 1-8 pick sounds".into(),
         2 if s.effect.kind == reel_core::EffectKind::Delay && super::modules::delay_synced(s) => {
@@ -92,7 +148,7 @@ pub fn line(m: &Model) -> String {
             "Tap the blue encoder to follow the tempo; T4 is the modulator, SHIFT then T3 another effect".into()
         }
         2 => "Play a key to hear the effect; T4 is the modulator, SHIFT then T3 another effect".into(),
-        _ => "Play a key to hear it; SHIFT shows shape and clock, SHIFT then T4 another".into(),
+        _ => super::modulators::coach(m),
     }
 }
 
@@ -118,7 +174,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);
             match what {
-                Chooser::Sound { .. } => format!("Tap a sound twice, or highlight it and press {key}; Close shuts it"),
+                Chooser::Kit { slot } | Chooser::Sound { slot } => super::folders::coach(m, slot),
                 _ => format!("Tap a row twice, or turn the blue encoder and press {key}"),
             }
         }
@@ -140,6 +196,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
                 | Row::KeyVelocity
                 | Row::TouchVelocity
                 | Row::Takeover
+                | Row::Item(_)
                 | Row::Ease(_) => {
                     format!("Left and Right, or a tap, change {}", r.label.to_lowercase())
                 }

@@ -4,9 +4,8 @@ use super::model::Model;
 use super::params::{effect_label, engine_label, modulator_label};
 use super::settings_page;
 use super::types::{Chooser, Overlay, RowAction};
-use reel_core::{Bank, EffectKind, ModKind, Module, Presets, Sound, Stamp};
+use reel_core::{EffectKind, ModKind, Module, Presets, Stamp};
 use reel_dsp::Kind;
-use std::path::PathBuf;
 
 /// A row of a list on screen.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -37,14 +36,6 @@ impl ListRow {
     }
 }
 
-/// A whole sound the sound chooser offers.
-#[derive(Clone, Debug)]
-pub struct Choice {
-    pub label: String,
-    pub sound: Option<Sound>,
-    pub file: Option<PathBuf>,
-}
-
 /// The list shown over the screen: its title and rows.
 pub fn rows(m: &Model) -> Option<(String, Vec<ListRow>)> {
     match m.overlay? {
@@ -70,7 +61,7 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
     let pick = |label: &str, mark: bool| ListRow { label: label.into(), mark, choice: true, ..ListRow::default() };
     match what {
         Chooser::Engine => (
-            "Engine (keeps envelope, effect, modulator)".into(),
+            "Engine (keeps the effect and modulator)".into(),
             Kind::ALL.map(|k| pick(engine_label(k), k == s.engine)).to_vec(),
         ),
         Chooser::Effect if m.mode == super::types::Mode::Mixer => {
@@ -88,19 +79,7 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
             let rows = super::sequencer::CHOICES.iter().map(|(k, label)| pick(label, *k == kind)).collect();
             ("Sequencer (plays the sound selected)".into(), rows)
         }
-        Chooser::Sound { slot } => (
-            format!("Whole sound for key {}", slot + 1),
-            m.choices
-                .iter()
-                .map(|c| match &c.sound {
-                    Some(snd) => {
-                        let current = m.bank().slot(slot).sound.name == snd.name;
-                        ListRow { label: c.label.clone(), mark: current, choice: true, ..ListRow::default() }
-                    }
-                    None => ListRow::heading(&c.label),
-                })
-                .collect(),
-        ),
+        Chooser::Kit { slot } | Chooser::Sound { slot } => super::sound_list::rows(m, slot),
     }
 }
 
@@ -150,6 +129,9 @@ pub fn toggle_menu(m: &mut Model) {
         m.status = match o {
             Overlay::Menu { .. } => "MENU closed".into(),
             Overlay::Settings { .. } => "Settings closed".into(),
+            Overlay::Choose { what: Chooser::Sound { .. } | Chooser::Kit { .. }, .. } => {
+                "Closed; nothing loaded".into()
+            }
             Overlay::Choose { .. } => "Closed; nothing changed".into(),
             Overlay::Tapes { .. } => "Tapes closed".into(),
             Overlay::Mixdown { .. } => "Mixdowns closed".into(),
@@ -175,9 +157,6 @@ pub fn toggle_menu(m: &mut Model) {
 }
 
 pub fn open_chooser(m: &mut Model, what: Chooser) {
-    if let Chooser::Sound { .. } = what {
-        m.choices = sound_choices(m);
-    }
     m.help = false;
     m.overlay = Some(Overlay::Choose { what, sel: 0 });
     m.list_touched = false;
@@ -194,32 +173,14 @@ pub fn confirm_key(what: Chooser) -> String {
         Chooser::Effect => "T3".into(),
         Chooser::Modulator => "T4".into(),
         Chooser::Sequencer => "SEQ".into(),
-        Chooser::Sound { slot } => format!("key {}", slot + 1),
+        Chooser::Sound { slot } | Chooser::Kit { slot } => format!("key {}", slot + 1),
     }
-}
-
-fn sound_choices(m: &Model) -> Vec<Choice> {
-    let mut out = vec![Choice { label: "Starting sounds".into(), sound: None, file: None }];
-    for bank in [Bank::synth(), Bank::drum()] {
-        for slot in bank.slots() {
-            out.push(Choice { label: slot.sound.name.clone(), sound: Some(slot.sound.clone()), file: None });
-        }
-    }
-    let saved = m.dirs.as_ref().and_then(|d| Presets::open(&d.sounds()).ok()).and_then(|p| p.list().ok());
-    if let Some((ok, _bad)) = saved
-        && !ok.is_empty()
-    {
-        out.push(Choice { label: "Saved sounds".into(), sound: None, file: None });
-        for (path, s) in ok {
-            out.push(Choice { label: s.name.clone(), sound: Some(s), file: Some(path) });
-        }
-    }
-    out
 }
 
 /// T1, T3 or T4 confirms the engine, effect or modulator chooser.
 pub fn t_confirms(m: &mut Model, i: usize) -> bool {
     match m.overlay {
+        Some(Overlay::Mixdown { .. }) => super::mixdown::t_key(m, i),
         Some(Overlay::Choose { what: Chooser::Engine, .. }) if i == 0 => confirm(m),
         Some(Overlay::Choose { what: Chooser::Effect, .. }) if i == 2 => confirm(m),
         Some(Overlay::Choose { what: Chooser::Modulator, .. }) if i == 3 => confirm(m),
@@ -230,7 +191,7 @@ pub fn t_confirms(m: &mut Model, i: usize) -> bool {
 
 /// The same sound key again confirms the sound chooser.
 pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
-    if let Some(Overlay::Choose { what: Chooser::Sound { slot }, .. }) = m.overlay
+    if let Some(Overlay::Choose { what: Chooser::Sound { slot } | Chooser::Kit { slot }, .. }) = m.overlay
         && slot == i
     {
         confirm(m);
@@ -239,15 +200,27 @@ pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
     false
 }
 
+/// Another screen is over the sound's own, so the encoders are not its values.
+fn covered(m: &Model) -> bool {
+    super::com::shown(m).is_some()
+        || m.tempo.screen
+        || m.intake.screen
+        || m.sampling.is_some()
+        || m.seq.screen && !m.seq.entering
+}
+
 /// Pressing an encoder confirms a chooser or uses the highlighted row of a list; on an engine's
-/// screen it names the value the encoder turns, with a latched SHIFT left on.
+/// screen it names the value the encoder turns, with a latched SHIFT left on, and on a
+/// modulator's it steps its shape or the value it moves.
 pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
+    let covered = covered(m);
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
+    } else if super::com::tap(m, i) || super::tempo::tap_encoder(m, i) {
     } else if i == 1 && m.mode == super::types::Mode::Tape {
         super::tape_keys::zoom(m);
-    } else if super::sequencer::tap(m, i) || super::sampler::zoom(m, i) {
-    } else if i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
+    } else if super::sequencer::tap(m, i) || !covered && super::sampler::tap(m, i, shift) {
+    } else if !covered && i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
         let mut synced = false;
         m.bank_mut().edit(|s| {
             s.effect.shifted[0] = if s.effect.shifted[0] >= 0.5 { 0.0 } else { 1.0 };
@@ -261,6 +234,7 @@ pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
         };
         m.send_sound();
         m.changed();
+    } else if !covered && super::modulators::tap(m, i, shift) {
     } else if i < 4 && m.mode.has_sounds() && m.page() == 0 && !m.sound().engine.samples() {
         m.shift_latched = shift && !m.shift_held;
         if let super::screens::Slot::Param(p) = m.encoder_slot(i) {
@@ -281,6 +255,9 @@ pub fn turn(m: &mut Model, i: usize, steps: i32) -> bool {
     if m.overlay.is_none() {
         return false;
     }
+    if super::sound_list::turn(m, i, steps) {
+        return true;
+    }
     match i {
         0 => row(m, RowAction::Move(steps)),
         1 if matches!(m.overlay, Some(Overlay::Settings { .. })) => row(m, RowAction::Change(steps.signum())),
@@ -290,6 +267,9 @@ pub fn turn(m: &mut Model, i: usize, steps: i32) -> bool {
 }
 
 pub fn row(m: &mut Model, action: RowAction) {
+    if super::sound_list::action(m, action) {
+        return;
+    }
     let Some((_, list)) = rows(m) else {
         m.status = "No list is open".into();
         return;
@@ -373,6 +353,9 @@ fn use_row(m: &mut Model, i: usize, value: bool) {
 
 fn confirm(m: &mut Model) {
     let Some(Overlay::Choose { what, sel }) = m.overlay else { return };
+    if let Chooser::Kit { .. } | Chooser::Sound { .. } = what {
+        return super::sound_list::confirm(m);
+    }
     m.overlay = None;
     let slot = m.bank().selected();
     match what {
@@ -389,7 +372,12 @@ fn confirm(m: &mut Model) {
         Chooser::Engine => {
             let kind = Kind::ALL[sel.min(Kind::ALL.len() - 1)];
             let _ = m.bank_mut().swap_engine(slot, kind);
-            m.status = format!("Engine: {}; envelope, effect and modulator kept", engine_label(kind));
+            let kept = if kind.keyed() {
+                "its hits ring out; effect and modulator kept"
+            } else {
+                "envelope, effect and modulator kept"
+            };
+            m.status = format!("Engine: {}; {kept}", engine_label(kind));
             m.pages[m.mode.index()] = 0;
             let mode = m.mode;
             m.turned.retain(|(md, page, _)| !(*md == mode && *page == 0));
@@ -415,17 +403,11 @@ fn confirm(m: &mut Model) {
                     Module { on: true, ..Module::off(kind) }
                 }
             });
-            m.status = format!("Modulator: {} on; play a key to hear it", modulator_label(kind));
+            let hear = if kind == ModKind::MidiControllers { "move a controller" } else { "play a key" };
+            m.status = format!("Modulator: {} on; {hear} to hear it", modulator_label(kind));
             m.pages[m.mode.index()] = 3;
         }
-        Chooser::Sound { slot } => {
-            let Some(c) = m.choices.get(sel).cloned() else { return };
-            let Some(sound) = c.sound else { return };
-            let name = sound.name.clone();
-            let _ = m.bank_mut().load(slot, sound, c.file);
-            m.bank_mut().select(slot);
-            m.status = format!("Loaded {name} into key {}", slot + 1);
-        }
+        Chooser::Kit { .. } | Chooser::Sound { .. } => {}
     }
     m.send_sound();
     m.changed();
@@ -458,7 +440,7 @@ pub fn save_sound(m: &mut Model, i: usize) {
 pub(super) fn back(m: &mut Model) {
     if m.help {
         m.help = false;
-    } else if m.overlay.is_none() && super::sequencer::back(m) {
+    } else if m.overlay.is_none() && (super::com::back(m) || super::sequencer::back(m) || super::intake::back(m)) {
     } else if m.overlay.is_none() && m.mixer.path {
         m.mixer.path = false;
         m.status = "Sound path closed".into();

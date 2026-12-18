@@ -55,6 +55,9 @@ pub fn warn(m: &mut Model, title: impl Into<String>, short: Option<&str>) {
     show(m, title.into(), sub, Tone::Warn, true, LONG);
 }
 
+/// The notice that stays up while click sync splits the output.
+pub const SPLIT: &str = "CLICK SYNC: LEFT IS PULSES";
+
 /// What the display shows now, if anything.
 pub fn banner(m: &Model) -> Option<Banner> {
     let l = &m.tape.live;
@@ -68,10 +71,11 @@ pub fn banner(m: &Model) -> Option<Banner> {
             format!("{} on tape{way}; STOP ends it", clock((l.head - from).abs()))
         };
         let slim = m.mode == Mode::Tape;
+        let word = if m.tape.resampling { "RESAMPLE" } else { "REC" };
         let title = if slim {
-            format!("REC  TRACK {}  {}", k + 1, clock((l.head - from).abs()))
+            format!("{word}  TRACK {}  {}", k + 1, clock((l.head - from).abs()))
         } else {
-            format!("REC  TRACK {}", k + 1)
+            format!("{word}  TRACK {}", k + 1)
         };
         return Some(Banner { title, sub, tone: Tone::Rec, big: false, slim });
     }
@@ -82,12 +86,25 @@ pub fn banner(m: &Model) -> Option<Banner> {
         return Some(Banner { title: n.to_string(), sub, tone: Tone::Armed, big: true, slim: false });
     }
     if let Some((k, _)) = l.armed.filter(|_| l.state == STOPPED) {
-        let sub = if m.tape.count_in { "press PLAY to record (after a count-in)" } else { "press PLAY to record" };
+        let sub = match (m.tape.resampling, m.tape.count_in) {
+            (true, _) => "press PLAY to resample everything heard onto it, in place of what is there",
+            (_, true) => "press PLAY to record (after a count-in)",
+            _ => "press PLAY to record",
+        };
         let title = format!("ARMED - TRACK {}", k + 1);
         return Some(Banner { title, sub: sub.into(), tone: Tone::Armed, big: true, slim: false });
     }
+    if let Some(b) = super::memories::banner(m) {
+        return Some(b);
+    }
     if let Some(f) = m.tape.flash.as_ref().filter(|f| m.now - f.at < f.hold) {
         return Some(f.banner.clone());
+    }
+    if m.tempo.click() && m.skin() != super::types::Skin::Studio {
+        let green = super::types::Hue::Green.name();
+        let sub = format!("not for headphones or speakers; to end it: TEMPO, then tap the {green} encoder");
+        let title = SPLIT.into();
+        return Some(Banner { title, sub, tone: Tone::Armed, big: false, slim: false });
     }
     if l.state == PLAYING && m.mode != Mode::Mixer {
         let sub = format!("REC records on track {} from here", track(m) + 1);
@@ -157,7 +174,10 @@ pub(super) fn silent_reason(m: &Model) -> String {
     if s.engine.samples() && s.sample.is_none() {
         return format!("sound {n} is a sampler with nothing sampled; keys 1-8 pick another sound");
     }
-    if s.play.volume <= 0.0 {
+    if let Some(why) = super::intake::silent_reason(m) {
+        return why;
+    }
+    if s.play.volume <= 0.0 && s.engine != reel_dsp::Kind::InputProcessor {
         return format!("sound {n}'s volume is 0 (SHIFT on its envelope screen)");
     }
     "the keys played made no sound".into()
@@ -208,6 +228,9 @@ pub fn pulsing(m: &Model) -> Vec<Control> {
     }
     if l.armed.is_some() && l.state == STOPPED {
         return vec![Control::Rec, Control::Play];
+    }
+    if super::intake::wants_key(m) {
+        return vec![Control::Sample];
     }
     Vec::new()
 }

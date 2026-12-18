@@ -1,4 +1,5 @@
 use super::params::{Param, effect_label, engine_label, modulator_label};
+use super::sampler::Editing;
 use super::types::{Hue, Mode};
 use reel_core::Sound;
 use reel_dsp::Kind;
@@ -22,24 +23,27 @@ pub struct Row {
 
 /// The encoders of `mode`'s page for sound `s`: the engine's and the modulator's
 /// SHIFT rows depend on their kind.
-pub fn row_for(mode: Mode, page: usize, s: &Sound, slice: usize) -> Row {
+pub fn row_for(mode: Mode, page: usize, s: &Sound, editing: Editing) -> Row {
     if mode.has_sounds()
-        && let Some(r) = super::sampler::row(s, page, slice)
+        && let Some(r) = super::sampler::row(s, page, editing)
     {
         return r;
+    }
+    if super::hits::here(mode, page, s) {
+        return super::hits::row(editing);
+    }
+    if mode.has_sounds() && page == 0 && s.engine.keyed() {
+        return super::two_tone::row(editing);
+    }
+    if mode.has_sounds() && page == 1 && s.engine == Kind::InputProcessor {
+        return Row { main: super::intake::tuner_row(), shifted: None };
     }
     let mut r = row(mode, page);
     if mode.has_sounds() && page == 0 && s.engine.shift_names().is_some() {
         r.shifted = Some([0, 1, 2, 3].map(|i| Slot::Param(Param::EngineShift(i))));
     }
-    if mode.has_sounds() && page == 3 && super::modules::modulator_shift_names(s.modulator.kind).is_some() {
-        let unused = Slot::Dead { name: "-", why: "nothing on this encoder with SHIFT" };
-        r.shifted = Some([
-            Slot::Param(Param::ModShift(0)),
-            Slot::Param(Param::ModShift(1)),
-            Slot::Param(Param::ModShift(2)),
-            unused,
-        ]);
+    if mode.has_sounds() && page == 3 {
+        r.shifted = super::modulators::shift_row(s.modulator.kind);
     }
     r
 }
@@ -93,8 +97,8 @@ fn slot_text(slot: &Slot, s: &Sound) -> (String, String, f32, bool) {
 }
 
 /// The encoders of `mode`'s page as drawn, with SHIFT active or not.
-pub fn encoders(mode: Mode, page: usize, s: &Sound, shift: bool, slice: usize) -> [Encoder; 4] {
-    let r = row_for(mode, page, s, slice);
+pub fn encoders(mode: Mode, page: usize, s: &Sound, shift: bool, editing: Editing) -> [Encoder; 4] {
+    let r = row_for(mode, page, s, editing);
     std::array::from_fn(|i| {
         let active = match (&r.shifted, shift) {
             (Some(sh), true) => &sh[i],
@@ -119,7 +123,7 @@ fn help(slot: &Slot, r: &Row, i: usize, s: &Sound) -> String {
                 Some(sh) => {
                     let (other, how) = if slot == &sh[i] { (&r.main[i], "without") } else { (&sh[i], "with") };
                     let Slot::Param(o) = other else { return what.into() };
-                    format!("{what}; {how} SHIFT: {}", o.name(s))
+                    format!("{what}; {how} SHIFT: {}", super::modulators::shifted_help(*o, s))
                 }
                 None if p.stepped(s) => format!("{what}; each step is the next choice"),
                 None => format!("{what}; with SHIFT it moves in fine steps"),
@@ -129,6 +133,11 @@ fn help(slot: &Slot, r: &Row, i: usize, s: &Sound) -> String {
 }
 
 pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
+    if s.engine == Kind::Drums
+        && let Some(what) = super::hits::describe(p)
+    {
+        return what;
+    }
     match p {
         Param::Engine(i) => match (s.engine, i) {
             (Kind::Fm, 0) => "how much the upper operators bend the lower ones: brighter, harsher",
@@ -158,9 +167,11 @@ pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
         Param::Portamento => "glide time between notes (mono, legato, unison)",
         Param::BendRange => "how far pitch bend reaches",
         Param::Volume => "the sound's level",
-        Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_) => super::modules::describe(p, s),
+        Param::Effect(_) => super::modules::describe(p, s),
+        Param::Modulator(_) | Param::ModShift(_) | Param::ModFine => super::modulators::describe(p, s),
         Param::EngineShift(i) if !s.engine.samples() => super::oscillators::describe_shifted(s.engine, i),
         Param::EngineShift(_) | Param::Slice(..) => super::sampler::describe(p, s),
+        Param::Tone(f, _) => super::two_tone::describe(f),
     }
 }
 
@@ -168,15 +179,21 @@ pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
 pub fn off_note(s: &Sound, p: Param) -> &'static str {
     match p {
         Param::Effect(_) if !s.effect.on => " (the effect is off: tap T3 to hear it)",
-        Param::Modulator(_) | Param::ModShift(_) if !s.modulator.on => " (the modulator is off: tap T4 to hear it)",
+        Param::Modulator(_) | Param::ModShift(_) | Param::ModFine if !s.modulator.on => {
+            " (the modulator is off: tap T4 to hear it)"
+        }
         _ => "",
     }
 }
 
 /// The title of a screen.
-pub fn title(mode: Mode, page: usize, s: &Sound, shift: bool) -> String {
+pub fn title(mode: Mode, page: usize, s: &Sound, shift: bool, editing: Editing) -> String {
+    if super::hits::here(mode, page, s) {
+        return super::hits::title(shift, editing).into();
+    }
     match (mode, page) {
         (Mode::Synth | Mode::Drum, 0) => format!("{} engine", engine_label(s.engine)),
+        (Mode::Synth | Mode::Drum, 1) if s.engine == Kind::InputProcessor => "Tuner".into(),
         (Mode::Synth | Mode::Drum, 1) if shift => "Play mode".into(),
         (Mode::Synth | Mode::Drum, 1) => "Envelope".into(),
         (Mode::Synth | Mode::Drum, 2) => {

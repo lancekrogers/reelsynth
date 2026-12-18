@@ -11,6 +11,8 @@ use crate::shaper::ShaperVoice;
 use crate::spectral::SpectralVoice;
 use crate::stack::StackVoice;
 use crate::string::StringVoice;
+use crate::two_tone::ToneVoice;
+use crate::vocoder::CarrierVoice;
 use crate::{Kind, Params, note_hz};
 
 // Voices live inline in a fixed pool; boxing would allocate on every note.
@@ -27,6 +29,8 @@ pub(crate) enum Osc {
     Bits(BitVoice),
     Layers(LayersVoice),
     Noisy(NoisyVoice),
+    Carrier(CarrierVoice),
+    Tone(ToneVoice),
 }
 
 impl Osc {
@@ -34,7 +38,7 @@ impl Osc {
     pub(crate) fn idle(kind: Kind, sr: f32) -> Self {
         let p = [0.0; 4];
         match kind {
-            Kind::Fm | Kind::Sampler | Kind::Drums => Osc::Fm(FmVoice::new(60, &p, sr)),
+            Kind::Fm | Kind::Sampler | Kind::Drums | Kind::InputProcessor => Osc::Fm(FmVoice::new(60, &p, sr)),
             Kind::String => Osc::String(StringVoice::with_capacity(sr)),
             Kind::Phase => Osc::Phase(PhaseVoice::new(60, &p, sr)),
             Kind::Dual => Osc::Dual(DualVoice::new(60, &p, sr)),
@@ -45,6 +49,8 @@ impl Osc {
             Kind::Bits => Osc::Bits(BitVoice::idle(sr)),
             Kind::Layers => Osc::Layers(LayersVoice::new(60, &p, &p, sr)),
             Kind::Noisy => Osc::Noisy(NoisyVoice::new(60, &p, sr, 0)),
+            Kind::Vocoder => Osc::Carrier(CarrierVoice::new(60, sr, 0)),
+            Kind::TwoTone => Osc::Tone(ToneVoice::new(sr, 0)),
         }
     }
 
@@ -62,6 +68,8 @@ impl Osc {
             Osc::Bits(v) => v.start(note, p, sr, seed),
             Osc::Layers(v) => *v = LayersVoice::new(note, p, shifted, sr),
             Osc::Noisy(v) => *v = NoisyVoice::new(note, p, sr, seed),
+            Osc::Carrier(v) => *v = CarrierVoice::new(note, sr, seed),
+            Osc::Tone(v) => *v = ToneVoice::new(sr, seed),
         }
     }
 
@@ -74,7 +82,14 @@ impl Osc {
             Osc::Stack(v) => v.retrigger(),
             Osc::Layers(v) => v.retrigger(),
             Osc::String(v) => v.retrigger(hz, p, seed),
-            Osc::Dual(_) | Osc::Shaper(_) | Osc::PulsePair(_) | Osc::Spectral(_) | Osc::Bits(_) | Osc::Noisy(_) => {}
+            Osc::Dual(_)
+            | Osc::Shaper(_)
+            | Osc::PulsePair(_)
+            | Osc::Spectral(_)
+            | Osc::Bits(_)
+            | Osc::Noisy(_)
+            | Osc::Carrier(_)
+            | Osc::Tone(_) => {}
         }
     }
 
@@ -96,7 +111,10 @@ impl Osc {
             Osc::Bits(v) => v.offset(cycles),
             Osc::Layers(v) => v.offset(cycles),
             Osc::Noisy(v) => v.offset(cycles),
+            Osc::Carrier(v) => v.offset(cycles),
             Osc::String(v) => v.offset(cycles),
+            // A drum key plays one voice, never a spread of them.
+            Osc::Tone(_) => {}
         }
     }
 
@@ -113,6 +131,8 @@ impl Osc {
             Osc::Bits(v) => v.set_ratio(ratio),
             Osc::Layers(v) => v.set_ratio(ratio),
             Osc::Noisy(v) => v.set_ratio(ratio),
+            Osc::Carrier(v) => v.set_ratio(ratio),
+            Osc::Tone(v) => v.set_ratio(ratio),
             Osc::String(v) => v.retune(note_hz(base as f32) as f64 * ratio),
         }
     }
@@ -132,6 +152,8 @@ impl Osc {
             Osc::Bits(v) => (v.tick(p), 0.0),
             Osc::Layers(v) => (v.tick(p, shifted), 0.0),
             Osc::Noisy(v) => (v.tick(p), 0.0),
+            Osc::Carrier(v) => (v.tick(p), 0.0),
+            Osc::Tone(v) => (v.tick(p, shifted), 0.0),
         }
     }
 }

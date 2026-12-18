@@ -7,7 +7,7 @@ mod delay;
 mod drive;
 mod dual_filter;
 mod dynamic;
-mod parts;
+pub(crate) mod parts;
 mod phaser;
 mod plate;
 mod reducer;

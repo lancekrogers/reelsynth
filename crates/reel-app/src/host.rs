@@ -2,6 +2,7 @@
 //! them only through [`Host`]; the app uses [`DeviceHost`], tests use [`FakeHost`].
 
 use reel_audio::{DeviceEntry, MidiEvent, OutputInfo, OutputOptions, Sender, Senders};
+use reel_core::intake::{IntakeLink, IntakeShared, Live, intake_link};
 use reel_core::mixdown::{MixdownPanel, mixdown_link};
 use reel_core::mixer::MixShared;
 use reel_core::samples::{SampleLink, sample_link};
@@ -13,9 +14,11 @@ use reel_tape::WriterNote;
 use reel_tape::live::{LiveConfig, LivePanel, Threads, link};
 
 mod fake;
+mod gate;
 pub use fake::{Fake, FakeHost};
+pub use gate::{Arrived, Ear, Gate, HEARD_ROOM, Heard, Kinds};
+use reel_core::midi_out::{Message, MidiCmd};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -41,6 +44,10 @@ pub trait Host {
     fn list_midi(&mut self) -> Result<Vec<DeviceEntry>, String>;
     /// The channel (0 to 15) of the last note the chosen channel kept out since the last call.
     fn take_ignored(&mut self) -> Option<u8>;
+    /// Which kinds of message the MIDI input lets in, now and when it is opened next.
+    fn let_in(&mut self, kinds: Kinds);
+    /// What the MIDI input heard since the last call, kept out or not.
+    fn take_heard(&mut self) -> Arrived;
     /// Sends a command to the instrument; false when no output is open or the queue is full.
     fn send(&mut self, cmd: Command) -> bool;
     /// MIDI messages that arrived since the last call. Notes and bend have already been
@@ -57,6 +64,11 @@ pub trait Host {
     /// Opens sound input `id` (never another), reading channels from `first`; returns its rate.
     fn open_input(&mut self, id: &str, first: u16) -> Result<u32, String>;
     fn close_input(&mut self);
+    /// Lets the engines hear the open input (true) or stop hearing it; false when no input or no
+    /// output is open.
+    fn play_input(&mut self, on: bool) -> bool;
+    /// What the open output's input engines report.
+    fn intake(&self) -> Option<Arc<IntakeShared>>;
     /// Frames from the open input since the last call.
     fn read_input(&mut self, out: &mut Vec<Frame>);
     /// Gives the samplers a new recording; false when no output is open or its queue is full.
@@ -73,7 +85,10 @@ pub trait Host {
     /// Sends the notes played on to MIDI output `id` (from now, and with each output opened);
     /// returns its name.
     fn open_midi_out(&mut self, id: &str) -> Result<String, String>;
+    /// Closes the MIDI output; what still sounds there is let go first.
     fn close_midi_out(&mut self);
+    /// The MIDI outputs there are now.
+    fn list_midi_outputs(&mut self) -> Result<Vec<DeviceEntry>, String>;
     /// The open output's mixdown recorder and player, and its levels.
     fn mixdown(&self) -> Option<Rc<MixdownPanel>>;
     /// The number the instrument draws this machine's bit patterns from.
@@ -99,9 +114,13 @@ pub fn on_channel(e: &MidiEvent, channel: Option<u8>) -> bool {
         MidiEvent::NoteOn { channel, .. }
         | MidiEvent::NoteOff { channel, .. }
         | MidiEvent::ControlChange { channel, .. }
-        | MidiEvent::PitchBend { channel, .. } => *channel,
-        MidiEvent::Clock | MidiEvent::Start | MidiEvent::Continue | MidiEvent::Stop => return true,
-        MidiEvent::Other => return false,
+        | MidiEvent::PitchBend { channel, .. }
+        | MidiEvent::Program { channel, .. }
+        | MidiEvent::Pressure { channel, .. }
+        | MidiEvent::KeyPressure { channel, .. } => *channel,
+        MidiEvent::Clock | MidiEvent::Start | MidiEvent::Continue | MidiEvent::Stop | MidiEvent::SongPosition(_) => {
+            return true;
+        }
     };
     channel.is_none_or(|want| want == c)
 }
@@ -122,6 +141,9 @@ pub fn midi_command(e: MidiEvent) -> Option<Command> {
         }
         MidiEvent::NoteOff { note, .. } => Some(Command::NoteOff { note }),
         MidiEvent::PitchBend { value, .. } => Some(Command::Bend(MidiEvent::bend_amount(value))),
+        MidiEvent::ControlChange { controller: number @ 1..=4, value, .. } => {
+            Some(Command::Controller { number, value })
+        }
         MidiEvent::Clock => Some(Command::Seq(SeqCmd::Pulse)),
         MidiEvent::Start => Some(Command::Seq(SeqCmd::ClockStart)),
         MidiEvent::Continue => Some(Command::Seq(SeqCmd::ClockContinue)),
@@ -138,8 +160,8 @@ pub struct DeviceHost {
     aux: Arc<Mutex<Option<Sender<Command>>>>,
     midi: Option<reel_audio::MidiIn>,
     seen: Option<rtrb::Consumer<MidiEvent>>,
-    /// One more than the channel of the last note kept out by the chosen channel; 0 for none.
-    ignored: Arc<AtomicU8>,
+    ear: Option<Ear>,
+    kinds: Kinds,
     live: Option<Rc<LivePanel>>,
     threads: Option<Threads>,
     leftover: Vec<WriterNote>,
@@ -147,11 +169,12 @@ pub struct DeviceHost {
     pub last_sound: Option<Command>,
     samples: Option<SampleLink>,
     last_sample: Option<Arc<Sample>>,
+    intake: Option<IntakeLink>,
     input: Option<reel_audio::Input>,
     rate: Option<u32>,
     shared: Option<Arc<SeqShared>>,
     midi_out: Option<reel_audio::MidiOut>,
-    midi_from: Option<rtrb::Consumer<[u8; 3]>>,
+    midi_from: Option<rtrb::Consumer<Message>>,
     /// The mix, sent again to a newly opened output.
     pub last_mix: Option<Command>,
     mixdown: Option<Rc<MixdownPanel>>,
@@ -187,21 +210,23 @@ impl Host for DeviceHost {
             &mut |rate| {
                 let (panel, audio, workers) = link(LiveConfig::default());
                 let (samples, feed) = sample_link(rate);
+                let (intake, intake_feed) = intake_link();
                 let (to_midi, from) = rtrb::RingBuffer::new(MIDI_OUT_RING);
                 let mix_shared = MixShared::new();
                 let (mix_panel, mix_audio, mix_worker) = mixdown_link(rate, mix_shared.clone());
                 let machine = Machine::new(rate as f32, audio)
                     .with_machine_number(crate::machine_id::machine())
                     .with_samples(feed)
+                    .with_intake(intake_feed)
                     .with_midi_out(to_midi)
                     .with_mixdown(mix_audio, mix_shared);
-                made = Some((panel, workers, samples, machine.seq_shared(), from, mix_panel, mix_worker));
+                made = Some((panel, workers, samples, intake, machine.seq_shared(), from, mix_panel, mix_worker));
                 machine
             },
             opts,
         )
         .map_err(|e| e.to_string())?;
-        let Some((panel, workers, mut samples, shared, from, mix_panel, mix_worker)) = made else {
+        let Some((panel, workers, mut samples, intake, shared, from, mix_panel, mix_worker)) = made else {
             return Err("the output started without a tape".into());
         };
         self.mixdown_thread = Some(mix_worker.spawn().map_err(|e| format!("starting the mixdown thread: {e}"))?);
@@ -210,6 +235,7 @@ impl Host for DeviceHost {
         self.midi_from = Some(from);
         samples.send(self.last_sample.clone());
         self.samples = Some(samples);
+        self.intake = Some(intake);
         self.rate = Some(output.info.sample_rate);
         self.threads = Some(workers.spawn().map_err(|e| format!("starting the tape threads: {e}"))?);
         self.live = Some(Rc::new(panel));
@@ -217,6 +243,7 @@ impl Host for DeviceHost {
         for s in [self.last_sound, self.last_mix].into_iter().flatten() {
             ui.send(s);
         }
+        ui.send(Command::Midi(MidiCmd::Port(false)));
         let info = output.info.clone();
         self.ui = Some(ui);
         if let Ok(mut slot) = self.aux.lock() {
@@ -234,6 +261,7 @@ impl Host for DeviceHost {
         self.output = None;
         self.threads = None;
         self.samples = None;
+        self.intake = None;
         self.rate = None;
         self.shared = None;
         self.midi_out = None;
@@ -251,25 +279,22 @@ impl Host for DeviceHost {
         self.close_midi();
         let (mut tx, rx) = rtrb::RingBuffer::new(1024);
         let aux = self.aux.clone();
-        let ignored = self.ignored.clone();
-        ignored.store(0, Ordering::Relaxed);
-        let conn = reel_audio::open_midi_input(id, move |e| {
-            if !on_channel(&e, channel) {
-                if let Some(c) = ignored_note(&e) {
-                    ignored.store(c + 1, Ordering::Relaxed);
+        let gate = Arc::new(Gate::default());
+        gate.let_in(self.kinds);
+        let (mut heard, ear) = Ear::new(gate.clone());
+        let conn = reel_audio::open_midi_input(id, move |at, e| {
+            let shown = gate.hear(channel, at, e, &mut heard, |c| {
+                if let Ok(mut slot) = aux.lock()
+                    && let Some(s) = slot.as_mut()
+                {
+                    s.send(c);
                 }
-                return;
-            }
-            if let Some(c) = midi_command(e)
-                && let Ok(mut slot) = aux.lock()
-                && let Some(s) = slot.as_mut()
-            {
-                s.send(c);
-            }
-            if !matches!(e, MidiEvent::Clock | MidiEvent::Start | MidiEvent::Continue | MidiEvent::Stop) {
+            });
+            if shown {
                 let _ = tx.push(e);
             }
         })?;
+        self.ear = Some(ear);
         let label = conn.label.clone();
         self.midi = Some(conn);
         self.seen = Some(rx);
@@ -279,6 +304,24 @@ impl Host for DeviceHost {
     fn close_midi(&mut self) {
         self.midi = None;
         self.seen = None;
+        if let Some(ear) = self.ear.take()
+            && let Some(ui) = self.ui.as_mut()
+        {
+            ear.gate.release(|c| {
+                ui.send(c);
+            });
+        }
+    }
+
+    fn let_in(&mut self, kinds: Kinds) {
+        self.kinds = kinds;
+        if let Some(ear) = &self.ear {
+            ear.gate.let_in(kinds);
+        }
+    }
+
+    fn take_heard(&mut self) -> Arrived {
+        self.ear.as_mut().map(Ear::take).unwrap_or_default()
     }
 
     fn send(&mut self, cmd: Command) -> bool {
@@ -295,7 +338,7 @@ impl Host for DeviceHost {
     }
 
     fn take_ignored(&mut self) -> Option<u8> {
-        self.ignored.swap(0, Ordering::Relaxed).checked_sub(1)
+        self.ear.as_ref().and_then(|e| e.gate.take_ignored())
     }
 
     fn take_midi(&mut self) -> Vec<MidiEvent> {
@@ -344,7 +387,21 @@ impl Host for DeviceHost {
     }
 
     fn close_input(&mut self) {
+        self.play_input(false);
         self.input = None;
+    }
+
+    fn play_input(&mut self, on: bool) -> bool {
+        let live = match (&mut self.input, on) {
+            (Some(i), true) => i.live.take().map(|frames| Live { frames, rate: i.rate }),
+            _ => None,
+        };
+        let found = live.is_some();
+        self.intake.as_mut().is_some_and(|l| l.send(live)) && found
+    }
+
+    fn intake(&self) -> Option<Arc<IntakeShared>> {
+        self.intake.as_ref().map(|l| l.shared())
     }
 
     fn seq_shared(&self) -> Option<Arc<SeqShared>> {
@@ -352,12 +409,7 @@ impl Host for DeviceHost {
     }
 
     fn open_midi_out(&mut self, id: &str) -> Result<String, String> {
-        if let Some(out) = self.midi_out.take() {
-            let old = out.close();
-            if self.midi_from.is_none() {
-                self.midi_from = old;
-            }
-        }
+        self.close_midi_out();
         let Some(from) = self.midi_from.take() else {
             return Err("it opens with the sound output".into());
         };
@@ -365,6 +417,7 @@ impl Host for DeviceHost {
             Ok(out) => {
                 let label = out.label.clone();
                 self.midi_out = Some(out);
+                self.send(Command::Midi(MidiCmd::Port(true)));
                 Ok(label)
             }
             Err((why, from)) => {
@@ -375,12 +428,16 @@ impl Host for DeviceHost {
     }
 
     fn close_midi_out(&mut self) {
-        if let Some(out) = self.midi_out.take() {
-            let old = out.close();
-            if self.midi_from.is_none() {
-                self.midi_from = old;
-            }
+        let Some(out) = self.midi_out.take() else { return };
+        self.send(Command::Midi(MidiCmd::Port(false)));
+        let old = out.close();
+        if self.midi_from.is_none() {
+            self.midi_from = old;
         }
+    }
+
+    fn list_midi_outputs(&mut self) -> Result<Vec<DeviceEntry>, String> {
+        reel_audio::list_midi_outputs()
     }
 
     fn input_trouble(&mut self) -> Option<String> {

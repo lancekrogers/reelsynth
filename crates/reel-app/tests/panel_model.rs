@@ -157,16 +157,20 @@ fn every_command_is_in_a_menu_sheet_with_a_way_to_do_it() {
     let tmp = TempDir::new("menu");
     let mut m = model(&tmp);
     let mut seen = Vec::new();
-    for mode in Mode::ALL {
-        press(&mut m, Control::Mode(mode));
-        for (cmd, row) in menu_entries(&m) {
+    let mut look = |m: &Model| {
+        for (cmd, row) in menu_entries(m) {
             if row.heading {
                 continue;
             }
             assert!(!row.detail.is_empty(), "{} has no key, button or touch named", row.label);
             seen.push(cmd);
         }
+    };
+    for mode in Mode::ALL {
+        press(&mut m, Control::Mode(mode));
+        look(&m);
     }
+    look(&with_engine(&TempDir::new("menu-input"), &FakeHost::default(), reel_dsp::Kind::Vocoder).model);
     for cmd in Cmd::all() {
         assert!(seen.contains(&cmd), "{cmd:?} is in no MENU sheet");
     }
@@ -239,8 +243,12 @@ fn the_sound_chooser_loads_a_whole_sound_into_the_key() {
     press(&mut m, Control::Shift);
     press(&mut m, Control::Sound(0));
     assert!(matches!(m.overlay, Some(Overlay::Choose { what: Chooser::Sound { slot: 0 }, .. })));
-    let rows = View::of(&m).list.unwrap().rows;
-    let i = rows.iter().position(|r| r.label == "bright pluck").unwrap();
+    let rows = |m: &Model| View::of(m).list.unwrap().rows;
+    m.act(Action::Turn { encoder: 0, steps: -50 });
+    while !rows(&m)[0].detail.starts_with("String") {
+        m.act(Action::Turn { encoder: 0, steps: 1 });
+    }
+    let i = rows(&m).iter().position(|r| r.label == "bright pluck").unwrap();
     m.act(Action::Row(reel_app::panel::RowAction::Tap(i)));
     assert_eq!(m.sound().name, "soft sine", "the first tap only highlights");
     m.act(Action::Row(reel_app::panel::RowAction::Tap(i)));

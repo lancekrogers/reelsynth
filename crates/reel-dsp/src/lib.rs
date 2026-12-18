@@ -7,6 +7,7 @@ pub mod dual;
 mod env;
 mod fm;
 pub mod fx;
+pub mod input_proc;
 pub mod interp;
 pub mod layers;
 pub mod lfo;
@@ -25,6 +26,9 @@ pub mod spectral;
 pub mod stack;
 mod string;
 mod synth;
+pub mod tuner;
+pub mod two_tone;
+pub mod vocoder;
 pub mod wav;
 
 pub use decimate::Decimator;

@@ -301,6 +301,26 @@ impl SliceMode {
     }
 }
 
+/// Which end of a slice its fade is on, as it plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum FadeEnd {
+    Attack,
+    #[default]
+    Release,
+}
+
+impl FadeEnd {
+    pub fn name(self) -> &'static str {
+        match self {
+            FadeEnd::Attack => "attack",
+            FadeEnd::Release => "release",
+        }
+    }
+}
+
+/// The most a slice is turned up, as a level (12 dB).
+pub const MAX_SLICE_LEVEL: f32 = 3.981_071_7;
+
 /// One key's part of the drum recording; points are fractions of the recording's length.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrumSlice {
@@ -310,11 +330,29 @@ pub struct DrumSlice {
     pub mode: SliceMode,
     pub reverse: bool,
     pub level: f32,
+    /// From -1 (left) to 1 (right).
+    pub pan: f32,
+    /// The share of the slice the fade takes, 0 to 1.
+    pub fade: f32,
+    pub fade_end: FadeEnd,
+    /// The recording's two channels lie on top of each other in the middle, not left and right.
+    pub stacked: bool,
 }
 
 impl Default for DrumSlice {
     fn default() -> Self {
-        DrumSlice { start: 0.0, end: 0.0, semis: 0.0, mode: SliceMode::Once, reverse: false, level: 1.0 }
+        DrumSlice {
+            start: 0.0,
+            end: 0.0,
+            semis: 0.0,
+            mode: SliceMode::Once,
+            reverse: false,
+            level: 1.0,
+            pan: 0.0,
+            fade: 0.0,
+            fade_end: FadeEnd::Release,
+            stacked: false,
+        }
     }
 }
 
@@ -324,6 +362,34 @@ impl DrumSlice {
         let at = |f: f32| ((f.clamp(0.0, 1.0) as f64 * len as f64).round() as usize).min(len);
         let start = at(self.start);
         (start, at(self.end).max(start))
+    }
+
+    /// How much of the slice is let through at frame `pos` of its part `from` to `to`.
+    fn faded(&self, pos: f64, from: usize, to: usize) -> f32 {
+        if self.fade <= 0.0 {
+            return 1.0;
+        }
+        let span = (to - from) as f64;
+        let played = if self.reverse { to as f64 - 1.0 - pos } else { pos - from as f64 };
+        let into = if self.fade_end == FadeEnd::Attack { played } else { span - played };
+        (into / (self.fade.min(1.0) as f64 * span).max(1.0)).clamp(0.0, 1.0) as f32
+    }
+
+    /// What the left and the right are multiplied by: exactly 1 in the middle.
+    fn sides(&self) -> [f32; 2] {
+        let pan = self.pan.clamp(-1.0, 1.0);
+        [(1.0 - pan).min(1.0), (1.0 + pan).min(1.0)]
+    }
+
+    /// The slice with its level, pan and fade inside their ranges.
+    pub fn clamped(self) -> DrumSlice {
+        let within = |x: f32, lo: f32, hi: f32, rest: f32| if x.is_finite() { x.clamp(lo, hi) } else { rest };
+        DrumSlice {
+            level: within(self.level, 0.0, MAX_SLICE_LEVEL, 1.0),
+            pan: within(self.pan, -1.0, 1.0, 0.0),
+            fade: within(self.fade, 0.0, 1.0, 0.0),
+            ..self
+        }
     }
 
     /// The fraction of a `len`-frame recording at which frame `frame` lies.
@@ -462,6 +528,7 @@ impl DrumSampler {
                 _ => (start, end),
             };
             let to = to.min(frames.len());
+            let [l, r] = s.sides();
             for o in buf.iter_mut() {
                 if h.fade < 1.0 {
                     h.fade -= 1.0 / FADE_FRAMES;
@@ -470,10 +537,13 @@ impl DrumSampler {
                         break;
                     }
                 }
-                let x = read(&mut h.reader, frames, h.pos, step);
-                let g = h.gain * s.level * h.fade.min(1.0);
-                o[0] += x[0] * g;
-                o[1] += x[1] * g;
+                let mut x = read(&mut h.reader, frames, h.pos, step);
+                if s.stacked {
+                    x = [0.5 * (x[0] + x[1]); 2];
+                }
+                let g = h.gain * s.level * h.fade.min(1.0) * s.faded(h.pos, from, to);
+                o[0] += x[0] * g * l;
+                o[1] += x[1] * g * r;
                 h.pos += if s.reverse { -step } else { step };
                 let past = if s.reverse { h.pos < from as f64 } else { h.pos >= to as f64 };
                 if past {
@@ -493,6 +563,18 @@ impl DrumSampler {
             o[1] += b[1] * self.volume;
         }
     }
+}
+
+/// What the drum sampler's shaper makes of `buf`, a sound at `rate` frames a second.
+pub fn shape_hit(p: [f32; 4], rate: f32, buf: &mut [Frame]) {
+    let mut s = Shaper::new(rate);
+    s.set(p);
+    s.process(buf);
+}
+
+/// The milliseconds a timing value stands for.
+pub fn shaper_ms(v: f32) -> f32 {
+    2.0 * 25f32.powf(v.clamp(0.0, 1.0))
 }
 
 /// A transient shaper: a fast and a slow level follower tell the onset of a hit from its body;
@@ -530,7 +612,7 @@ impl Shaper {
         self.attack_db = (p[0].clamp(0.0, 1.0) - 0.5) * 24.0;
         self.gain = db((p[1].clamp(0.0, 1.0) - 0.5) * 24.0);
         self.release_db = (p[2].clamp(0.0, 1.0) - 0.5) * 24.0;
-        let ms = 2.0 * (25f32).powf(p[3].clamp(0.0, 1.0));
+        let ms = shaper_ms(p[3]);
         self.fast_coef = (-1.0 / (0.001 * ms * 0.2 * self.rate)).exp();
         self.slow_coef = (-1.0 / (0.001 * ms * 4.0 * self.rate)).exp();
         self.neutral = self.attack_db == 0.0 && self.release_db == 0.0;

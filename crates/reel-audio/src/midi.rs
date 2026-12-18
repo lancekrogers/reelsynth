@@ -28,7 +28,23 @@ pub enum MidiEvent {
     Start,
     Continue,
     Stop,
-    Other,
+    /// Sixteenth steps from the song's start.
+    SongPosition(u16),
+    Program {
+        channel: u8,
+        program: u8,
+    },
+    /// How hard the keys of a channel are pressed.
+    Pressure {
+        channel: u8,
+        value: u8,
+    },
+    /// How hard one key is pressed.
+    KeyPressure {
+        channel: u8,
+        note: u8,
+        value: u8,
+    },
 }
 
 impl MidiEvent {
@@ -39,7 +55,7 @@ impl MidiEvent {
 }
 
 /// Streaming parser: running status, real-time bytes inside messages, and SysEx and system
-/// common messages skipped. Any byte sequence is accepted; nothing panics.
+/// common messages but the song position skipped. Any byte sequence is accepted; nothing panics.
 #[derive(Debug, Clone, Default)]
 pub struct Parser {
     status: Option<u8>,
@@ -71,7 +87,7 @@ impl Parser {
             };
         }
         if byte >= 0xF0 {
-            self.status = None;
+            self.status = (byte == 0xF2).then_some(byte);
             self.len = 0;
             self.in_sysex = byte == 0xF0;
             return None;
@@ -94,13 +110,19 @@ impl Parser {
         self.len = 0;
         let channel = status & 0x0F;
         let [a, b] = self.data;
+        if status == 0xF2 {
+            self.status = None;
+            return Some(MidiEvent::SongPosition(a as u16 | (b as u16) << 7));
+        }
         Some(match status & 0xF0 {
             0x80 => MidiEvent::NoteOff { channel, note: a },
             0x90 if b == 0 => MidiEvent::NoteOff { channel, note: a },
             0x90 => MidiEvent::NoteOn { channel, note: a, velocity: b },
             0xB0 => MidiEvent::ControlChange { channel, controller: a, value: b },
             0xE0 => MidiEvent::PitchBend { channel, value: a as u16 | (b as u16) << 7 },
-            _ => MidiEvent::Other,
+            0xC0 => MidiEvent::Program { channel, program: a },
+            0xD0 => MidiEvent::Pressure { channel, value: a },
+            _ => MidiEvent::KeyPressure { channel, note: a, value: b },
         })
     }
 
@@ -143,14 +165,15 @@ pub struct MidiIn {
     pub label: String,
 }
 
-/// Opens the port with `id` and calls `on_event` on the MIDI thread for every message.
-pub fn open_midi_input(id: &str, mut on_event: impl FnMut(MidiEvent) + Send + 'static) -> Result<MidiIn, String> {
+/// Opens the port with `id` and calls `on_event` on the MIDI thread for every message, with the
+/// microseconds the system stamps it with.
+pub fn open_midi_input(id: &str, mut on_event: impl FnMut(u64, MidiEvent) + Send + 'static) -> Result<MidiIn, String> {
     let input = client()?;
     let port = input.find_port_by_id(id).ok_or_else(|| "the chosen MIDI input is not connected".to_string())?;
     let label = input.port_name(&port).unwrap_or_else(|_| id.to_string());
     let mut parser = Parser::default();
     let conn = input
-        .connect(&port, "reelsynth-in", move |_, bytes, _| parser.feed(bytes, &mut on_event), ())
+        .connect(&port, "reelsynth-in", move |at, bytes, _| parser.feed(bytes, |e| on_event(at, e)), ())
         .map_err(|e| e.kind().to_string())?;
     Ok(MidiIn { _conn: conn, label })
 }

@@ -1,5 +1,5 @@
 use crate::priority::Priority;
-use reel_core::Render;
+use reel_core::{MAX_BLOCK, Render};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
@@ -168,9 +168,13 @@ impl<R: Render> Engine<R> {
         while let Ok(c) = self.aux.pop() {
             self.render.apply(c);
         }
-        self.render.render(out, channels);
-        self.status.scope.write(out, channels);
-        let peak = out.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        let mut peak = 0.0f32;
+        for block in out.chunks_mut(MAX_BLOCK * channels.max(1)) {
+            self.render.render(block, channels);
+            self.status.scope.write(block, channels);
+            peak = block.iter().fold(peak, |m, x| m.max(x.abs()));
+            self.render.finish(block, channels);
+        }
         let peak = if peak.is_finite() { peak } else { f32::MAX };
         let ns = start.elapsed().as_nanos().min(u64::MAX as u128) as u64;
         self.status.note_block(out.len() / channels.max(1), peak, ns);

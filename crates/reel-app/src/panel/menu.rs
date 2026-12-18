@@ -1,6 +1,6 @@
 use super::lists::{self, ListRow};
 use super::model::Model;
-use super::types::{Action, Chooser, Control, Mode, Source};
+use super::types::{Action, Control, Mode, Source};
 
 /// Everything the panel can do, as the MENU sheet lists it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,12 +19,14 @@ pub enum Cmd {
     EffectToggle,
     ModulatorToggle,
     SoundChooser,
+    SoundFolders,
     Save,
     SaveNamed,
     Revert,
     Randomise,
     Help,
     Settings,
+    Com(super::com::Page),
     TapeErase,
     SoundPath,
     Tape(Control),
@@ -39,9 +41,20 @@ pub enum Cmd {
     MoveLoop,
     Tapes,
     LiftAll,
+    MergeDrop,
+    Resample,
+    Grid,
+    MarkerBack,
+    MarkerOn,
+    ChopLength,
+    ClearMemory(usize),
     SeqChooser,
     Tempo,
+    /// Click sync off, while it is on.
+    ClickOff,
     Sample,
+    /// The sound input of an engine that works on it.
+    Input,
     Mute(usize),
     EqBand(usize),
     Mixdowns,
@@ -53,7 +66,7 @@ pub enum Cmd {
     Learn,
 }
 
-const TAPE_CONTROLS: [Control; 15] = [
+const TAPE_CONTROLS: [Control; 18] = [
     Control::Rec,
     Control::Play,
     Control::Stop,
@@ -69,6 +82,9 @@ const TAPE_CONTROLS: [Control; 15] = [
     Control::Sound(2),
     Control::Sound(3),
     Control::Sound(4),
+    Control::Sound(5),
+    Control::Sound(6),
+    Control::Sound(7),
 ];
 
 impl Cmd {
@@ -88,12 +104,16 @@ impl Cmd {
             Cmd::EffectToggle,
             Cmd::ModulatorToggle,
             Cmd::SoundChooser,
+            Cmd::SoundFolders,
             Cmd::Save,
             Cmd::SaveNamed,
             Cmd::Revert,
             Cmd::Randomise,
             Cmd::Help,
             Cmd::Settings,
+            Cmd::Com(super::com::Page::System),
+            Cmd::Com(super::com::Page::Control),
+            Cmd::Com(super::com::Page::Devices),
             Cmd::TapeErase,
             Cmd::SoundPath,
             Cmd::RecStill,
@@ -107,9 +127,18 @@ impl Cmd {
             Cmd::MoveLoop,
             Cmd::Tapes,
             Cmd::LiftAll,
+            Cmd::MergeDrop,
+            Cmd::Resample,
+            Cmd::Grid,
+            Cmd::MarkerBack,
+            Cmd::MarkerOn,
+            Cmd::ChopLength,
+            Cmd::ClearMemory(0),
+            Cmd::ClearMemory(1),
             Cmd::SeqChooser,
             Cmd::Tempo,
             Cmd::Sample,
+            Cmd::Input,
             Cmd::MasterEffectChooser,
             Cmd::MasterEffectToggle,
             Cmd::Mixdowns,
@@ -131,10 +160,10 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     let head = |out: &mut Vec<(Cmd, ListRow)>, t: &str| out.push((Cmd::Help, ListRow::heading(t)));
     let sounds = m.mode.has_sounds();
     let output_key = m.skin() != super::types::Skin::Studio;
-    let (settings_key, mixdowns_key) = if output_key {
-        ("SHIFT then the output key, or Shift+\\", "the output key, or \\")
-    } else {
-        ("MENU only", "MENU only")
+    let mixdowns_key = if output_key { "the output key, or \\" } else { "MENU only" };
+    let settings_key = "MENU only";
+    let com_key = |t: usize| {
+        if output_key { format!("SHIFT, the output key, T{t}") } else { format!("Shift+\\ then T{t}") }
     };
     let done = super::learn::done(m).len();
     let learn = format!("Lessons: play, record, edit, mix ({done} of {} done)", super::learn::LESSONS.len());
@@ -167,6 +196,8 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         out.push((Cmd::Save, row("Save this sound", &format!("hold key {n} for 2 s"))));
         out.push((Cmd::SaveNamed, row("Name and save this sound", "MENU, then type")));
         out.push((Cmd::SoundChooser, row(&format!("Load another sound into {n}"), &format!("SHIFT then {n}"))));
+        let keys = format!("SHIFT then {n}, then T1 to T4");
+        out.push((Cmd::SoundFolders, row("Folders of sounds: make, copy into, rename, delete", &keys)));
         out.push((Cmd::Randomise, row("Random engine, effect and modulator values", "MENU only")));
     }
     if m.mode == Mode::Tape {
@@ -174,9 +205,23 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     }
     head(&mut out, "Play");
     out.push((Cmd::PlayNote, row("Play a note", "tap the keyboard strip, or keys A to K")));
-    out.push((Cmd::SeqChooser, row("Sequencer: note loop, grid, arpeggiator, latch", "SHIFT then SEQ, or Shift+F11")));
-    out.push((Cmd::Tempo, row("Tempo, tap tempo and metronome", "TEMPO, or F10")));
-    out.push((Cmd::Sample, row("Sample a sound into this one", "SAMPLE, or F9")));
+    out.push((
+        Cmd::SeqChooser,
+        row("Sequencer: note loop, grid, arpeggiator and others", "SHIFT then SEQ, or Shift+F11"),
+    ));
+    out.push((Cmd::Tempo, row("Tempo, sync, nudge and metronome", "TEMPO, or F10")));
+    if m.tempo.click() {
+        out.push((Cmd::ClickOff, row("Leave click sync: sound on both sides again", "TEMPO, then a tap on sync")));
+    }
+    if m.sound().engine.takes_input() {
+        out.push((Cmd::Input, row("Sound input: choose it, turn it on", "SAMPLE, or F9")));
+        out.push((Cmd::Sample, row("Make this sound a sampler and sample into it", "MENU only")));
+    } else {
+        if super::intake::uses(m) {
+            out.push((Cmd::Input, row("Sound input to follow: choose it, turn it on", "SHIFT then SAMPLE")));
+        }
+        out.push((Cmd::Sample, row("Sample a sound into this one", "SAMPLE, or F9")));
+    }
     if m.mode != Mode::Tape {
         out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
         out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
@@ -187,11 +232,13 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     }
     if sounds {
         head(&mut out, "Shape this sound");
-        for (i, page) in m.mode.pages().iter().enumerate() {
+        for (i, page) in super::intake::pages(m).iter().enumerate() {
             out.push((Cmd::Page(i), row(&format!("Show the {page}"), &format!("T{}, or F{}", i + 1, i + 1))));
         }
         out.push((Cmd::EngineChooser, row("Change the engine, keep the rest", "SHIFT then T1, or Shift+F1")));
-        out.push((Cmd::PlayModeRow, row("Play mode, glide, bend, volume", "SHIFT then T2, or Shift+F2")));
+        if !super::intake::has_tuner(m) {
+            out.push((Cmd::PlayModeRow, row("Play mode, glide, bend, volume", "SHIFT then T2, or Shift+F2")));
+        }
         out.push((Cmd::EffectChooser, row("Choose the effect", "SHIFT then T3, or Shift+F3")));
         out.push((Cmd::EffectToggle, row("Turn the effect on or off", "T3 on the effect screen")));
         out.push((Cmd::ModulatorChooser, row("Choose the modulator", "SHIFT then T4, or Shift+F4")));
@@ -220,9 +267,19 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         out.push((Cmd::MasterEffectChooser, row("Choose the master effect", "SHIFT then T3 on its page")));
         let fx = if m.mixer.mix.fx.on { "off" } else { "on" };
         out.push((Cmd::MasterEffectToggle, row(&format!("Turn the master effect {fx}"), "T3 on its page")));
+        trick_entries(m, &mut out);
         out.push((Cmd::SoundPath, row("Show the sound path", "SHIFT then MIXER, or Shift+F8")));
         out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
         out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
+    }
+    head(&mut out, "MIDI and system");
+    let com = [
+        (super::com::Page::System, "System: keyboard, MIDI, monitor, channels out"),
+        (super::com::Page::Control, "Play other instruments over MIDI (controller)"),
+        (super::com::Page::Devices, "MIDI devices: which play here, which are played"),
+    ];
+    for (i, (page, label)) in com.into_iter().enumerate() {
+        out.push((Cmd::Com(page), row(label, &com_key(i + 1))));
     }
     head(&mut out, "Modes");
     for (k, mode) in Mode::ALL.into_iter().enumerate() {
@@ -273,6 +330,13 @@ fn row(label: &str, detail: &str) -> ListRow {
 /// Does what a MENU entry says, by the same presses a hand would make.
 pub fn run(m: &mut Model, cmd: Cmd) {
     m.overlay = None;
+    if !matches!(cmd, Cmd::Settings | Cmd::Help | Cmd::ShiftLatch) {
+        m.com.on.page = None;
+    }
+    let arrows = [Cmd::OctaveDown, Cmd::OctaveUp, Cmd::Rewind, Cmd::Forward, Cmd::MoveLoop];
+    if arrows.contains(&cmd) || matches!(cmd, Cmd::MarkerBack | Cmd::MarkerOn) {
+        m.tempo.screen = false;
+    }
     let press = |m: &mut Model, c: Control| {
         m.act(Action::Press(c));
         m.act(Action::Release(c));
@@ -294,7 +358,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
             if m.page() != i {
                 press(m, Control::T(i));
             } else {
-                m.status = format!("This is the {} screen", m.mode.pages()[i]);
+                m.status = format!("This is the {} screen", super::intake::pages(m)[i]);
             }
         }
         Cmd::Sound(i) => press(m, Control::Sound(i)),
@@ -302,7 +366,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::OctaveUp => press(m, Control::OctaveUp),
         Cmd::ShiftLatch => {
             m.shift_latched = true;
-            m.status = "SHIFT latched for the next control".into();
+            m.status = super::coach::shift_status(m).into();
         }
         Cmd::EngineChooser => shifted(m, Control::T(0)),
         Cmd::PlayModeRow => shifted(m, Control::T(1)),
@@ -312,7 +376,11 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::ModulatorToggle => toggle(m, 3),
         Cmd::SoundChooser => {
             let slot = m.bank().selected();
-            lists::open_chooser(m, Chooser::Sound { slot });
+            super::sound_list::open(m, slot);
+        }
+        Cmd::SoundFolders => {
+            let slot = m.bank().selected();
+            super::sound_list::open_folders(m, slot);
         }
         Cmd::Save => {
             let i = m.bank().selected();
@@ -327,9 +395,12 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::Randomise => lists::randomise(m),
         Cmd::SeqChooser => lists::open_chooser(m, super::types::Chooser::Sequencer),
         Cmd::Tempo => super::tempo::press(m),
+        Cmd::ClickOff => super::sync::leave(m),
         Cmd::Sample => super::sampling::open(m, 0),
+        Cmd::Input => super::intake::open_screen(m),
         Cmd::Help => press(m, Control::Help),
         Cmd::Settings => super::settings_page::open(m),
+        Cmd::Com(page) => super::com::open(m, page),
         Cmd::Learn => super::learn::nav(m, super::learn::Nav::List),
         Cmd::TapeErase => super::tape_keys::erase_prompt(m),
         Cmd::SoundPath => shifted(m, Control::Mode(Mode::Mixer)),
@@ -350,6 +421,13 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::MoveLoop => shifted(m, Control::OctaveUp),
         Cmd::Tapes => super::browser::open(m),
         Cmd::LiftAll => shifted(m, Control::Lift),
+        Cmd::MergeDrop => shifted(m, Control::Drop),
+        Cmd::Resample => super::onto_tape::resample(m),
+        Cmd::Grid => shifted(m, Control::Stop),
+        Cmd::MarkerBack => shifted(m, Control::OctaveDown),
+        Cmd::MarkerOn => shifted(m, Control::OctaveUp),
+        Cmd::ChopLength => shifted(m, Control::Sound(5)),
+        Cmd::ClearMemory(i) => shifted(m, Control::Sound(super::memories::FIRST_KEY + i)),
         Cmd::Mixdowns => super::mixdown::open(m),
         Cmd::BounceExport => super::export::open(m, super::export::What::Bounce),
         Cmd::ExportTracks => super::export::open(m, super::export::What::Tracks),
@@ -375,6 +453,7 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::Tape(Control::Undo), row(&undo, "TAPE then <<, or Ctrl+Z")));
     let redo = m.tape.redo_name().unwrap_or_else(|| "Redo (nothing to redo)".into());
     out.push((Cmd::Tape(Control::Redo), row(&redo, "TAPE then >>, or Ctrl+Shift+Z")));
+    out.push((Cmd::Resample, row(&format!("Resample everything heard onto track {t}"), "MENU only, then PLAY")));
     out.push((Cmd::RecStill, row("Record with the reels still, moved by blue", "MENU only")));
     out.push((Cmd::PlayBackwards, row("Play the tape backwards", "SHIFT then PLAY")));
     let count = if m.tape.count_in { "on" } else { "off" };
@@ -384,6 +463,10 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::Forward, row("Wind forward (tap to keep going)", "FWD >>, or Right or X")));
     out.push((Cmd::Tape(Control::ToStart), row("Go to the start", "STOP then <<, or Home")));
     out.push((Cmd::Tape(Control::ToEnd), row("Go to the end of the last take", "STOP then >>, or End")));
+    let grid = super::grid::name(m);
+    out.push((Cmd::MarkerBack, row("Back to the beat marker before", "SHIFT then << (loop off)")));
+    out.push((Cmd::MarkerOn, row("On to the next beat marker", "SHIFT then >> (loop off)")));
+    out.push((Cmd::Grid, row(&format!("Beat markers: {grid} apart; finer"), "SHIFT then STOP")));
     h(out, &format!("Edit track {t}"));
     for (i, page) in m.mode.pages().iter().enumerate() {
         out.push((Cmd::Page(i), row(&format!("Work on {page}"), &format!("T{}, or F{}", i + 1, i + 1))));
@@ -397,8 +480,9 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
         "Lift the takes under the head on all tracks"
     };
     out.push((Cmd::LiftAll, row(all, "SHIFT then LIFT")));
-    let what = super::tape::lifted_words(&m.tape.tape);
+    let what = super::onto_tape::words(m);
     out.push((Cmd::Tape(Control::Drop), row(&format!("Drop at the head ({what})"), "DROP, or 0")));
+    out.push((Cmd::MergeDrop, row(&format!("Drop all that is lifted merged onto track {t}"), "SHIFT then DROP")));
     out.push((Cmd::Tape(Control::Split), row("Split the take at the head", "SPLIT, or -")));
     out.push((Cmd::Join, row("Join the take with the next one", "SHIFT then SPLIT")));
     out.push((Cmd::Slide, row("Slide the take under the head", "SHIFT and turn blue")));
@@ -412,6 +496,20 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::MoveLoop, row("Move the loop ahead by its length", "SHIFT then << or >>")));
     out.push((Cmd::Tape(Control::Sound(3)), row("Break: silence the tape, keep time", "hold key 4, or tap it")));
     out.push((Cmd::Tape(Control::Sound(4)), row("Reverse while held", "hold key 5, or tap it")));
+    trick_entries(m, out);
+}
+
+/// The chop and the memories, which tape and mixer mode share.
+fn trick_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
+    let chop = format!("Chop: repeat {} of the tape in time", super::chop::name(m));
+    out.push((Cmd::Tape(Control::Sound(5)), row(&chop, "hold key 6, or tap it")));
+    out.push((Cmd::ChopLength, row("Change the chop's length", "SHIFT then 6")));
+    for i in 0..super::memories::COUNT {
+        let (n, key) = (i + 1, super::memories::FIRST_KEY + i);
+        let what = format!("Memory {n}: {}", super::memories::contents(m, i));
+        out.push((Cmd::Tape(Control::Sound(key)), row(&what, &format!("hold key {}, or tap it", key + 1))));
+        out.push((Cmd::ClearMemory(i), row(&format!("Clear memory {n}"), &format!("SHIFT then {}", key + 1))));
+    }
 }
 
 /// Goes to mixer `page`, then presses SHIFT + T(`shifted`), or T3 again for the effect.

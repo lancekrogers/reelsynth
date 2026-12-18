@@ -26,6 +26,8 @@ pub enum WriterNote {
         peak: f32,
         pass: PathBuf,
         unread: usize,
+        /// It took the place of what was there instead of adding to it.
+        replaced: bool,
     },
     /// The head never moved over the tape while recording, so nothing was written.
     Empty {
@@ -55,6 +57,7 @@ pub struct Writer {
     own: Vec<(usize, Take)>,
     pass: Option<PassFile>,
     track: Option<usize>,
+    replace: bool,
     failed: bool,
     run: Vec<Frame>,
     run_start: i64,
@@ -82,6 +85,7 @@ impl Writer {
             own: Vec::new(),
             pass: None,
             track: None,
+            replace: false,
             failed: false,
             run: Vec::with_capacity(RUN),
             run_start: 0,
@@ -162,11 +166,12 @@ impl Writer {
 
     fn take(&mut self, r: Rec) {
         match r {
-            Rec::Begin(track) => {
+            Rec::Begin { track, replace } => {
                 if self.track.is_some() {
                     self.commit();
                 }
                 self.track = Some(track);
+                self.replace = replace;
                 self.open();
             }
             Rec::Frame(p, f) => self.put(p, f),
@@ -186,7 +191,8 @@ impl Writer {
         self.failed = false;
         self.pass = None;
         let made = match &self.dir {
-            Some(d) => PassFile::create(d, track).map_err(|e| format!("starting a recording in {}: {e}", d.display())),
+            Some(d) => PassFile::create(d, track, self.replace)
+                .map_err(|e| format!("starting a recording in {}: {e}", d.display())),
             None => Err("this tape has no folder to record into".into()),
         };
         match made {
@@ -286,7 +292,8 @@ impl Writer {
                 for (id, e) in &unread {
                     self.status.fault(Some(*id), e.to_string());
                 }
-                WriterNote::Committed { track, start, end, chunk, peak, pass: path, unread: unread.len() }
+                let replaced = pass.replaces();
+                WriterNote::Committed { track, start, end, chunk, peak, pass: path, unread: unread.len(), replaced }
             }
             Err(e) => WriterNote::Failed { track, error: format!("storing the recording: {e}"), pass: Some(path) },
         };

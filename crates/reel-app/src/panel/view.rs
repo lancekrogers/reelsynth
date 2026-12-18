@@ -7,7 +7,7 @@ use super::types::{Control, Mode, Overlay};
 use reel_core::Sound;
 
 /// What keys 1-8 do in tape mode.
-pub const TRICKS: [&str; 8] = ["loop in", "loop out", "loop", "break", "reverse", "chop", "memo", "memo"];
+pub const TRICKS: [&str; 8] = ["loop in", "loop out", "loop", "break", "reverse", "chop", "memory 1", "memory 2"];
 
 /// How a key or button is lit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +57,8 @@ pub struct View {
     pub machine: u64,
     pub sound: Sound,
     pub picture_page: usize,
+    /// The drum sampler's hit shaper is on screen.
+    pub shaping: bool,
     pub time: f64,
     /// Tape position, state, speed and loop, shown in every mode.
     pub readout: String,
@@ -67,8 +69,17 @@ pub struct View {
     pub typing: bool,
     pub naming: Option<super::naming::Naming>,
     pub wave: Option<super::wave::WaveView>,
+    /// The key whose sound is edited, where every key has one, and its name.
+    pub key: Option<(usize, String)>,
+    /// The system settings, controller or devices on screen.
+    pub com: Option<super::com::ComView>,
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
+    /// Click sync splits the output, and this screen is not the one that ends it.
+    pub split: bool,
+    pub input: Option<super::intake::InputView>,
+    /// What drives the modulator now.
+    pub modulator: super::modulators::ModLive,
     pub mixer: Option<super::mixer::MixerView>,
     /// The volume knob, 0 to 1.
     pub volume: f32,
@@ -78,24 +89,41 @@ pub struct View {
     pub banner: Option<super::record::Banner>,
     /// Keys whose press is the next step, drawn pulsing.
     pub pulse: Vec<Control>,
+    /// What the keys do while the list of sounds is open.
+    pub folders: Option<super::folders::FoldersView>,
+    /// Buttons for the list of sounds, where it covers the keys.
+    pub list_keys: Vec<super::folders::ListKey>,
     /// LEARN's buttons: the offer on the display, or the lesson's beside the coach line.
     pub learn: Vec<(super::learn::Nav, &'static str)>,
 }
 
 impl View {
+    /// The coach line as a layout shows it: where the list of sounds hides the status, how its
+    /// last job ended, and where it hides the keys, what its buttons do.
+    pub fn coach_for(&self, shows_status: bool, shows_keys: bool) -> &str {
+        match self.folders.as_ref().filter(|f| f.hints[0] == self.coach) {
+            Some(f) if !shows_status && f.said.is_some() => f.said.as_deref().unwrap_or_default(),
+            Some(f) if !shows_keys => &f.hints[1],
+            _ => &self.coach,
+        }
+    }
+
     pub fn of(m: &Model) -> View {
         super::types::hardware_names(m.skin() != super::types::Skin::Studio);
         let shift = m.shift();
         let page = m.page();
         let s = m.sound().clone();
-        let screen = super::sampling::encoders(m)
+        let screen = super::folders::encoders(m)
+            .or_else(|| super::com::encoders(m, shift))
+            .or_else(|| super::sampling::encoders(m))
+            .or_else(|| super::intake::encoders(m))
             .or_else(|| super::tempo::encoders(m))
             .or_else(|| super::sequencer::encoders(m, shift))
             .or_else(|| super::mixer::encoders(m, shift));
         let encoders = match screen {
             Some(e) => e,
             None if m.mode == Mode::Tape => tape::encoders(m, shift),
-            None => screens::encoders(m.mode, page, &s, shift, m.slice),
+            None => screens::encoders(m.mode, page, &s, shift, m.editing()),
         };
         let list = lists::rows(m).map(|(title, rows)| ListView {
             title: super::learn::coach(m).unwrap_or(title),
@@ -104,22 +132,30 @@ impl View {
             menu: matches!(m.overlay, Some(Overlay::Menu { .. })),
         });
         let sounds = m.mode.has_sounds();
+        let s_keyed = s.engine.keyed();
+        let com = super::com::view(m);
         View {
             volume: m.mixer.mix.volume / reel_dsp::mix::MAX_LEVEL,
             tape_combo: m.tape.combo,
             banner: card(m).or_else(|| super::record::banner(m)),
             pulse: if m.learn.run.is_some() { super::learn::outlined(m) } else { super::record::pulsing(m) },
             learn: super::learn::buttons(m),
+            folders: super::folders::view(m),
+            list_keys: super::folders::keys(m),
             coach: coach::line(m),
             status: m.status.clone(),
             title: if m.sampling.is_some() && m.overlay.is_none() {
                 format!("Sampling into the {}", super::params::engine_label(s.engine).to_lowercase())
-            } else if let Some(t) =
-                super::tempo::title(m).or_else(|| super::sequencer::title(m)).or_else(|| super::mixer::title(m))
+            } else if let Some(t) = super::folders::title(m)
+                .or_else(|| super::com::title(m))
+                .or_else(|| super::intake::title(m))
+                .or_else(|| super::tempo::title(m))
+                .or_else(|| super::sequencer::title(m))
+                .or_else(|| super::mixer::title(m))
             {
                 t
             } else {
-                screens::title(m.mode, page, &s, shift)
+                screens::title(m.mode, page, &s, shift, m.editing())
             },
             sound_name: format!(
                 "{} {}: {}{}",
@@ -130,7 +166,13 @@ impl View {
             ),
             mode: m.mode,
             page,
-            page_names: m.mode.pages(),
+            page_names: if super::sound_list::slot(m).is_some() {
+                super::folders::T_NAMES
+            } else if com.is_some() {
+                super::com::PAGES
+            } else {
+                super::intake::pages(m)
+            },
             help: m.help.then(|| encoders.clone().map(|e| e.help)),
             encoders,
             shift: if m.shift_held {
@@ -159,15 +201,16 @@ impl View {
             scope: if s.engine.stereo() { m.scope.to_vec() } else { Vec::new() },
             audio_ok: m.audio.is_ok(),
             machine: m.host.machine(),
+            shaping: super::hits::here(m.mode, page, &s) && !m.hit_envelope,
             sound: s,
             picture_page: if sounds { page } else { 9 },
             time: m.now,
             readout: tape::readout(m),
             tape: (m.mode == Mode::Tape).then(|| tape::picture(m)),
             lights: tape_lights(m),
-            oct_labels: if let Some(l) = super::sequencer::arrow_labels(m) {
+            oct_labels: if let Some(l) = super::tempo::arrow_labels(m).or_else(|| super::sequencer::arrow_labels(m)) {
                 l
-            } else if m.mode == Mode::Tape {
+            } else if m.mode == Mode::Tape && !super::com::controlling(m) {
                 ["<< REW".into(), "FWD >>".into()]
             } else {
                 ["OCT -".into(), "OCT +".into()]
@@ -175,8 +218,13 @@ impl View {
             typing: m.naming.is_some(),
             naming: m.naming.clone(),
             wave: super::wave::of(m),
+            key: (sounds && s_keyed).then(|| (m.slice, super::sampler::key_name(m, m.slice))),
+            com,
             seq: super::sequencer::view(m),
             tempo: super::tempo::view(m),
+            split: m.tempo.click() && !m.tempo.screen,
+            input: super::intake::view(m),
+            modulator: super::modulators::live(m),
             mixer: super::mixer::view(m),
         }
     }
@@ -204,7 +252,9 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
     let t = &m.tape;
     let l = &t.live;
     let on = |b: bool| if b { Light::Lit } else { Light::Off };
-    let mut v = vec![
+    let mut v = super::folders::lights(m);
+    v.extend(super::com::lights(m));
+    v.extend([
         (
             Control::Rec,
             if l.recording.is_some() {
@@ -217,14 +267,13 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         ),
         (Control::Play, on(l.rolling())),
         (Control::Stop, if t.stop_latched { Light::Armed } else { Light::Off }),
-    ];
+    ]);
     let tape_mode = m.mode == Mode::Tape;
-    let slices = m.mode.has_sounds() && m.page() == 0 && m.sound().engine == reel_dsp::Kind::Drums;
     for c in [Control::Lift, Control::Drop, Control::Split] {
-        v.push((c, if tape_mode || slices && c != Control::Split { Light::Off } else { Light::Dim }));
+        v.push((c, if tape_mode || m.mode.has_sounds() && c != Control::Split { Light::Off } else { Light::Dim }));
     }
-    v.push((Control::Sample, on(m.sampling.is_some())));
-    v.push((Control::Tempo, on(m.tempo.screen)));
+    v.push((Control::Sample, if m.intake.screen { Light::Armed } else { on(m.sampling.is_some() || m.intake.on) }));
+    v.push((Control::Tempo, if m.tempo.click() { Light::Armed } else { on(m.tempo.screen) }));
     v.push((Control::Seq, if m.seq.entering { Light::Armed } else { on(m.seq.on) }));
     if tape_mode || m.mode == Mode::Mixer {
         v.push((Control::Sound(2), on(l.looping)));
@@ -233,8 +282,9 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         for i in [0, 1] {
             v.push((Control::Sound(i), Light::Off));
         }
-        for i in 5..8 {
-            v.push((Control::Sound(i), Light::Dim));
+        v.push((Control::Sound(5), if t.chop_latched { Light::Armed } else { on(l.chop) }));
+        for i in 0..super::memories::COUNT {
+            v.push((Control::Sound(super::memories::FIRST_KEY + i), super::memories::light(m, i)));
         }
     }
     if tape_mode {

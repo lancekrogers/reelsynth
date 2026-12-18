@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::super::memories::Memories;
 use super::super::model::Model;
 use super::super::tape::{self, TapeState};
 use super::super::types::Mode;
@@ -23,6 +24,7 @@ pub struct Stash {
     tape: TapeState,
     sounds: Sounds,
     mix: Mix,
+    memories: Memories,
     settings: Settings,
     mode: Mode,
     sound_mode: Mode,
@@ -65,6 +67,7 @@ pub fn open(m: &mut Model, start: Mode) -> Result<Box<Stash>, String> {
     }
     m.save_now();
     halt(m);
+    m.memories.let_go();
     let root = root(m.learn.practice.as_deref());
     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let dirs = Dirs::under(&root);
@@ -74,6 +77,7 @@ pub fn open(m: &mut Model, start: Mode) -> Result<Box<Stash>, String> {
         tape: std::mem::take(&mut m.tape),
         sounds: std::mem::take(&mut m.sounds),
         mix: std::mem::take(&mut m.mixer.mix),
+        memories: std::mem::take(&mut m.memories),
         settings: m.settings.clone(),
         mode: m.mode,
         sound_mode: m.sound_mode,
@@ -81,7 +85,7 @@ pub fn open(m: &mut Model, start: Mode) -> Result<Box<Stash>, String> {
         octave: m.octave,
         last_export: std::mem::take(&mut m.last_export),
     });
-    for key in ["tape.current", "export.folder"] {
+    for key in ["tape.current", "export.folder", "memory.1", "memory.2"] {
         m.settings.set(key, None);
     }
     m.tape.home = Some(dirs.data.join("tapes"));
@@ -102,6 +106,7 @@ pub fn close(m: &mut Model, s: Box<Stash>) {
     m.tape = s.tape;
     m.sounds = s.sounds;
     m.mixer.mix = s.mix;
+    m.memories = s.memories;
     m.settings = s.settings;
     m.mode = s.mode;
     m.sound_mode = s.sound_mode;

@@ -54,9 +54,20 @@ fn overlays(pen: &mut Pen, l: &Layout, v: &View, list_scroll: f32) {
     super::learn::draw(pen, l, v);
     if let Some(list) = &v.list {
         sheet(pen, l, list, list_scroll);
+        if l.list_keys.is_positive() {
+            list_keys(pen, l, v);
+        }
     }
     if let Some(n) = &v.naming {
         type_sheet(pen, l, n);
+    }
+}
+
+fn list_keys(pen: &mut Pen, l: &Layout, v: &View) {
+    pen.painter.rect_filled(l.list_keys.expand2(vec2(1.0, 8.0)), CornerRadius::ZERO, BG);
+    for (k, r) in v.list_keys.iter().zip(l.list_key_rects()) {
+        let (fill, text) = colours(k.light);
+        pen.button(r, &k.label, fill, text, l.unit);
     }
 }
 
@@ -87,7 +98,8 @@ fn coach(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
         pen.text(r.shrink2(vec2(8.0, 2.0)), text, l.unit * 0.85, DIM, Align2::RIGHT_CENTER, rows.max(2));
     }
     pen.painter.rect_filled(line, CornerRadius::same(6), Color32::from_rgb(38, 44, 58));
-    pen.text(line.shrink2(vec2(10.0, 2.0)), &v.coach, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, rows);
+    let said = v.coach_for(false, !l.list_keys.is_positive());
+    pen.text(line.shrink2(vec2(10.0, 2.0)), said, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, rows);
 }
 
 /// The sound or the lifted take named beside the display's title.
@@ -102,6 +114,9 @@ pub(super) fn display_name(v: &View) -> String {
 /// A screen's title without the word for its page, for when it shares its row. The master effect
 /// says either that it is the master or that it is off.
 fn short_title(t: &str) -> String {
+    if let Some(track) = t.strip_prefix("Tape, t") {
+        return format!("T{track}");
+    }
     if let Some(effect) = t.strip_prefix("Master ") {
         return if effect.ends_with(" (off)") {
             effect[..1].to_uppercase() + &effect[1..]
@@ -133,23 +148,41 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
         pen.text(left, &v.title, l.unit * 1.05, TEXT, Align2::LEFT_CENTER, 1);
     }
     if !l.grid() {
-        pen.text(right, &display_name(v), l.unit * 0.9, DIM, Align2::RIGHT_CENTER, 1);
+        if v.split {
+            pen.text(right, "CLICK SYNC: TEMPO ends it", l.unit * 0.9, WARN, Align2::RIGHT_CENTER, 1);
+        } else {
+            pen.text(right, &display_name(v), l.unit * 0.9, DIM, Align2::RIGHT_CENTER, 1);
+        }
     }
     let foot_h = l.unit * 2.7;
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_h), inner.max);
-    let pic = l.picture();
-    if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
+    let mut pic = l.picture();
+    let recording = v.wave.is_some() && v.tempo.is_none() && v.seq.is_none();
+    let com = v.com.as_ref();
+    if l.grid() && (recording || v.tempo.is_some() || com.is_some()) {
+        // The recording's label and the tempo take the empty strip under the picture.
+        pic.max.y = inner.bottom();
+    }
+    if let Some(f) = v.folders.as_ref().filter(|_| l.grid()) {
+        super::folder_pictures::draw(pen, Rect::from_min_max(pic.min, inner.max), f, l.unit);
+    } else if let Some(c) = com {
+        super::com_pictures::draw(pen, pic, c, l.unit);
+    } else if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
         let top = Rect::from_min_max(pic.min, pos2(pic.right(), l.lanes().top() - 2.0));
-        pen.text(head, &t.counter, l.unit, TEXT, Align2::CENTER_CENTER, 1);
+        let end = if v.audio_ok { head.right() } else { head.right() - l.unit * 4.0 - 4.0 };
+        let counter = Rect::from_min_max(head.min, pos2(end, head.bottom()));
+        pen.text(counter, &t.counter, l.unit, TEXT, Align2::RIGHT_CENTER, 1);
         pictures::reels(pen.painter, top, t, v.time as f32);
         pictures::lanes(pen.painter, l.lanes(), t);
     } else if pic.height() > 20.0 {
         pictures::draw(pen.painter, pic, v, l.unit);
     }
-    if let Some(b) = v.banner.as_ref().filter(|_| !l.grid()) {
+    // The title's row says the output is split; other notices leave that half of it free.
+    if let Some(b) = v.banner.as_ref().filter(|b| !l.grid() && b.title != crate::panel::record::SPLIT) {
         // Only a large notice may cover the picture; any other keeps to the title's row.
         let b = crate::panel::record::Banner { slim: !b.big, ..b.clone() };
-        super::banner::draw(pen, inner, &b, l.unit, v.time);
+        let half = Rect::from_min_max(inner.min, pos2(left.right(), inner.bottom()));
+        super::banner::draw(pen, if v.split && b.slim { half } else { inner }, &b, l.unit, v.time);
     }
     if l.grid() {
         return;
@@ -192,7 +225,9 @@ fn encoder(pen: &mut Pen, r: Rect, v: &View, i: usize, unit: f32) {
     pen.text(line(y, unit * 1.3), &e.value, unit * 1.05, if e.dead { DIM } else { TEXT }, Align2::CENTER_CENTER, 1);
     y += unit * 1.3;
     if let Some((n, val)) = &e.other {
-        pen.text(line(y, unit * 1.1), &format!("{n} {val}"), unit * 0.8, DIM, Align2::CENTER_CENTER, 1);
+        let (r, both) = (line(y, unit * 1.1), format!("{n} {val}"));
+        let said = if pen.fits(r, &both, 1) { &both } else { n };
+        pen.text(r, said, unit * 0.8, DIM, Align2::CENTER_CENTER, 1);
     }
 }
 

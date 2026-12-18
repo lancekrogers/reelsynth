@@ -65,6 +65,7 @@ enum Target {
     Typing(Option<char>),
     SheetClose,
     Sheet,
+    ListKey(usize),
     Key(i32, f32),
     Encoder(usize),
     Control(Control),
@@ -87,6 +88,10 @@ fn target(l: &Layout, v: &View, p: Pos2) -> Option<Target> {
     }
     if list && l.sheet.contains(p) {
         return Some(Target::Sheet);
+    }
+    if list && l.list_keys.contains(p) {
+        let at = l.list_key_rects().iter().position(|r| r.contains(p)).filter(|i| *i < v.list_keys.len());
+        return at.map(Target::ListKey);
     }
     if let Some((key, at)) = l.key_at(p) {
         return Some(Target::Key(key, at));
@@ -120,6 +125,7 @@ pub fn hit_name(l: &Layout, v: &View, p: Pos2) -> Option<String> {
         Target::Typing(_) => "typing".into(),
         Target::SheetClose => Control::Menu.label(),
         Target::Sheet => "list".into(),
+        Target::ListKey(i) => v.list_keys[i].label.clone(),
         Target::Key(k, _) => format!("key {k}"),
         Target::Encoder(i) => format!("encoder {}", i + 1),
         Target::Control(c) => c.label(),
@@ -350,6 +356,10 @@ impl PanelInput {
                 Grab::Control(Control::Menu)
             }
             Some(Target::Sheet) => Grab::List { start: p.y, scroll: self.list_scroll, moved: false },
+            Some(Target::ListKey(i)) => {
+                out.extend(v.list_keys[i].does.iter().cloned());
+                Grab::Nothing
+            }
             Some(Target::Key(key, at)) => {
                 out.push(Action::KeyDown { key, source: src, position: Some(at) });
                 Grab::Key(key)

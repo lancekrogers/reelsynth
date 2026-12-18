@@ -125,7 +125,7 @@ pub enum Control {
     Tempo,
     /// Starts and stops the sequencer.
     Seq,
-    /// The output key: mixdowns; with SHIFT, settings.
+    /// The output key: mixdowns; with SHIFT, system settings, MIDI controller and devices.
     Output,
 }
 
@@ -302,6 +302,10 @@ pub enum Chooser {
     Engine,
     /// A whole sound for slot `slot`.
     Sound {
+        slot: usize,
+    },
+    /// A drum kit for slot `slot`, by engine.
+    Kit {
         slot: usize,
     },
     Effect,

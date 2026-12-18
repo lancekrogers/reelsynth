@@ -61,7 +61,7 @@ fn every_effect_and_modulator_names_its_encoders_in_plain_words() {
     }
     choose(&mut m, 3, 1);
     press(&mut m, Control::Shift);
-    assert_eq!(names(&m)[..3], ["shape", "clock", "restart"]);
+    assert_eq!(names(&m), ["fine speed", "clock", "restart", "shape"]);
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn module_values_survive_saving_and_loading_the_sound() {
     turn(&mut m, 1, 7);
     choose(&mut m, 3, 1);
     press(&mut m, Control::Shift);
-    turn(&mut m, 0, 2);
+    turn(&mut m, 3, 2);
     press(&mut m, Control::Shift);
     let s = m.sound().clone();
     reel_app::panel::run_cmd(&mut m, reel_app::panel::Cmd::Save);

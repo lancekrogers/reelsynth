@@ -1,9 +1,12 @@
 //! The four-track tape: takes on a fixed-rate tape axis, varispeed reading and writing,
 //! take edits with undo and redo, playback styles, and chunk files on disk.
 
+mod bend;
 mod cache;
+mod chop;
 mod deck;
 mod error;
+mod held;
 mod history;
 pub use reel_dsp::interp;
 mod lift;
@@ -13,6 +16,7 @@ mod manifest;
 pub mod pass;
 mod persist;
 mod recorder;
+mod stems;
 pub mod store;
 mod style;
 mod tape;
@@ -28,6 +32,7 @@ pub use lift::{Lifted, Part};
 pub use manifest::Manifest;
 pub use persist::{LoadReport, MANIFEST_FILE, MAX_TAPES, TapeInfo, Tapes, clean_name};
 pub use recorder::{Pass, Recorder, Sink, WRITE_LATENCY, WriteModel};
+pub use stems::Stems;
 pub use store::{ChunkId, ChunkStore, DiskStore, MemStore};
 pub use style::Style;
 pub use tape::{MINUTES, RATE, TRACKS, Tape};

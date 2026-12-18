@@ -112,7 +112,8 @@ fn every_screen_renders_at_three_sizes_and_its_text_fits() {
             setup(&mut p.model);
             let (texts, layout) = shot(&mut p, size, vec![], dir.as_deref(), &format!("{name}-{size_name}"));
             assert_fits(&texts, &format!("{name} at {size_name}"));
-            let said = reel_app::panel::coach_line(&p.model);
+            let view = reel_app::panel::View::of(&p.model);
+            let said = view.coach_for(layout.grid(), !layout.list_keys.is_positive());
             let line = texts.iter().find(|t| t.text == said && layout.coach.contains_rect(t.rect));
             assert!(line.is_some(), "{name} at {size_name}: the coach line is drawn");
             if size_name == "800x480" && layout.skin == reel_app::panel::Skin::Studio {

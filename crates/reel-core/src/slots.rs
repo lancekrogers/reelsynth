@@ -1,9 +1,9 @@
 use crate::preset::{PresetError, Presets};
-use crate::sound::{Sound, clean_name};
+use crate::sound::{Sound, clean_name, swapped_env};
 use crate::stamp::Stamp;
-use reel_dsp::Kind;
 use reel_dsp::measure::demo_settings;
-use std::path::PathBuf;
+use reel_dsp::{Env, Kind};
+use std::path::{Path, PathBuf};
 
 pub const SLOTS: usize = 8;
 
@@ -13,11 +13,13 @@ pub struct Slot {
     pub sound: Sound,
     pub saved: Sound,
     pub file: Option<PathBuf>,
+    /// The envelope from before the sound was given a drum engine.
+    kept_env: Option<Env>,
 }
 
 impl Slot {
     fn new(sound: Sound) -> Self {
-        Slot { saved: sound.clone(), sound, file: None }
+        Slot { saved: sound.clone(), sound, file: None, kept_env: None }
     }
 
     /// True when the sound differs from its last save.
@@ -109,13 +111,18 @@ impl Bank {
         slot.saved = sound.clone();
         slot.sound = sound;
         slot.file = file;
+        slot.kept_env = None;
         Ok(())
     }
 
-    /// Changes only the engine of slot `i`, keeping envelope, effect, modulator and play mode.
+    /// Changes only the engine of slot `i`, keeping envelope, effect, modulator and play mode;
+    /// drums with a sound per key get an envelope that lets them ring until another engine
+    /// takes over.
     pub fn swap_engine(&mut self, i: usize, engine: Kind) -> Result<(), PresetError> {
         let slot = self.get(i)?;
-        slot.sound = slot.sound.with_engine(engine);
+        let (env, kept) = swapped_env(slot.sound.engine, engine, slot.sound.env, slot.kept_env);
+        slot.sound = Sound { env, ..slot.sound.with_engine(engine) };
+        slot.kept_env = kept;
         Ok(())
     }
 
@@ -130,6 +137,7 @@ impl Bank {
     pub fn revert(&mut self, i: usize) -> Result<(), PresetError> {
         let slot = self.get(i)?;
         slot.sound = slot.saved.clone();
+        slot.kept_env = None;
         Ok(())
     }
 
@@ -138,6 +146,30 @@ impl Bank {
         let name = clean_name(name).ok_or(PresetError::BadName)?;
         self.get(i)?.sound.name = name;
         Ok(())
+    }
+
+    /// The saved file `from`, or the folder of that path, is now `to`: slots that came from it
+    /// follow, under the sound's new name if it has one.
+    pub fn moved(&mut self, from: &Path, to: &Path, name: Option<&str>) {
+        for s in &mut self.slots {
+            let Some(rest) = s.file.as_ref().and_then(|f| f.strip_prefix(from).ok()) else { continue };
+            s.file = Some(if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) });
+            if let Some(n) = name {
+                if s.sound.name == s.saved.name {
+                    s.sound.name = n.into();
+                }
+                s.saved.name = n.into();
+            }
+        }
+    }
+
+    /// The saved file `file` was deleted: slots that came from it keep the sound, and the next
+    /// save makes a new file. Returns those slots.
+    pub fn forget(&mut self, file: &Path) -> Vec<usize> {
+        let from = |s: &Slot| s.file.as_deref() == Some(file);
+        let out = (0..SLOTS).filter(|i| from(&self.slots[*i])).collect();
+        self.slots.iter_mut().filter(|s| from(s)).for_each(|s| s.file = None);
+        out
     }
 
     /// Saves slot `i` to `presets`. With a name, the sound is renamed first; without one, it is

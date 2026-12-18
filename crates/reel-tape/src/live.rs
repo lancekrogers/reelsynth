@@ -39,7 +39,12 @@ pub enum FromAudio {
 /// Callback to writer: what the recorder wrote, in order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Rec {
-    Begin(usize),
+    /// A recording on `track` starts. With `replace` it takes the place of what is there
+    /// instead of adding to it.
+    Begin {
+        track: usize,
+        replace: bool,
+    },
     Frame(i64, Frame),
     /// A loop wrap: what came before is one pass, what follows the next.
     Boundary,
@@ -90,6 +95,8 @@ pub struct LiveStatus {
     pub(crate) looping: AtomicBool,
     pub(crate) brk: AtomicBool,
     pub(crate) trick_reverse: AtomicBool,
+    pub(crate) chop: AtomicBool,
+    pub(crate) heard: AtomicBool,
     pub(crate) edge: AtomicU8,
     pub(crate) misses: AtomicU64,
     pub(crate) lost: AtomicU64,
@@ -119,6 +126,8 @@ impl Default for LiveStatus {
             looping: AtomicBool::new(false),
             brk: AtomicBool::new(false),
             trick_reverse: AtomicBool::new(false),
+            chop: AtomicBool::new(false),
+            heard: AtomicBool::new(false),
             edge: AtomicU8::new(0),
             misses: AtomicU64::new(0),
             lost: AtomicU64::new(0),
@@ -201,6 +210,15 @@ impl LiveStatus {
 
     pub fn trick_reverse(&self) -> bool {
         self.trick_reverse.load(Relaxed)
+    }
+
+    pub fn chopping(&self) -> bool {
+        self.chop.load(Relaxed)
+    }
+
+    /// The recording under way takes everything heard, not the keys alone.
+    pub fn recording_heard(&self) -> bool {
+        self.heard.load(Relaxed)
     }
 
     /// The tape end the head ran into since the last call, if any.

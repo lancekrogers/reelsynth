@@ -19,10 +19,17 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
     let s = &v.sound;
     let t = v.time as f32;
     if let Some(tv) = &v.tempo {
-        return super::seq_pictures::tempo(p, r, tv, unit);
+        return super::tempo_pictures::draw(p, r, tv, unit);
     }
     if let Some(sv) = &v.seq {
         return super::seq_pictures::draw(p, r, sv, unit);
+    }
+    if let Some(iv) = v
+        .input
+        .as_ref()
+        .filter(|i| i.choices.is_some() || i.tuner.is_some() || v.picture_page == 0 && s.engine.takes_input())
+    {
+        return super::input_pictures::draw(p, r, iv, s.engine, &s.params, t, unit);
     }
     match (v.mode, v.picture_page) {
         (Mode::Tape, _) => match &v.tape {
@@ -55,12 +62,21 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
                 super::layered_pictures::layers(p, r, &s.params, &s.engine_shifted, shifted, t, unit)
             }
             Kind::Noisy => super::layered_pictures::noisy(p, r, &s.params, t),
-            Kind::Sampler | Kind::Drums => {}
+            Kind::TwoTone => {
+                let key = v.key.clone().unwrap_or_default();
+                super::tone_pictures::draw(p, r, &s.tones, &key, v.shift != Light::Off, unit)
+            }
+            Kind::Sampler | Kind::Drums | Kind::InputProcessor | Kind::Vocoder => {}
         },
-        (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
+        (_, 1) if v.shift != Light::Off => {
+            // The drum sampler has no glide or bend to show.
+            let used = if s.engine == Kind::Drums { 0.0 } else { 1.0 };
+            play(p, r, s.play.mode, used * s.play.portamento, used * s.play.bend_range, s.play.volume)
+        }
+        (_, 1) if v.shaping => super::hit_pictures::draw(p, r, &s.params),
         (_, 1) => envelope(p, r, v),
         (_, 2) => super::module_pictures::effect(p, r, s, t),
-        _ => super::module_pictures::modulator(p, r, s, t),
+        _ => super::module_pictures::modulator(p, r, s, &v.modulator, t),
     }
 }
 
@@ -410,19 +426,16 @@ pub fn reels(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView, _time: f32)
         }
     }
     line(p, vec![pos2(x0, y), pos2(x1, y)], 1.0, DIM);
-    for k in 0..=TICKS {
-        let tx = x(k as f32 / TICKS as f32);
-        let h = if k % 4 == 0 { ruler_h * 0.45 } else { ruler_h * 0.25 };
-        line(p, vec![pos2(tx, y - h), pos2(tx, y + h)], 1.0, DIM);
+    for (f, bar) in &t.marks {
+        let tx = x(*f);
+        let h = if *bar { ruler_h * 0.5 } else { ruler_h * 0.25 };
+        line(p, vec![pos2(tx, y - h), pos2(tx, y + h)], if *bar { 1.5 } else { 1.0 }, DIM);
     }
     if (0.0..=1.0).contains(&t.head) {
         let hx = x(t.head);
         line(p, vec![pos2(hx, y - ruler_h * 0.5), pos2(hx, y + ruler_h * 0.5)], 2.0, TEXT);
     }
 }
-
-/// Ticks along the ruler under the reels, a longer one every fourth.
-const TICKS: usize = 16;
 
 /// Between the reels: a dot while recording, a play arrow (turned while in reverse) while the
 /// tape runs, two bars while it stands.
@@ -460,8 +473,9 @@ fn tape(p: &Painter, r: Rect) {
 pub fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
     let lane_h = r.height() / 4.0;
     let x = |f: f32| r.left() + f.clamp(0.0, 1.0) * r.width();
-    for b in &t.bars {
-        p.line_segment([pos2(x(*b), r.top()), pos2(x(*b), r.bottom())], Stroke::new(1.0, DIM.gamma_multiply(0.6)));
+    for (f, bar) in &t.marks {
+        let s = Stroke::new(1.0, DIM.gamma_multiply(if *bar { 0.7 } else { 0.3 }));
+        p.line_segment([pos2(x(*f), r.top()), pos2(x(*f), r.bottom())], s);
     }
     if let Some((a, b, on)) = t.loop_span {
         let band = Rect::from_min_max(pos2(x(a), r.top()), pos2(x(b), r.bottom()));

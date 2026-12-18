@@ -2,29 +2,38 @@
 //! panel model's view and feeds it actions; it holds no instrument state of its own.
 
 mod banner;
+mod com_pictures;
 #[cfg(not(feature = "release"))]
 mod device;
 mod direct;
 mod draw;
 mod dual_pictures;
+mod folder_pictures;
 mod fx_pictures;
 mod fx_space_pictures;
 mod fx_tone_pictures;
 #[cfg(not(feature = "release"))]
 mod grid;
+mod hit_pictures;
 mod input;
+mod input_pictures;
 mod key_pictures;
 mod layered_pictures;
 mod layout;
 mod learn;
 mod mix_pictures;
+mod modulator_pictures;
 mod module_pictures;
 mod oscillator_pictures;
+mod outs_pictures;
 mod paint;
 mod pictures;
+mod play_pictures;
 pub mod render;
 mod sample_pictures;
 mod seq_pictures;
+mod tempo_pictures;
+mod tone_pictures;
 
 pub use direct::{DirectTouch, MISSES};
 pub use draw::{row_at, row_on_screen};
@@ -34,7 +43,7 @@ pub use layout::{Layout, MIN_TARGET, TypeKey};
 pub use learn::button as learn_button;
 pub use paint::TextLog;
 
-use crate::panel::{Action, Model, View};
+use crate::panel::{Action, Chooser, Model, Overlay, View};
 use egui::Ui;
 
 /// The panel on screen over a model.
@@ -80,8 +89,16 @@ impl Panel {
             Some(l) if l.screen == screen && l.skin == self.model.skin() => l,
             _ => Layout::new(screen, self.model.skin()),
         };
-        let chooser = matches!(self.model.overlay, Some(crate::panel::Overlay::Choose { .. }));
-        let layout = if chooser { base.for_chooser() } else { base.clone() };
+        let chooser = match self.model.overlay {
+            Some(Overlay::Choose { .. }) => true,
+            Some(Overlay::Mixdown { .. }) => base.skin != crate::panel::Skin::Studio,
+            _ => false,
+        };
+        let layout = match self.model.overlay {
+            _ if !chooser || self.model.naming.is_some() => base.clone(),
+            Some(Overlay::Choose { what: Chooser::Sound { .. } | Chooser::Kit { .. }, .. }) => base.for_sounds(),
+            _ => base.for_chooser(),
+        };
         let (events, mods, now) = ui.input(|i| (i.events.clone(), i.modifiers, i.time));
         if self.clock {
             self.model.act(Action::Tick(now));
