@@ -83,12 +83,13 @@ pub(super) fn sync(m: &mut Model) {
 
 /// LIFT and DROP on this engine's screen copy the key's sound: true when handled.
 pub(super) fn lift_drop(m: &mut Model, lift: bool) -> bool {
-    if !shown(m) {
+    if !shown(m) || !lift && super::onto_tape::waits(m) {
         return false;
     }
     let k = m.slice;
     let name = key_name(m, k);
     if lift {
+        m.clip = None;
         m.tone_clip = Some(m.sound().tones[k]);
         m.status = format!("Sound of {name} lifted: tap another key, then DROP");
         return true;

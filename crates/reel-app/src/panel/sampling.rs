@@ -57,7 +57,7 @@ impl Sampling {
     }
 }
 
-fn max_seconds(kind: Kind) -> f32 {
+pub(super) fn max_seconds(kind: Kind) -> f32 {
     if kind == Kind::Drums { DRUM_SECONDS } else { SYNTH_SECONDS }
 }
 
@@ -302,7 +302,7 @@ fn finish(m: &mut Model) {
 }
 
 /// Writes `sample` to the samples folder and makes it the sound's recording.
-fn keep(m: &mut Model, sample: Sample) -> Result<(), String> {
+pub(super) fn keep(m: &mut Model, sample: Sample) -> Result<(), String> {
     let folder = super::sampler::folder(m).ok_or("no folder for samples is set")?;
     std::fs::create_dir_all(&folder).map_err(|e| format!("making {}: {e}", folder.display()))?;
     let base = Stamp::now_utc().name().replace([' ', ':'], "-");

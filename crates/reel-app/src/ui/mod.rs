@@ -85,7 +85,11 @@ impl Panel {
             Some(l) if l.screen == screen && l.skin == self.model.skin() => l,
             _ => Layout::new(screen, self.model.skin()),
         };
-        let chooser = matches!(self.model.overlay, Some(crate::panel::Overlay::Choose { .. }));
+        let chooser = match self.model.overlay {
+            Some(crate::panel::Overlay::Choose { .. }) => true,
+            Some(crate::panel::Overlay::Mixdown { .. }) => base.skin != crate::panel::Skin::Studio,
+            _ => false,
+        };
         let layout = if chooser { base.for_chooser() } else { base.clone() };
         let (events, mods, now) = ui.input(|i| (i.events.clone(), i.modifiers, i.time));
         if self.clock {

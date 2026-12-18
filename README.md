@@ -57,7 +57,7 @@ lessons** or **Not now**. They are also the first row of MENU, and F12 opens the
 | 5. Tape tricks: speed, reverse, loop | Tape | 9 |
 | 6. Lift, drop and split | Tape | 7 |
 | 7. The mixer and master | Mixer | 8 |
-| 8. Mix down and export | Output | 6 |
+| 8. Mix down and export | Output | 7 |
 
 - Each step is one sentence on the line at the top, and the keys or encoders it needs pulse.
   The step is done when the app sees it happen (a take on the track, the tape looping, the
@@ -121,7 +121,10 @@ Everything is kept as you go: quit, and the next start opens the same tape, mix 
 
 The tape is four stereo tracks of six minutes at 44.1 kHz in 32-bit float. Speed changes any
 time, also while recording; reading is band-limited, so a slow tape loses top end as tape does.
-Every edit can be undone (the steps are named: "Undo 3/7: drop on track 2"). Mixdowns are
+Keys 6 to 8 chop the tape in time and hold two memories of the mixer and the speed, which meet
+halfway when both are held. All that is lifted can be dropped as one merged take or into a
+sampler, everything heard can be resampled onto a track, and a sound can be kept on the tape
+itself. Every edit can be undone (the steps are named: "Undo 3/7: drop on track 2"). Mixdowns are
 recorded live or rendered offline and exported as WAV; the four tracks export exactly as the
 tape holds them.
 
@@ -160,9 +163,11 @@ What works as written:
 - **Tape** (pages 39 to 42): recording with REC held and PLAY or a key, SHIFT then REC and the
   count-in, PLAY, STOP, the arrows, lift, drop, split and their SHIFT presses, loop in, loop
   out, loop and reverse on keys 1 to 5, the four encoders (scrub and slide, loop out and loop in,
-  speed, record level), SHIFT then PLAY backwards, SHIFT then SYNTH or DRUM to revert. Not here
-  yet: chop, the two memories, the beat grid (SHIFT then STOP), merge drop, beat markers (SHIFT
-  with the arrows moves the loop), record pan. Unclear in the guide: what REC alone does, and
+  speed, record level), SHIFT then PLAY backwards, SHIFT then SYNTH or DRUM to revert, chop on
+  key 6, the memories on 7 and 8, the beat grid (SHIFT then STOP), beat markers (SHIFT with the
+  arrows; with the loop on they move the loop), and merge drop (SHIFT then DROP). The memories
+  cover the mixer's screens, the tape speed and the record level, not a sound's own values. Not
+  here yet: record pan. Unclear in the guide: what REC alone does, and
   whether undo is the tape key or SHIFT with the arrows (the tape key here).
 - **The keys and the synth** (pages 5 to 22): the mode keys, T1 to T4 in each mode, the encoders
   and their colours, keys 1 to 8 and their list with SHIFT, holding a key to save, the engine
@@ -178,6 +183,8 @@ What works as written:
   encoders, their taps (cents, and zoom on the in and out points) and its SHIFT row with the
   channels and the fade's end on taps, its hit shaper on T2 (T2 again shows the envelope a follower
   can listen to), and the drum synth with a sound per key.
+- **Mixdowns** (page 55): the output key, then T4 records, T2 completes, T3 turns to the other
+  side and T1 plays. A side that holds a mixdown asks before it is recorded over.
 - **Mixer** (pages 43 to 46): levels, SHIFT and T1 to T4 to mute, pan, EQ, master effect and
   master out, SHIFT then MIXER for the sound path.
 
@@ -192,7 +199,7 @@ keys, the mode keys, T1 to T4, keys 1 to 8 with the tape's tricks above them, th
 key, lift, drop and split, record, play and stop, the arrows and SHIFT, and the keyboard of
 fourteen white keys from F to E. The presses are the guide's: T1 to T4 per mode; SHIFT then T1,
 T3 or T4 for the engine, effect and modulator choosers; the tape's tricks on 1 to 8 (loop in,
-loop out, loop, break, reverse); SHIFT then TAPE for the tapes; the tape key with the arrows to
+loop out, loop, break, reverse, chop, two memories); SHIFT then TAPE for the tapes; the tape key with the arrows to
 undo and redo; REC held with PLAY, or REC held while you play a key, to record at once; SHIFT
 then REC to arm and PLAY to count in; STOP held with an arrow to go to the start or the end of
 the last take (from the older model's guide), on any screen; SHIFT then LIFT for all tracks;
@@ -220,9 +227,8 @@ sampling anything gives the sound back its engine. What REC tapped alone, and RE
 plays, do on the hardware is not stated in its guide; both are marked unconfirmed in
 `PARITY.md`.
 
-**Not here yet, or different.** SHIFT with the arrows moves the loop instead of jumping between
-beat markers; SHIFT then STOP (grid resolution), SHIFT then DROP (merge drop), chop and the two
-memories (keys 6 to 8) are later. SHIFT then help opens MENU rather than a built-in guide. The count-in
+**Not here yet, or different.** The two memories (keys 7 and 8) do not cover a sound's own
+values. SHIFT then help opens MENU rather than a built-in guide. The count-in
 is switched in MENU (on the hardware in its settings). The input key with
 SHIFT lists WAV files, except on the vocoder, the input processor and a sound whose modulator
 follows the input, where it opens the input screen. `PARITY.md` lists every behaviour with its status
@@ -297,7 +303,7 @@ and the top line says which channel it came on and which is listened to.
 | Crate | Contents |
 | --- | --- |
 | `reel-dsp` | engines, samplers, envelope, voices, oversampling, effects, the mix bus's EQ and drive, modulator shapes, signal measurements, WAV reading and writing |
-| `reel-tape` | tape, takes and edits, varispeed reading and writing, styles, the demos tool |
+| `reel-tape` | tape, takes and edits, varispeed reading and writing, the chop, styles, the demos tool |
 | `reel-core` | sound model, modulation, sequencers and the clock, the instrument the audio callback runs, the mixer and master, mixdown recording and offline renders |
 | `reel-audio` | audio output and sound input by device id, a null backend for tests, command queues, device and MIDI listing, MIDI parser and MIDI output |
 | `reel-app` | the panel model, window, drawing and input, offscreen renderer, settings and session files |

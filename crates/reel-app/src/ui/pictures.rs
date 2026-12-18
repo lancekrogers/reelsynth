@@ -426,19 +426,16 @@ pub fn reels(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView, _time: f32)
         }
     }
     line(p, vec![pos2(x0, y), pos2(x1, y)], 1.0, DIM);
-    for k in 0..=TICKS {
-        let tx = x(k as f32 / TICKS as f32);
-        let h = if k % 4 == 0 { ruler_h * 0.45 } else { ruler_h * 0.25 };
-        line(p, vec![pos2(tx, y - h), pos2(tx, y + h)], 1.0, DIM);
+    for (f, bar) in &t.marks {
+        let tx = x(*f);
+        let h = if *bar { ruler_h * 0.5 } else { ruler_h * 0.25 };
+        line(p, vec![pos2(tx, y - h), pos2(tx, y + h)], if *bar { 1.5 } else { 1.0 }, DIM);
     }
     if (0.0..=1.0).contains(&t.head) {
         let hx = x(t.head);
         line(p, vec![pos2(hx, y - ruler_h * 0.5), pos2(hx, y + ruler_h * 0.5)], 2.0, TEXT);
     }
 }
-
-/// Ticks along the ruler under the reels, a longer one every fourth.
-const TICKS: usize = 16;
 
 /// Between the reels: a dot while recording, a play arrow (turned while in reverse) while the
 /// tape runs, two bars while it stands.
@@ -476,8 +473,9 @@ fn tape(p: &Painter, r: Rect) {
 pub fn lanes(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView) {
     let lane_h = r.height() / 4.0;
     let x = |f: f32| r.left() + f.clamp(0.0, 1.0) * r.width();
-    for b in &t.bars {
-        p.line_segment([pos2(x(*b), r.top()), pos2(x(*b), r.bottom())], Stroke::new(1.0, DIM.gamma_multiply(0.6)));
+    for (f, bar) in &t.marks {
+        let s = Stroke::new(1.0, DIM.gamma_multiply(if *bar { 0.7 } else { 0.3 }));
+        p.line_segment([pos2(x(*f), r.top()), pos2(x(*f), r.bottom())], s);
     }
     if let Some((a, b, on)) = t.loop_span {
         let band = Rect::from_min_max(pos2(x(a), r.top()), pos2(x(b), r.bottom()));

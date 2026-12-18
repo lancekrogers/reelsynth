@@ -70,7 +70,7 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
     let pick = |label: &str, mark: bool| ListRow { label: label.into(), mark, choice: true, ..ListRow::default() };
     match what {
         Chooser::Engine => (
-            "Engine (keeps envelope, effect, modulator)".into(),
+            "Engine (keeps the effect and modulator)".into(),
             Kind::ALL.map(|k| pick(engine_label(k), k == s.engine)).to_vec(),
         ),
         Chooser::Effect if m.mode == super::types::Mode::Mixer => {
@@ -230,6 +230,7 @@ fn sound_choices(m: &Model) -> Vec<Choice> {
 /// T1, T3 or T4 confirms the engine, effect or modulator chooser.
 pub fn t_confirms(m: &mut Model, i: usize) -> bool {
     match m.overlay {
+        Some(Overlay::Mixdown { .. }) => super::mixdown::t_key(m, i),
         Some(Overlay::Choose { what: Chooser::Engine, .. }) if i == 0 => confirm(m),
         Some(Overlay::Choose { what: Chooser::Effect, .. }) if i == 2 => confirm(m),
         Some(Overlay::Choose { what: Chooser::Modulator, .. }) if i == 3 => confirm(m),

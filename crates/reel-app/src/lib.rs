@@ -10,6 +10,7 @@ pub mod listen_drums;
 pub mod listen_input;
 pub mod listen_mods;
 pub mod listen_seq;
+pub mod listen_tape;
 pub mod machine_id;
 pub mod panel;
 pub mod session;

@@ -221,8 +221,6 @@ fn loop_points_toggle_and_the_loop_of_a_take_repeat_the_tape() {
     b.pull(0.05);
     let take = b.takes(0)[0];
     assert_eq!((b.m.tape.live.loop_in, b.m.tape.live.loop_out), (Some(take.0), Some(take.1)));
-    press(&mut b.m, Control::Sound(5));
-    assert!(b.m.status.contains("later"), "{}", b.m.status);
 }
 
 #[test]

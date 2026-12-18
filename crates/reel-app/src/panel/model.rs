@@ -106,6 +106,7 @@ pub struct Model {
     pub midi_out: Option<Result<String, String>>,
     pub seq: super::sequencer::SeqState,
     pub mixer: super::mixer::MixState,
+    pub memories: super::memories::Memories,
     pub mixdown: super::mixdown::MixdownState,
     pub export: Option<super::export::ExportDialog>,
     /// The files the last export wrote.
@@ -174,6 +175,7 @@ impl Model {
             midi_out: None,
             seq: Default::default(),
             mixer: Default::default(),
+            memories: Default::default(),
             mixdown: Default::default(),
             export: None,
             last_export: Vec::new(),
@@ -364,6 +366,7 @@ impl Model {
             Control::Back => lists::back(self),
             Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}
             Control::Lift | Control::Drop if super::two_tone::lift_drop(self, c == Control::Lift) => {}
+            Control::Lift | Control::Drop if super::onto_tape::in_sound_mode(self, c == Control::Lift) => {}
             Control::Sample if super::intake::press(self, shift) => {}
             Control::Sample if matches!(self.overlay, Some(Overlay::Files { .. })) => {
                 super::sampling::close(self);
@@ -606,11 +609,10 @@ impl Model {
             if self.mode == Mode::Tape || !matches!(self.page(), 0 | 3) {
                 self.shift_latched = false;
             }
-            if self.mode == Mode::Tape {
-                tape_keys::turn(self, i, steps, shift);
-            } else {
-                super::mixer::turn(self, i, steps, shift);
-            }
+            super::memories::turned(self, |m| match m.mode {
+                Mode::Tape => tape_keys::turn(m, i, steps, shift),
+                _ => super::mixer::turn(m, i, steps, shift),
+            });
             return;
         }
         let fine = self.shift()
@@ -719,6 +721,7 @@ impl Model {
         self.tape.combo_held = false;
         super::sequencer::end_entry(self);
         tape_keys::release_all(self);
+        super::memories::release_all(self);
         if let Some(s) = self.sampling.as_mut().filter(|s| s.holder.is_some()) {
             s.holder = None;
             super::sampling::key_up(self);

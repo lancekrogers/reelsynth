@@ -3,8 +3,9 @@
 mod common;
 use common::*;
 use reel_app::host::FakeHost;
-use reel_app::panel::Action;
 use reel_app::panel::mixdown::{self, Item};
+use reel_app::panel::{Action, Control, Source};
+use reel_app::ui::Panel;
 
 fn record_one(p: &mut reel_app::ui::Panel, host: &FakeHost, frames: usize) {
     mixdown::open(&mut p.model);
@@ -87,4 +88,59 @@ fn changing_the_output_while_recording_stores_the_mixdown_and_frees_the_list() {
     assert!(kept.exists(), "the take so far is stored");
     let rows = mixdown::entries(&p.model);
     assert!(rows.iter().any(|(i, _)| *i == Item::Record), "Record is offered again");
+}
+
+/// T1 to T4 on the mixdowns work them as the guide's output screen does, and the other side is
+/// never recorded over without a yes.
+#[test]
+fn t_keys_work_the_mixdowns_and_neither_side_is_recorded_over_unasked() {
+    let tmp = TempDir::new("md-sides");
+    let host = FakeHost::with(lists());
+    let mut p = open(&tmp, &host);
+    let file = |n: usize| tmp.dirs().mixdowns().join(format!("mixdown-{n}.wav"));
+    let go = |p: &mut Panel, secs: f64| {
+        for _ in 0..(secs * 50.0) as usize {
+            host.render(960);
+            host.settle();
+            let now = p.model.now + 0.02;
+            p.model.act(Action::Tick(now));
+        }
+    };
+    let record = |p: &mut Panel| {
+        press(&mut p.model, Control::Output);
+        press(&mut p.model, Control::T(3));
+        assert!(p.model.mixdown.recording, "T4 starts: {}", p.model.status);
+        p.model.act(Action::KeyDown { key: 0, source: Source::Mouse, position: None });
+        go(p, 0.4);
+        p.model.act(Action::KeyUp { source: Source::Mouse });
+        press(&mut p.model, Control::Output);
+        press(&mut p.model, Control::T(3));
+        assert!(p.model.mixdown.recording && p.model.status.contains("T2"), "{}", p.model.status);
+        press(&mut p.model, Control::T(1));
+        go(p, 0.2);
+        assert!(p.model.status.contains("stored"), "T2 completes: {}", p.model.status);
+    };
+    press(&mut p.model, Control::Output);
+    press(&mut p.model, Control::T(0));
+    assert!(p.model.status.contains("empty"), "{}", p.model.status);
+    record(&mut p);
+    let a = std::fs::read(file(1)).unwrap();
+    press(&mut p.model, Control::T(2));
+    assert_eq!(p.model.mixdown.slot, 1, "T3 turns to side B");
+    record(&mut p);
+    let b = std::fs::read(file(2)).unwrap();
+    assert_eq!(std::fs::read(file(1)).unwrap(), a, "side A is as it was");
+    for _ in 0..3 {
+        press(&mut p.model, Control::T(3));
+    }
+    assert!(p.model.mixdown.asking && !p.model.mixdown.recording, "T4 again is not a yes: {}", p.model.status);
+    press(&mut p.model, Control::Back);
+    assert_eq!((std::fs::read(file(1)).unwrap(), std::fs::read(file(2)).unwrap()), (a, b));
+    press(&mut p.model, Control::Output);
+    press(&mut p.model, Control::T(0));
+    assert!(p.model.mixdown.playing, "T1 plays: {}", p.model.status);
+    press(&mut p.model, Control::T(1));
+    assert!(!p.model.mixdown.playing, "T2 stops: {}", p.model.status);
+    press(&mut p.model, Control::T(1));
+    assert!(p.model.mixdown.playing, "and plays again");
 }

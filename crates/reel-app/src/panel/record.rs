@@ -68,10 +68,11 @@ pub fn banner(m: &Model) -> Option<Banner> {
             format!("{} on tape{way}; STOP ends it", clock((l.head - from).abs()))
         };
         let slim = m.mode == Mode::Tape;
+        let word = if m.tape.resampling { "RESAMPLE" } else { "REC" };
         let title = if slim {
-            format!("REC  TRACK {}  {}", k + 1, clock((l.head - from).abs()))
+            format!("{word}  TRACK {}  {}", k + 1, clock((l.head - from).abs()))
         } else {
-            format!("REC  TRACK {}", k + 1)
+            format!("{word}  TRACK {}", k + 1)
         };
         return Some(Banner { title, sub, tone: Tone::Rec, big: false, slim });
     }
@@ -82,9 +83,16 @@ pub fn banner(m: &Model) -> Option<Banner> {
         return Some(Banner { title: n.to_string(), sub, tone: Tone::Armed, big: true, slim: false });
     }
     if let Some((k, _)) = l.armed.filter(|_| l.state == STOPPED) {
-        let sub = if m.tape.count_in { "press PLAY to record (after a count-in)" } else { "press PLAY to record" };
+        let sub = match (m.tape.resampling, m.tape.count_in) {
+            (true, _) => "press PLAY to resample everything heard onto it, in place of what is there",
+            (_, true) => "press PLAY to record (after a count-in)",
+            _ => "press PLAY to record",
+        };
         let title = format!("ARMED - TRACK {}", k + 1);
         return Some(Banner { title, sub: sub.into(), tone: Tone::Armed, big: true, slim: false });
+    }
+    if let Some(b) = super::memories::banner(m) {
+        return Some(b);
     }
     if let Some(f) = m.tape.flash.as_ref().filter(|f| m.now - f.at < f.hold) {
         return Some(f.banner.clone());

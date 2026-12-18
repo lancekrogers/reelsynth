@@ -255,11 +255,12 @@ const MIXDOWN: &[Step] = &[
         |m, _| matches!(m.overlay, Some(Overlay::Mixdown { .. })),
         "The mixdowns",
     ),
+    s("Tap \"Record mixdown 1\": what you hear from now is recorded", &[], |m, _| m.mixdown.recording, "Mixing down"),
     s(
-        "Tap \"Record mixdown 1\", then press PLAY: what you hear is recorded",
+        "Press PLAY: the tape goes into the mixdown",
         &[Control::Play],
         |m, _| m.mixdown.recording && m.tape.live.rolling(),
-        "Mixing down",
+        "The tape plays",
     ),
     s(
         "After a moment press the output key again and tap \"Stop recording mixdown 1\"",

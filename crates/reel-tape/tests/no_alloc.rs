@@ -253,6 +253,7 @@ fn the_live_transport_allocates_nothing() {
                 r.t.apply(c);
             }
             r.t.process(i, &mut out);
+            r.t.take_heard(&out);
         });
         total += n;
     };
@@ -268,8 +269,18 @@ fn the_live_transport_allocates_nothing() {
         (121, TapeCmd::Scrub(30_000.0)),
         (160, TapeCmd::Wind(1)),
         (200, TapeCmd::Wind(0)),
+        (240, TapeCmd::Speed(1.0)),
+        (241, TapeCmd::Play { reverse: false }),
+        (250, TapeCmd::Chop(true)),
+        (300, TapeCmd::ChopNote(0.125)),
+        (330, TapeCmd::Chop(false)),
+        (331, TapeCmd::Heard(true)),
+        (332, TapeCmd::Arm { track: 2, still: false }),
+        (340, TapeCmd::Chop(true)),
+        (360, TapeCmd::Scrub(30_000.0)),
+        (380, TapeCmd::Stop),
     ];
-    for k in 0..240 {
+    for k in 0..400 {
         let cmd = script.iter().find(|(at, _)| *at == k).map(|(_, c)| *c);
         if k == 130 {
             r.panel.set_tracks(r.tape.snapshot());
