@@ -10,19 +10,19 @@ use reel_core::seq::{ARP_MAX, ArpOrder, Gaps, PULSES_PER_STEP, arp_notes};
 /// Arpeggiator steps drawn at most.
 const COLUMNS: usize = 16;
 
-fn note_name(n: u8) -> String {
+pub(super) fn note_name(n: u8) -> String {
     crate::panel::note_name(n as i32)
 }
 
 /// A font for `text` no wider than `width`, at most `size`; `None` when it would be unreadable.
-fn fitted(text: &str, size: f32, width: f32) -> Option<FontId> {
+pub(super) fn fitted(text: &str, size: f32, width: f32) -> Option<FontId> {
     let s = size.min(width / (text.chars().count().max(1) as f32 * 0.55));
     (s >= 6.0).then(|| FontId::proportional(s))
 }
 
 /// The picture split into a strip of text along the top, when there is height for it, the
 /// body, and the orange line along the top that says the notes are held.
-fn frame(p: &Painter, r: Rect, unit: f32, hold: bool, left: (&str, Hue), right: (&str, Hue)) -> Rect {
+pub(super) fn frame(p: &Painter, r: Rect, unit: f32, hold: bool, left: (&str, Hue), right: (&str, Hue)) -> Rect {
     let r = r.shrink(4.0);
     let mut body = r;
     if r.height() > unit * 3.5 {
@@ -37,8 +37,9 @@ fn frame(p: &Painter, r: Rect, unit: f32, hold: bool, left: (&str, Hue), right: 
         body.min.y = strip.bottom() + 2.0;
     }
     if hold {
-        let y = body.top();
+        let y = body.top().max(super::seq_pictures::hold_y(r, unit));
         p.line_segment([pos2(body.left(), y), pos2(body.right(), y)], Stroke::new(2.5, hue(Hue::Orange)));
+        body.min.y = y;
     }
     body.min.y += 4.0;
     body
@@ -48,11 +49,12 @@ fn frame(p: &Painter, r: Rect, unit: f32, hold: bool, left: (&str, Hue), right: 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Column {
     Rest,
-    /// Notes played together, and whether a note before them was passed over.
-    Notes(Vec<u8>, bool),
+    /// Notes played together, whether a note before them was passed over, and their place in
+    /// the pass.
+    Notes(Vec<u8>, bool, usize),
 }
 
-/// One pass of the arpeggiator step by step, as many columns as it takes, up to `COLUMNS`.
+/// One pass of the arpeggiator step by step.
 pub fn columns(s: &SeqView) -> Vec<Column> {
     let a = &s.phrase.arp;
     let mut seq = [0u8; ARP_MAX];
@@ -62,7 +64,7 @@ pub fn columns(s: &SeqView) -> Vec<Column> {
     }
     let cycle = if a.order == ArpOrder::Chord { a.octaves.clamp(1, 4) as usize } else { n };
     let (mut out, mut pos) = (Vec::new(), 0);
-    for step in 0..COLUMNS as u64 {
+    for step in 0.. {
         if pos >= cycle {
             break;
         }
@@ -80,10 +82,22 @@ pub fn columns(s: &SeqView) -> Vec<Column> {
             ArpOrder::Random => seq[..n].to_vec(),
             _ => vec![seq[pos % n]],
         };
-        out.push(Column::Notes(notes, a.gaps.hits(step)));
+        out.push(Column::Notes(notes, a.gaps.hits(step), pos % cycle));
         pos += 1;
     }
     out
+}
+
+/// The columns shown, `COLUMNS` at most, and which of them is playing: a long pass turns its
+/// pages as it plays.
+fn page(all: Vec<Column>, s: &SeqView) -> (Vec<Column>, Option<usize>) {
+    let has = |c: &Column, n: usize| matches!(c, Column::Notes(v, ..) if v.iter().any(|x| *x as usize == n));
+    let playing = s.at.and_then(|note| {
+        let here = |c: &Column| matches!(c, Column::Notes(_, _, at) if Some(*at) == s.place) && has(c, note);
+        all.iter().position(here).or_else(|| all.iter().position(|c| has(c, note)))
+    });
+    let first = playing.map_or(0, |i| i / COLUMNS * COLUMNS);
+    (all.into_iter().skip(first).take(COLUMNS).collect(), playing.map(|i| i - first))
 }
 
 pub fn arpeggiator(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
@@ -91,7 +105,7 @@ pub fn arpeggiator(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     let gaps = a.gaps.name();
     let right = if a.gaps == Gaps::None { (a.order.name(), Hue::Violet) } else { (gaps.as_str(), Hue::Violet) };
     let body = frame(p, r, unit, a.hold, (a.trigger.name(), Hue::Green), right);
-    let cols = columns(s);
+    let (cols, lit) = page(columns(s), s);
     if cols.is_empty() {
         let text = "Hold a chord: its keys play one after another";
         if let Some(font) = fitted(text, unit * 1.1, body.width()) {
@@ -103,7 +117,7 @@ pub fn arpeggiator(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     let notes_area = Rect::from_min_max(body.min, pos2(body.right(), body.bottom() - ticks - 1.0));
     let w = body.width() / cols.len() as f32;
     let mut pitches: Vec<u8> =
-        cols.iter().flat_map(|c| if let Column::Notes(n, _) = c { n.clone() } else { vec![] }).collect();
+        cols.iter().flat_map(|c| if let Column::Notes(n, ..) = c { n.clone() } else { vec![] }).collect();
     pitches.sort_unstable();
     pitches.dedup();
     let row = notes_area.height() / pitches.len().max(1) as f32;
@@ -120,7 +134,7 @@ pub fn arpeggiator(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
         let tick = pos2(x + 1.0, body.bottom());
         let h = if swung { Hue::Orange } else { Hue::Blue };
         p.line_segment([tick, tick - vec2(0.0, ticks)], Stroke::new(2.0, hue(h)));
-        let Column::Notes(notes, skipped) = c else {
+        let Column::Notes(notes, skipped, _) = c else {
             let y = notes_area.center().y;
             let dash = [pos2(x + w * 0.3, y), pos2(x + w * 0.7, y)];
             p.line_segment(dash, Stroke::new(2.0, hue(Hue::Violet)));
@@ -134,7 +148,7 @@ pub fn arpeggiator(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
             let y = y_of(*n);
             let h = (row * 0.8).min(unit * 1.2).max(2.0);
             let bar = Rect::from_min_size(pos2(x + 2.0, y - h / 2.0), vec2(((w - 3.0) * gate).max(3.0), h));
-            let playing = s.at == Some(*n as usize);
+            let playing = lit == Some(i) && (a.order != ArpOrder::Random || s.at == Some(*n as usize));
             let fill = if playing { TEXT } else { hue(Hue::Violet).gamma_multiply(0.5) };
             p.rect_filled(bar, 2.0, fill);
             if *n > base {

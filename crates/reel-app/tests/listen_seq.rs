@@ -8,7 +8,7 @@ fn peak(frames: &[[f32; 2]]) -> f32 {
 fn the_sequencer_files_sound_stay_under_full_scale_and_render_the_same_twice() {
     let a = listen_seq::render();
     let b = listen_seq::render();
-    assert_eq!(a.len(), 4);
+    assert_eq!(a.len(), 9);
     for (x, y) in a.iter().zip(&b) {
         let p = peak(&x.frames);
         assert!(p > 0.02 && p < 1.0, "{}: peak {p}", x.file);
@@ -32,4 +32,18 @@ fn held_notes_sound_until_cleared_and_then_end() {
 
 fn listen_seq_rate() -> f32 {
     reel_app::listen::RATE as f32
+}
+
+#[test]
+fn the_still_container_falls_silent_and_the_open_one_empties() {
+    let files = listen_seq::render();
+    let at = |name: &str, from: f32, to: f32| {
+        let f = &files.iter().find(|l| l.file == name).expect("the file").frames;
+        let r = listen_seq_rate();
+        peak(&f[(from * r) as usize..(to * r) as usize])
+    };
+    let (first, last) = (at("seq_bounce_still.wav", 0.0, 4.0), at("seq_bounce_still.wav", 9.5, 10.5));
+    assert!(last < 0.3 * first, "at rest: {last} against {first}");
+    let (full, gone) = (at("seq_bounce_four_notes.wav", 8.0, 10.0), at("seq_bounce_four_notes.wav", 14.0, 15.0));
+    assert!(gone < 0.3 * full, "all out: {gone} against {full}");
 }

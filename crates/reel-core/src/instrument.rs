@@ -32,6 +32,7 @@ pub struct Voice {
 }
 
 /// A command to the instrument from the panel, a MIDI thread or a test.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     NoteOn {

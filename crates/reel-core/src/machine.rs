@@ -131,6 +131,7 @@ impl Machine {
             SeqCmd::Start(root) => seq.start_latched(root, out),
             SeqCmd::Stop => seq.stop(out),
             SeqCmd::Clear => seq.clear(out),
+            SeqCmd::Spin(steps) => seq.spin(steps),
             SeqCmd::Tempo { bpm, follows_tape, midi_clock, metronome } => {
                 seq.set_clocked(midi_clock);
                 if bpm.is_finite() {

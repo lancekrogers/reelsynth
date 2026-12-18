@@ -4,7 +4,7 @@ These files are for judging the sound by ear. Nothing in the test suite can make
 
 ```sh
 just demos <dir>     # each engine at its starting sounds, the tape at each speed, style and edit
-just listen <dir>    # each effect, each modulator, both samplers and a mixdown
+just listen <dir>    # each effect, each modulator, both samplers, the sequencers and a mixdown
 ```
 
 Both render offline and open no device. Every file comes from the code the app plays through.
@@ -40,6 +40,20 @@ Both render offline and open no device. Every file comes from the code the app p
 | `sampler_0_source.wav` | A plucked string held on C4: what the synth sampler records | |
 | `sampler_1_melody.wav` | The recording played on keys. It is in tune, C4 sounds exactly as recorded, and higher keys are shorter and brighter | |
 | `drums_beat.wav` | Three slices of one recording played as kick, snare and hat. Each starts cleanly, with no clicks | |
+
+### Sequencers
+
+| File | Listen for | Verdict |
+| --- | --- | --- |
+| `seq_arp_up_and_down.wav` | Two chords, each climbing two octaves and back in even sixteenths | |
+| `seq_arp_swung_and_held.wav` | Three chords tapped once, each running on by itself, swung, with a rest every fourth step | |
+| `seq_latch_drone.wav` | A chord that stays on with bass notes under it; it drops a tone at 5 s and is let go at 7.5 s | |
+| `seq_loop_note_values.wav` | One loop in eighth-note triplets, then sixteenths from 4 s, the change landing on the beat | |
+| `seq_pairs_join.wav` | A bass loop joined at 4 s by a second loop, which another replaces at 8 s: always in step | |
+| `seq_pairs_fill.wav` | A swung beat with a fill at 3 s and 7 s, the beat coming back in step | |
+| `seq_drawn_hills.wav` | Two hills, a level stretch that holds its note, and a run down; from 8 s four times as fast | |
+| `seq_bounce_four_notes.wav` | Four notes tumbling, harder hits louder. Is it musical, or only a rattle? From 10 s they fall out | |
+| `seq_bounce_still.wav` | Four notes bouncing quicker and softer until they rest, like a dropped ball | |
 
 ### Mixdown
 

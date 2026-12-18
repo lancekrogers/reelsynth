@@ -5,6 +5,19 @@ use super::screens::Slot;
 use super::settings_page::{self, Row};
 use super::types::{Chooser, Hue, Overlay};
 
+/// What a SHIFT just tapped does on the screen shown: a turn uses it up on the tape, the tempo
+/// and the mixer's middle pages, and leaves it on everywhere else.
+pub fn shift_status(m: &Model) -> &'static str {
+    let turns_keep_it = m.seq.screen
+        || m.mode.has_sounds() && !m.tempo.screen && m.sampling.is_none()
+        || m.mode == super::types::Mode::Mixer && !m.tempo.screen && matches!(m.page(), 0 | 3);
+    if turns_keep_it && m.overlay.is_none() {
+        "SHIFT stays on while you turn: tap it again to end it"
+    } else {
+        "SHIFT is on for the next control only"
+    }
+}
+
 /// The next useful step in plain words, worked out from the state alone.
 pub fn line(m: &Model) -> String {
     if m.help {

@@ -161,7 +161,7 @@ mouse, touch and the computer's keys, and reads the tape back afterwards:
 
 Test: `walk_sequencer.rs` `run_a_sequencer_and_record_it_to_tape`. Pictures: `walk-sequencer`.
 
-1. The first press of SEQ lists the four sequencers. Choose the note loop.
+1. The first press of SEQ lists the seven sequencers. Choose the note loop.
 2. Enter eight steps with keys, including a rest.
 3. Hold C4 to play the loop, and add E4 to it.
 4. Press the blue encoder: each key now plays the next note. Press it again for the tempo, then
@@ -185,6 +185,24 @@ Pictures: `walk-key-sequencers`.
 4. In MENU, choose the note latch. Turn the split up to C4.
 5. Press C4 and let go: it stays on. Keys below the split play as usual.
 6. Press the orange encoder to let go of every latched note.
+
+## Play two loops, draw a line and drop notes in a container
+
+Tests: `walk_motion_sequencers.rs` `play_two_loops_at_once_and_put_a_note_in_one`,
+`draw_a_line_play_it_take_some_back_and_wipe_it` and
+`drop_notes_in_the_container_and_let_them_out`. Pictures: `walk-pairs`, `walk-line`,
+`walk-bounce`.
+
+1. Press SEQ and choose the paired loops. Hold C4: its loop plays. Hold E4 as well: its loop
+   joins in step. Switch hold on and let go; a key now adds its loop or takes it away.
+2. Press SHIFT, then keys: the notes go into the loop last pressed, at the cursor. SHIFT and the
+   orange encoder choose what a second key does: join, replace or fill in.
+3. Choose the drawn line. Turn the blue encoder to draw along and the second one to draw up and
+   down, then hold a key to play it. SHIFT and orange start it with no key held; SHIFT and blue
+   to the left take it back; a press on blue wipes the page, and the next brings it back.
+4. Choose the bouncing notes. Press keys to drop notes in: each plays when it hits a side. Turn
+   the rotation and the heaviness, or use SHIFT and blue to turn the container by hand. Turn
+   shape to the end to let the notes out.
 
 ## 7. Mix four tracks
 
