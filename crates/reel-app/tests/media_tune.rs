@@ -19,6 +19,14 @@ const BAR: usize = 16 * STEP;
 const BARS: usize = 8;
 const SIZE: [f32; 2] = [450.0, 680.0];
 const JOIN: usize = 480;
+/// What the strip over the panel says, and the bar of the film it comes in at.
+const CAPTIONS: [(usize, &str, &str); 5] = [
+    (0, "Hold a chord.", "The arpeggiator plays it as a falling run."),
+    (4, "Track 2: bass", "Recorded over track 1, like a tape machine."),
+    (8, "Track 3: pad", "Through the phaser."),
+    (12, "Track 4: the melody", "All four tracks, recorded in the app."),
+    (20, "reelsynth", "An original tune. Every sound made in the app."),
+];
 
 const NOTE_KEYS: [Key; 17] = [
     Key::A,
@@ -111,12 +119,13 @@ fn effect(kind: EffectKind, params: [f32; 4], shifted: [f32; 4]) -> Module<Effec
 }
 
 fn sounds() -> [Sound; 4] {
-    let mut arp = Sound::new("night keys", Kind::Dual, [0.67, 0.0, 0.3, 0.45], env(0.002, 0.28, 0.1, 0.25));
+    let mut arp = Sound::new("night keys", Kind::Dual, [0.67, 0.0, 0.62, 0.4], env(0.002, 0.3, 0.45, 0.25));
     arp.effect = effect(EffectKind::Delay, [0.6, 0.0, 0.4, 0.3], [1.0, 0.0, 0.0, 0.0]);
     let mut bass = Sound::new("low road", Kind::Layers, [0.45, 0.5, 0.4, 0.12], env(0.002, 0.35, 0.6, 0.08));
-    bass.engine_shifted = [reel_dsp::layers::second_value(-1200.0), 0.1, 0.5, 0.42];
+    bass.engine_shifted = [reel_dsp::layers::second_value(-1200.0), 0.1, 0.5, 0.62];
     let mut pad = Sound::new("long fog", Kind::PulsePair, [0.45, 0.6, 0.15, 0.6], env(0.5, 0.8, 0.8, 1.2));
     pad.effect = effect(EffectKind::Phaser, [0.5, 0.45, 0.3, 0.5], [0.0; 4]);
+    pad.play.volume = 0.5;
     let mut lead = Sound::new("porch light", Kind::Dual, [0.67, 0.6, 0.6, 0.15], env(0.015, 0.4, 0.75, 0.5));
     lead.effect = effect(EffectKind::CoilReverb, [0.5, 0.5, 0.5, 0.4], [0.0; 4]);
     [arp, bass, pad, lead]
@@ -191,7 +200,7 @@ fn record(g: &mut Glue, t: usize, s: usize, octave: i32) {
     }
     g.press(Control::Mode(Mode::Tape));
     g.press(Control::T(t));
-    g.press(Control::ToStart);
+    g.tap_key(Key::Home);
     g.press(Control::Rec);
     g.press(Control::Play);
     let mut waited = 0;
@@ -200,8 +209,9 @@ fn record(g: &mut Glue, t: usize, s: usize, octave: i32) {
         waited += 1;
         assert!(waited < 600, "recording never starts: {}", g.status());
     }
-    let head = g.app.panel.model.tape.live.head;
-    println!("track {} rolls after {waited} frames, head {head}", t + 1);
+    let m = &g.app.panel.model;
+    assert_eq!(m.tempo.bpm, BPM);
+    println!("track {} rolls after {waited} frames, head {}", t + 1, m.tape.live.head);
 }
 
 fn stop(g: &mut Glue) {
@@ -219,6 +229,26 @@ fn join(all: &mut Vec<f32>, next: &[f32]) {
         all[at + i] = all[at + i] * (1.0 - x) + next[i] * x;
     }
     all.extend(&next[n..]);
+}
+
+/// The strip over the panel with each caption, one picture each.
+fn captions(dir: &Path) {
+    use egui::{Align2, Color32, FontId, Rect, pos2};
+    std::fs::create_dir_all(dir).unwrap();
+    for (bar, title, line) in CAPTIONS {
+        let size = [SIZE[0], 800.0 - SIZE[1]];
+        let canvas = reel_app::ui::render::render(size, 2.4, &[], |ui| {
+            let p = ui.painter();
+            p.rect_filled(Rect::from_min_size(pos2(0.0, 0.0), size.into()), 0.0, Color32::from_rgb(38, 39, 43));
+            let at = |y, text: &str, px, c| {
+                let r = p.text(pos2(size[0] / 2.0, y), Align2::CENTER_CENTER, text, FontId::proportional(px), c);
+                assert!(r.width() < size[0] - 24.0, "{text:?} is {} wide", r.width());
+            };
+            at(58.0, title, 32.0, Color32::WHITE);
+            at(94.0, line, 17.0, Color32::from_rgb(255, 190, 110));
+        });
+        canvas.write_png(&dir.join(format!("{bar:02}.png"))).unwrap();
+    }
 }
 
 fn write_wav(path: &Path, samples: &[f32]) {
@@ -246,6 +276,9 @@ fn tune() {
         std::fs::create_dir(&frames).expect("a folder with no tune in it yet");
     }
     let dir = (!sound_only).then_some(frames.as_path());
+    if !sound_only {
+        captions(&out.join("captions"));
+    }
     let mut g = Glue::with("media-tune", reel_app::host::FakeHost::with(common::lists()), SIZE);
     g.ppp = 2.4;
     for (i, s) in sounds().into_iter().enumerate() {
@@ -253,8 +286,7 @@ fn tune() {
     }
     g.press(Control::Tempo);
     g.turn_drag(0, (BPM - 120.0) as i32);
-    assert_eq!(g.app.panel.model.tempo.bpm, BPM);
-    g.press(Control::Tempo);
+    g.tap_key(Key::Escape);
     let end = BARS * BAR;
     let mut all = vec![];
 
@@ -279,6 +311,7 @@ fn tune() {
     }
     record(&mut g, 0, 0, -1);
     arp.then(2, Do::Press(Control::Seq));
+    arp.then(2 * BAR - 40, Do::Press(Control::Mode(Mode::Synth)));
     arp.then(2 * BAR - 20, Do::Press(Control::T(0)));
     arp.then(2 * BAR, Do::Turn(2, 0.75, BAR + BAR / 2));
     let heard = run(&mut g, &arp, -1, end + BAR, (0, 4 * BAR), dir);
