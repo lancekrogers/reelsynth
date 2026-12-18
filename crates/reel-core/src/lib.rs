@@ -6,6 +6,7 @@ pub mod clock;
 mod instrument;
 pub mod intake;
 mod machine;
+pub mod midi_out;
 pub mod mixdown;
 pub mod mixer;
 pub mod modulation;
