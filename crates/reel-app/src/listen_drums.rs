@@ -1,18 +1,17 @@
 //! Offline renders of the two-tone drums and of what a drum slice can do, from generated hits.
 
 use crate::listen::{Listen, RATE, play_with, with};
-use reel_core::{Instrument, ModKind, Module, Sound};
+use reel_core::{HIT_ENV, Instrument, ModKind, Module, Sound};
 use reel_dsp::sample::Sample;
 use reel_dsp::sampler::{DrumSlice, FadeEnd};
 use reel_dsp::two_tone::{KITS, TONE_WAVES, Tones, drop_value, fall_value, tone_pitch, wave_value};
-use reel_dsp::{Env, Frame, Kind};
+use reel_dsp::{Frame, Kind};
 use std::sync::Arc;
 
 type Note = (f32, u8, f32);
 
 fn kit(name: &str, tones: Tones) -> Sound {
-    let env = Env { attack: 0.0, decay: 0.1, sustain: 1.0, release: 2.0 };
-    Sound { tones, ..Sound::new(name, Kind::TwoTone, reel_core::default_params(Kind::TwoTone), env) }
+    Sound { tones, ..Sound::new(name, Kind::TwoTone, reel_core::default_params(Kind::TwoTone), HIT_ENV) }
 }
 
 fn play(sound: &Sound, notes: &[Note], seconds: f32) -> Vec<Frame> {
@@ -47,8 +46,8 @@ fn hits() -> Vec<Frame> {
         .collect()
 }
 
-fn sampled(slices: &[(usize, DrumSlice)]) -> Instrument {
-    let mut s = Sound::new("hits", Kind::Drums, reel_core::default_params(Kind::Drums), kit("", KITS[0].1()).env);
+fn sampled(slices: &[(usize, DrumSlice)], shaper: [f32; 4]) -> Instrument {
+    let mut s = Sound::new("hits", Kind::Drums, shaper, HIT_ENV);
     slices.iter().for_each(|(k, sl)| s.slices[*k] = *sl);
     let mut i = Instrument::with_sound(RATE as f32, &s);
     i.install(Some(Arc::new(Sample::new(hits(), RATE as f32))));
@@ -64,7 +63,14 @@ fn ways(ways: &[DrumSlice]) -> Vec<Frame> {
     let keyed: Vec<(usize, DrumSlice)> = ways.iter().copied().enumerate().collect();
     let n = ways.len();
     let notes: Vec<Note> = (0..2 * n).map(|i| (0.5 * i as f32, 60 + (i % n) as u8, 0.4)).collect();
-    play_with(RATE, &mut sampled(&keyed), &notes, &[], n as f32 + 0.5)
+    play_with(RATE, &mut sampled(&keyed, reel_core::default_params(Kind::Drums)), &notes, &[], n as f32 + 0.5)
+}
+
+/// The four hits in turn, under one setting of the shaper after another.
+fn shaped(settings: &[[f32; 4]]) -> Vec<Frame> {
+    let keyed: Vec<(usize, DrumSlice)> = (0..4).map(|k| (k, hit(k))).collect();
+    let notes: Vec<Note> = (0..8).map(|i| (0.3 * i as f32, 60 + i % 4, 0.25)).collect();
+    settings.iter().flat_map(|p| play_with(RATE, &mut sampled(&keyed, *p), &notes, &[], 2.7)).collect()
 }
 
 /// One key under four settings of the envelope and four of cross modulation.
@@ -138,6 +144,11 @@ pub fn render() -> Vec<Listen> {
             DrumSlice { reverse: true, ..hit(3) },
             DrumSlice { reverse: true, fade: 0.8, fade_end: FadeEnd::Attack, ..hit(3) },
         ]),
+    );
+    add(
+        "shaper.wav".into(),
+        "four hits twice each way: as recorded, sharper, softer, with a long tail",
+        shaped(&[[0.5, 0.5, 0.5, 0.5], [0.9, 0.25, 0.2, 0.3], [0.05, 0.6, 0.5, 0.6], [0.5, 0.3, 1.0, 0.2]]),
     );
     out
 }

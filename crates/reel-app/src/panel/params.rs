@@ -159,7 +159,7 @@ impl Param {
                 super::modulators::count(self, s).map_or(Scale::Unit, Scale::Count)
             }
             Param::Engine(_) | Param::EngineShift(_) | Param::Slice(..) if s.engine.samples() => {
-                match super::sampler::scale(self) {
+                match super::sampler::scale(self, s) {
                     (Some(n), _) => Scale::Count(n),
                     (None, Some(step)) => Scale::Fine(step),
                     (None, None) => Scale::Unit,
@@ -193,6 +193,7 @@ impl Param {
 
     fn put(self, s: &mut Sound, v: f32) {
         match self {
+            Param::Engine(i) if s.engine == Kind::Drums => s.params[i] = super::sampler::settled(v),
             Param::Engine(i) => s.params[i] = v,
             Param::Attack => s.env.attack = v,
             Param::Decay => s.env.decay = v,

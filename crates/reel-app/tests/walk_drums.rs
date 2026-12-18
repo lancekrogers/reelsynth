@@ -146,3 +146,80 @@ fn pan_fade_stack_and_tune_one_hit_of_a_recorded_kit() {
     assert!([0, 2, 3].iter().all(|k| others[*k].pan == 0.0 && others[*k].fade == 0.0 && !others[*k].stacked));
     w.finish();
 }
+
+#[test]
+fn make_a_recorded_kit_sharper_and_turn_it_down() {
+    let host = FakeHost::with(lists());
+    let hit = |i: usize| {
+        let n = (i % 12_000) as f32;
+        [0.4 * (-n / 3_000.0).exp() * (n * (0.05 + 0.04 * (i / 12_000) as f32)).cos(); 2]
+    };
+    host.0.borrow_mut().input_script = (0..48_000).map(hit).collect();
+    let mut w = Walk::new("walk-hit-shaper", host.clone());
+    w.p.model.settings.set("input.device", Some("fake:mic"));
+    w.step("drum-mode", "DRUM", Press::Control(Control::Mode(Mode::Drum)));
+    w.step("press-sample", "SAMPLE", Press::Control(Control::Sample));
+    let [down, up] = down_up(&w, 0);
+    w.step("hold-to-record", "Hold a key", Press::Events(down));
+    host.render(48_000);
+    w.step("let-go", "let go", Press::Events(up));
+    let plain = hold(&mut w, "a-hit", "tap them to hear", 1);
+
+    w.step("second-screen", "T2", Press::Control(Control::T(1)));
+    assert_eq!(View::of(&w.p.model).title, "Hit shaper");
+    assert!(w.coach().contains("its start") && w.coach().contains("its tail"), "{}", w.coach());
+    w.step("sharper", "attack", Press::Encoder(0, 40));
+    w.step("shorter", "release", Press::Encoder(2, -40));
+    let sharp = hold(&mut w, "sharper-hit", "", 1);
+    let part = |x: &[Vec<f32>; 2], at: usize| rms(&x[0][at..at + 400]);
+    assert!(part(&sharp, 0) > 1.5 * part(&plain, 0), "the start is louder");
+    assert!(part(&sharp, 6_000) < 0.5 * part(&plain, 6_000), "the tail is shorter");
+
+    w.step("shift", "SHIFT", Press::Control(Control::Shift));
+    assert!(w.coach().contains("volume"), "{}", w.coach());
+    w.step("quieter", "volume", Press::Encoder(3, -50));
+    w.step("no-glide", "portamento", Press::Encoder(1, 5));
+    assert!(w.p.model.status.contains("portamento") && w.p.model.status.contains("none"), "{}", w.p.model.status);
+    w.step("shift-off", "SHIFT", Press::Control(Control::Shift));
+    let quiet = hold(&mut w, "quieter-hit", "", 1);
+    assert!((rms(&quiet[0]) / rms(&sharp[0]) - 0.5).abs() < 0.02);
+
+    w.step("the-envelope", "T2", Press::Control(Control::T(1)));
+    assert!(w.coach().contains("follower") && w.coach().contains("T2 again"), "{}", w.coach());
+    w.step("back", "T2 again", Press::Control(Control::T(1)));
+    assert_eq!(View::of(&w.p.model).title, "Hit shaper");
+    w.finish();
+}
+
+#[test]
+fn a_drum_engine_picked_on_t1_rings_out_after_a_short_tap() {
+    let mut w = Walk::new("walk-engine-rings", FakeHost::with(lists()));
+    w.step("drum-mode", "DRUM", Press::Control(Control::Mode(Mode::Drum)));
+    w.p.model.act(Action::Press(Control::T(1)));
+    for (encoder, steps) in [(1, -60), (2, -100), (3, -60)] {
+        w.p.model.act(Action::Turn { encoder, steps });
+    }
+    let own = w.p.model.sound().env;
+    w.step("shift", "SHIFT", Press::Control(Control::Shift));
+    w.step("engines", "T1", Press::Control(Control::T(0)));
+    let row = Kind::ALL.iter().position(|k| *k == Kind::TwoTone).unwrap() as i32;
+    w.p.model.act(Action::Turn { encoder: 0, steps: row });
+    w.step("use-it", "T1", Press::Control(Control::T(0)));
+    assert_eq!(w.p.model.sound().engine, Kind::TwoTone);
+    assert!(w.p.model.status.contains("ring out"), "{}", w.p.model.status);
+    let [down, up] = down_up(&w, 0);
+    w.step("tap", "", Press::Events(down));
+    w.host.render(960);
+    w.step("let-go", "", Press::Events(up));
+    let tapped = w.host.render(24_000);
+    let held = hold(&mut w, "held", "", 0);
+    let late = [rms(&tapped[9_600..14_400]), rms(&held[0][5_760..8_160])];
+    assert!(late[0] > 0.6 * late[1] && late[1] > 1e-3, "a tenth of a second after a 20 ms tap: {late:?}");
+    w.p.model.act(Action::Press(Control::Shift));
+    w.p.model.act(Action::Press(Control::T(0)));
+    w.p.model.act(Action::Release(Control::Shift));
+    w.p.model.act(Action::Turn { encoder: 0, steps: -100 });
+    w.p.model.act(Action::Press(Control::T(0)));
+    assert_eq!((w.p.model.sound().engine, w.p.model.sound().env), (Kind::ALL[0], own), "its own envelope again");
+    w.finish();
+}

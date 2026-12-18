@@ -4,7 +4,7 @@
 mod common;
 use common::*;
 use reel_app::host::FakeHost;
-use reel_app::panel::{Action, Control, Mode, Source, View, coach_line};
+use reel_app::panel::{Action, Control, Source, View, coach_line};
 use reel_app::ui::Panel;
 use reel_core::Command;
 use reel_dsp::Kind;
@@ -32,27 +32,6 @@ fn hit(p: &mut Panel, key: i32) {
 fn tap_shifted(p: &mut Panel, encoder: usize) {
     press(&mut p.model, Control::Shift);
     press(&mut p.model, Control::Encoder(encoder));
-}
-
-/// A drum kit of eight hits recorded through the panel.
-fn drum_kit(tmp: &TempDir, host: &FakeHost) -> Panel {
-    let hit = |i: usize| {
-        let (k, n) = (i / 6_000, (i % 6_000) as f32);
-        let x = 0.8 * (-n / (400.0 + 150.0 * k as f32)).exp() * (n * (0.04 + 0.03 * k as f32)).sin();
-        [x, -0.6 * x]
-    };
-    host.0.borrow_mut().input_script = (0..48_000).map(hit).collect();
-    let mut p = open(tmp, host);
-    let m = &mut p.model;
-    m.settings.set("input.device", Some("fake:mic"));
-    press(m, Control::Mode(Mode::Drum));
-    press(m, Control::Sample);
-    m.act(Action::KeyDown { key: 0, source: Source::Mouse, position: None });
-    host.render(48_000);
-    m.act(Action::KeyUp { source: Source::Mouse });
-    assert!(m.status.starts_with("Recorded"), "{}", m.status);
-    assert_eq!(m.sound().engine, Kind::Drums);
-    p
 }
 
 fn slice(p: &Panel) -> DrumSlice {

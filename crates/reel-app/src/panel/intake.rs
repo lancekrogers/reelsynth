@@ -128,6 +128,8 @@ pub(super) fn pages(m: &Model) -> [&'static str; 4] {
     let mut p = m.mode.pages();
     if has_tuner(m) {
         p[1] = "tuner";
+    } else if m.mode.has_sounds() && m.sound().engine == Kind::Drums {
+        p[1] = "hit shaper";
     }
     p
 }

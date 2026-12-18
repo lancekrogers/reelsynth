@@ -12,6 +12,7 @@ mod fx_space_pictures;
 mod fx_tone_pictures;
 #[cfg(not(feature = "release"))]
 mod grid;
+mod hit_pictures;
 mod input;
 mod input_pictures;
 mod key_pictures;

@@ -47,6 +47,9 @@ pub fn line(m: &Model) -> String {
         return "No sound output: tap MENU, then Settings, to choose one".into();
     }
     if m.shift_latched {
+        if let Some(line) = super::hits::coach(m) {
+            return line;
+        }
         if m.mode.has_sounds() && m.page() == 1 && !super::intake::has_tuner(m) {
             return "SHIFT on: encoders set play mode; T1 swaps the engine; SHIFT ends".into();
         }
@@ -71,6 +74,9 @@ pub fn line(m: &Model) -> String {
         return line;
     }
     if let Some(line) = super::sampler::coach(m) {
+        return line;
+    }
+    if let Some(line) = super::hits::coach(m) {
         return line;
     }
     if let Some(line) = super::two_tone::coach(m) {

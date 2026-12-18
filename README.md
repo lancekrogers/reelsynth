@@ -176,7 +176,8 @@ What works as written:
   follower has no tilt source: a computer has no such sensor.
 - **Drums** (pages 35 to 38): keys 1 to 8 and the kit browser with SHIFT, the drum sampler's
   encoders, their taps (cents, and zoom on the in and out points) and its SHIFT row with the
-  channels and the fade's end on taps, and the drum synth with a sound per key.
+  channels and the fade's end on taps, its hit shaper on T2 (T2 again shows the envelope a follower
+  can listen to), and the drum synth with a sound per key.
 - **Mixer** (pages 43 to 46): levels, SHIFT and T1 to T4 to mute, pan, EQ, master effect and
   master out, SHIFT then MIXER for the sound path.
 

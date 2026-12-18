@@ -7,7 +7,9 @@ use super::screens::{Row, Slot};
 use reel_core::{Command, Sound};
 use reel_dsp::Kind;
 use reel_dsp::sample::{DRUM_SECONDS, SYNTH_SECONDS, Sample};
-use reel_dsp::sampler::{DrumSlice, FINE_TUNE, FadeEnd, MAX_SLICE_LEVEL, SLICE_TUNE, SLICES, SliceMode, slice_of};
+use reel_dsp::sampler::{
+    DrumSlice, FINE_TUNE, FadeEnd, MAX_SLICE_LEVEL, SLICE_TUNE, SLICES, SliceMode, shaper_ms, slice_of,
+};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -29,6 +31,8 @@ const GAIN_DB: (f32, f32) = (-36.0, 48.0);
 pub struct Editing {
     pub key: usize,
     pub fine: bool,
+    /// The drum sampler's second screen shows the envelope, not the hit shaper.
+    pub envelope: bool,
 }
 
 /// The sampler's encoder rows on the engine page, where the sound's engine is a sampler.
@@ -45,8 +49,9 @@ pub fn row(s: &Sound, page: usize, e: Editing) -> Option<Row> {
 }
 
 /// How a sampler value steps: a count of named states, or a step size.
-pub fn scale(p: Param) -> (Option<usize>, Option<f32>) {
+pub fn scale(p: Param, s: &Sound) -> (Option<usize>, Option<f32>) {
     match p {
+        Param::Engine(_) if s.engine == Kind::Drums => (None, None),
         Param::Engine(_) => (None, Some(POINT_STEP)),
         Param::EngineShift(0) => (Some(2), None),
         Param::EngineShift(_) => (None, None),
@@ -106,6 +111,11 @@ pub fn slice_put(s: &mut Sound, field: usize, k: usize, v: f32) {
     }
 }
 
+/// The exact middle when `v` is as good as there, where the hit shaper changes nothing.
+pub fn settled(v: f32) -> f32 {
+    if (v - 0.5).abs() < 1e-4 { 0.5 } else { v }
+}
+
 fn percent(v: f32) -> String {
     format!("{:.2} %", v * 100.0)
 }
@@ -121,7 +131,7 @@ pub fn text(p: Param, s: &Sound) -> String {
         }
         (Kind::Sampler, Param::EngineShift(2)) => format!("{:.0} %", s.engine_shifted[2] * 50.0),
         (Kind::Sampler, Param::EngineShift(_)) => db(s.engine_shifted[3]),
-        (Kind::Drums, Param::Engine(3)) => format!("{:.0} ms", 2.0 * 25f32.powf(s.params[3])),
+        (Kind::Drums, Param::Engine(3)) => format!("{:.0} ms", shaper_ms(s.params[3])),
         (Kind::Drums, Param::Engine(i)) => db(s.params[i]),
         (_, Param::Slice(f, k)) => {
             let sl = &s.slices[k.min(SLICES - 1)];
@@ -161,10 +171,12 @@ pub fn describe(p: Param, s: &Sound) -> &'static str {
         (Kind::Sampler, Param::EngineShift(1)) => "tunes the whole sample up to a semitone either way",
         (Kind::Sampler, Param::EngineShift(2)) => "blends the loop's end into its start so it does not click",
         (Kind::Sampler, Param::EngineShift(_)) => "the sample's level",
-        (Kind::Drums, Param::Engine(0)) => "louder or softer start of each hit",
-        (Kind::Drums, Param::Engine(1)) => "the drum sound's level",
-        (Kind::Drums, Param::Engine(2)) => "longer or shorter body after each hit",
-        (Kind::Drums, Param::Engine(_)) => "how quickly a hit's start is told from its body",
+        (Kind::Drums, Param::Engine(0)) => "the start of each hit: sharper when turned up, softer when turned down",
+        (Kind::Drums, Param::Engine(1)) => "the level of every hit",
+        (Kind::Drums, Param::Engine(2)) => "the tail of each hit: longer when turned up, shorter when turned down",
+        (Kind::Drums, Param::Engine(_)) => {
+            "how long the start of a hit lasts before its tail: short for clicks, long for kicks"
+        }
         (_, Param::Slice(0, _)) => "tunes this key's slice in semitones; tap the encoder for cents",
         (_, Param::Slice(1, _)) => "where this key's slice starts; tap the encoder to zoom in on it",
         (_, Param::Slice(2, _)) => "where this key's slice ends; tap the encoder to zoom in on it",
@@ -346,7 +358,8 @@ pub fn slice_set(s: &Sound, k: usize) -> bool {
 /// The coach line for a sampler sound on its first page.
 pub fn coach(m: &Model) -> Option<String> {
     let s = m.sound();
-    if !s.engine.samples() || m.page() != 0 || m.shift() {
+    let shaping = super::hits::here(m.mode, m.page(), s);
+    if !s.engine.samples() || m.page() != 0 && !shaping || m.shift() {
         return None;
     }
     let loaded = s.sample.as_ref().is_some_and(|n| m.samples.contains_key(n));
@@ -355,6 +368,9 @@ pub fn coach(m: &Model) -> Option<String> {
     }
     if !loaded {
         return Some("Press SAMPLE to record a sound, or SHIFT then SAMPLE to load a WAV file".into());
+    }
+    if shaping {
+        return None;
     }
     if s.engine == Kind::Drums {
         let k = m.slice;

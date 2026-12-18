@@ -32,7 +32,7 @@ fn plain(c: Control, mode: Mode) -> &'static str {
             "the engine screen: the four encoders shape the sound's engine; this is where a sound starts"
         }
         Control::T(1) if sounds => {
-            "the envelope: attack, decay, sustain and release, how a note starts and fades; on the input processor, a tuner"
+            "the envelope: attack, decay, sustain and release, how a note starts and fades; the hit shaper on the drum sampler, a tuner on the input processor"
         }
         Control::T(2) if sounds => "the effect screen; pressed again it switches the effect on and off",
         Control::T(3) if sounds => "the modulator screen; pressed again it switches the modulator on and off",

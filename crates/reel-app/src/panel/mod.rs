@@ -7,6 +7,7 @@ mod controllers;
 pub mod ease;
 pub mod export;
 mod hardware;
+mod hits;
 pub mod intake;
 mod kits;
 pub mod learn;

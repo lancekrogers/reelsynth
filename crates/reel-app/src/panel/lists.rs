@@ -416,7 +416,12 @@ fn confirm(m: &mut Model) {
         Chooser::Engine => {
             let kind = Kind::ALL[sel.min(Kind::ALL.len() - 1)];
             let _ = m.bank_mut().swap_engine(slot, kind);
-            m.status = format!("Engine: {}; envelope, effect and modulator kept", engine_label(kind));
+            let kept = if kind.keyed() {
+                "its hits ring out; effect and modulator kept"
+            } else {
+                "envelope, effect and modulator kept"
+            };
+            m.status = format!("Engine: {}; {kept}", engine_label(kind));
             m.pages[m.mode.index()] = 0;
             let mode = m.mode;
             m.turned.retain(|(md, page, _)| !(*md == mode && *page == 0));

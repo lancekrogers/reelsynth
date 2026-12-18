@@ -57,6 +57,8 @@ pub struct View {
     pub machine: u64,
     pub sound: Sound,
     pub picture_page: usize,
+    /// The drum sampler's hit shaper is on screen.
+    pub shaping: bool,
     pub time: f64,
     /// Tape position, state, speed and loop, shown in every mode.
     pub readout: String,
@@ -128,7 +130,7 @@ impl View {
             {
                 t
             } else {
-                screens::title(m.mode, page, &s, shift)
+                screens::title(m.mode, page, &s, shift, m.editing())
             },
             sound_name: format!(
                 "{} {}: {}{}",
@@ -168,6 +170,7 @@ impl View {
             scope: if s.engine.stereo() { m.scope.to_vec() } else { Vec::new() },
             audio_ok: m.audio.is_ok(),
             machine: m.host.machine(),
+            shaping: super::hits::here(m.mode, page, &s) && !m.hit_envelope,
             sound: s,
             picture_page: if sounds { page } else { 9 },
             time: m.now,
