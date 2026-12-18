@@ -77,3 +77,27 @@ fn the_first_launch_offer_is_above_the_panel_and_off_its_screen() {
         }
     }
 }
+
+#[test]
+fn in_the_tall_layout_a_notice_keeps_to_the_title_row_and_off_the_picture() {
+    use reel_app::panel::{Control, Mode};
+    let size = [400.0, 800.0];
+    for (mode, recording, words) in [
+        (Mode::Synth, None, "PLAYING - NOT RECORDING"),
+        (Mode::Synth, Some(0), "REC  TRACK 1"),
+        (Mode::Mixer, Some(0), "REC  TRACK 1"),
+    ] {
+        let tmp = TempDir::new("notice-tall");
+        let host = FakeHost::default();
+        let mut p = open(&tmp, &host);
+        p.model.act(reel_app::panel::Action::Press(Control::Mode(mode)));
+        p.model.tape.live.state = reel_tape::live::PLAYING;
+        p.model.tape.live.recording = recording;
+        let l = layout(&p, size);
+        assert!(!l.grid(), "the tall layout");
+        let name = format!("tall-{mode:?}-{}", if recording.is_some() { "recording" } else { "playing" });
+        shot(&mut p, size, vec![], png_dir("notice").as_deref(), &name);
+        let at = placed(&texts_in(&shapes_of(&mut p, size)), words);
+        assert!(at.bottom() <= l.picture().top(), "{name}: {at:?} is above the picture {:?}", l.picture());
+    }
+}

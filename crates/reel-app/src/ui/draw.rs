@@ -147,7 +147,9 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
         pictures::draw(pen.painter, pic, v, l.unit);
     }
     if let Some(b) = v.banner.as_ref().filter(|_| !l.grid()) {
-        super::banner::draw(pen, inner, b, l.unit, v.time);
+        // Only a large notice may cover the picture; any other keeps to the title's row.
+        let b = crate::panel::record::Banner { slim: !b.big, ..b.clone() };
+        super::banner::draw(pen, inner, &b, l.unit, v.time);
     }
     if l.grid() {
         return;
