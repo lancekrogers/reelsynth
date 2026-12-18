@@ -18,7 +18,7 @@ media dir:
     cp "$raw"/learn/*.png assets/learn/
     du -ch assets/hero.gif assets/steps assets/features assets/learn docs/media | tail -1
 
-# Film an original tune built track by track, into <dir>: frames, captions and tune.wav
+# Film a piece built track by track by touch, into <dir>: frames, captions and tune.wav
 media-tune dir:
     mkdir -p "{{dir}}"
     REELSYNTH_MEDIA_DIR="{{dir}}" cargo test --release -q -p reel-app --test media_tune -- --ignored --nocapture

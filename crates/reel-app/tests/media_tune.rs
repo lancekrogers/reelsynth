@@ -1,6 +1,6 @@
 //! A short film of the opening of Beethoven's Moonlight Sonata built on the tape, one track at a time: arpeggio, bass, pad,
 //! then the melody. No window and no sound device: the panel is driven through the window's glue,
-//! painted offscreen, with the engine's own sound. `just media tune <dir>` runs it.
+//! painted offscreen, with the engine's own sound. `just media-tune <dir>` runs it.
 
 mod common;
 mod glue;
@@ -341,7 +341,7 @@ fn write_wav(path: &Path, samples: &[f32]) {
 }
 
 #[test]
-#[ignore = "makes the tune's film: just media tune <dir>"]
+#[ignore = "makes the tune's film: just media-tune <dir>"]
 fn tune() {
     let Some(out) = std::env::var("REELSYNTH_MEDIA_DIR").ok().filter(|s| !s.is_empty()) else { return };
     let out = Path::new(&out);
