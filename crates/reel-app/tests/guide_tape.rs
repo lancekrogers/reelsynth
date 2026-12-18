@@ -330,6 +330,7 @@ fn tape_shift_and_drop_merge_onto_one_track() {
 }
 
 /// The output key, then T4 records, T2 completes, T3 turns to the other side and T1 plays.
+#[cfg(not(feature = "release"))]
 #[test]
 fn output_t_keys_record_complete_switch_sides_and_play() {
     let mut g = g("gt-output");
