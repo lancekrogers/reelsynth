@@ -16,7 +16,9 @@ pub fn shift_status(m: &Model) -> &'static str {
                 || m.mode == super::types::Mode::Mixer && !m.tempo.screen && matches!(m.page(), 0 | 3)
         }
     };
-    if turns_keep_it && m.overlay.is_none() {
+    if super::sound_list::slot(m).is_some() {
+        "SHIFT is on: T1 makes a new folder"
+    } else if turns_keep_it && m.overlay.is_none() {
         "SHIFT stays on while you turn: tap it again to end it"
     } else {
         "SHIFT is on for the next control only"
@@ -172,8 +174,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);
             match what {
-                Chooser::Kit { slot } => super::kits::coach(m, slot),
-                Chooser::Sound { .. } => format!("Tap a sound twice, or highlight it and press {key}; Close shuts it"),
+                Chooser::Kit { slot } | Chooser::Sound { slot } => super::folders::coach(m, slot),
                 _ => format!("Tap a row twice, or turn the blue encoder and press {key}"),
             }
         }

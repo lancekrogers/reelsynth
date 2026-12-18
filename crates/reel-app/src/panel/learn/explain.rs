@@ -103,9 +103,11 @@ fn shifted(c: Control, mode: Mode) -> &'static str {
         Control::T(_) if mode == Mode::Tape => "nothing in tape mode",
         Control::T(_) => "mutes or unmutes this track",
         Control::Sound(_) if mode == Mode::Drum => {
-            "the kits for this key: the first encoder picks the engine, the second the kit, the key again loads it"
+            "the kits for this key: the first encoder picks the engine or folder, the second the kit, the key again loads it"
         }
-        Control::Sound(_) if sounds => "the list of sounds for this key: blue picks, the key again loads it",
+        Control::Sound(_) if sounds => {
+            "the sounds for this key: the first encoder picks the engine or folder, the second the sound, the key again loads it"
+        }
         Control::Sound(2) => "loops the take under the head",
         Control::Sound(5) => "the chop's length: 1/4, 1/8, 1/16 or 1/32",
         Control::Sound(6 | 7) => "empties this memory",

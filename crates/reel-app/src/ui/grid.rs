@@ -67,6 +67,7 @@ pub fn layout(screen: Rect) -> Layout {
         sheet,
         sheet_close,
         chooser_sheet,
+        list_keys: Rect::NOTHING,
         unit,
         portrait: false,
         skin: Skin::Device,

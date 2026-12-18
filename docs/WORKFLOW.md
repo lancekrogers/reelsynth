@@ -34,6 +34,7 @@ is the same press; what the app adds sits beside it and moves no key.
 | Erase a track | in the tape browser | MENU, then "Erase a track" |
 | Engine, effect, modulator chooser | SHIFT then T1, T3, T4 | the same |
 | Tempo | the metronome key; presses tap | the same |
+| Sounds, kits and their folders | SHIFT then a sound key; there SHIFT then T1 makes a folder, LIFT then DROP copies, T1 to T4 rename and delete | the same: T1 and T2 name and delete the folder, T3 and T4 the sound; in a tall window, buttons under the list; also MENU |
 | Sequencer | the sequencer key; SHIFT for its chooser | the same |
 | Sampling | the input key (microphone) | the same; SHIFT then it lists WAV files (on the hardware it opens the input screen, as here on the vocoder and the input processor) |
 | Help | the help key; with another key, help on that key; SHIFT then help opens the built-in guide | the help key, and with help on any press says what that control does and does nothing; SHIFT then help opens MENU, as does the square key beside the volume knob |
@@ -283,6 +284,28 @@ Test: `walk_channels_out.rs` `give_each_track_a_pair_of_its_own_and_come_back`. 
 
 Proven: the choice on the display is what the output carries; `channels_out.rs` reads the
 channels back.
+
+## Keep sounds in folders of your own
+
+Tests in `walk_folders.rs`: `make_a_folder_fill_it_and_empty_it_again` by the keys, and
+`the_same_by_tapping_where_the_list_covers_the_keys` in a tall window. Pictures:
+`walk-folders-hardware` and `walk-folders-studio`.
+
+1. SHIFT, then sound key 1. The first encoder turns through the folders, the saved sounds and the
+   engines; the second picks a sound.
+2. Pick a starting sound and press LIFT. SHIFT then T1, type a name, Done: the list shows the new
+   folder, empty.
+3. DROP puts a copy in it, and key 1 loads it. Dropped twice, the second copy takes the next free
+   number, and the app says so.
+4. SHIFT, key 1: the list opens on that folder. T3 names the sound, and the key that holds it
+   follows. T4, then T4 again, deletes it; the key keeps playing what it has.
+5. T2, then T2 again, deletes the folder. One with anything in it stays, and the app says what it
+   holds.
+
+Sounds saved before there were folders stay where they were, under "Saved sounds". Folders are
+plain folders inside `sounds` in the data folder, so files can also be moved there by hand. What
+else can go wrong (a folder removed outside the app, one that does not allow changes, a file that
+cannot be read) is in `sound_folders.rs`, and the files themselves in reel-core's `folders.rs`.
 
 ## 9. Quit and come back
 

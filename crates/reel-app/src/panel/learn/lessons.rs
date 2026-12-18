@@ -107,7 +107,7 @@ const CHOOSE: &[Step] = &[
         "The sound list",
     ),
     s(
-        "Turn blue to another sound, then press key 3 again to load it",
+        "Turn blue to another engine, or {1} to another sound, then press key 3 again to load it",
         &[Control::Encoder(0), Control::Sound(2)],
         |m, _| m.overlay.is_none() && m.bank().selected() == 2,
         "Key 3 holds it now",

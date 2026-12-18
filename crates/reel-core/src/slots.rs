@@ -3,7 +3,7 @@ use crate::sound::{Sound, clean_name, swapped_env};
 use crate::stamp::Stamp;
 use reel_dsp::measure::demo_settings;
 use reel_dsp::{Env, Kind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const SLOTS: usize = 8;
 
@@ -146,6 +146,30 @@ impl Bank {
         let name = clean_name(name).ok_or(PresetError::BadName)?;
         self.get(i)?.sound.name = name;
         Ok(())
+    }
+
+    /// The saved file `from`, or the folder of that path, is now `to`: slots that came from it
+    /// follow, under the sound's new name if it has one.
+    pub fn moved(&mut self, from: &Path, to: &Path, name: Option<&str>) {
+        for s in &mut self.slots {
+            let Some(rest) = s.file.as_ref().and_then(|f| f.strip_prefix(from).ok()) else { continue };
+            s.file = Some(if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) });
+            if let Some(n) = name {
+                if s.sound.name == s.saved.name {
+                    s.sound.name = n.into();
+                }
+                s.saved.name = n.into();
+            }
+        }
+    }
+
+    /// The saved file `file` was deleted: slots that came from it keep the sound, and the next
+    /// save makes a new file. Returns those slots.
+    pub fn forget(&mut self, file: &Path) -> Vec<usize> {
+        let from = |s: &Slot| s.file.as_deref() == Some(file);
+        let out = (0..SLOTS).filter(|i| from(&self.slots[*i])).collect();
+        self.slots.iter_mut().filter(|s| from(s)).for_each(|s| s.file = None);
+        out
     }
 
     /// Saves slot `i` to `presets`. With a name, the sound is renamed first; without one, it is

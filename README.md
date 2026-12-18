@@ -116,7 +116,7 @@ Everything is kept as you go: quit, and the next start opens the same tape, mix 
 | | | |
 | --- | --- | --- |
 | <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Fourteen engines**: four-operator FM, a plucked or bowed string, phase distortion, two spread waves through a resonant filter, up to six stacked waves, a wave shaper, a pulse pair, a coarse spectral wave, bit patterns that differ on every machine, two layers with an envelope each, noisy detuned saws, a channel vocoder an input processor with a tuner for a microphone or an instrument, and two-oscillator drums; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive, gated space, dynamic low-pass, coil reverb, feedback plate, dual filter, voice codec, sideband delay, phaser, bit reducer; value, tremolo, velocity, a follower of the input, the envelope or the main out, a randomiser, four MIDI controllers |
-| <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Samplers and drums**: a chromatic sampler, a drum sampler that puts each hit on its own key with its own pan, fade and gain, and two-tone drums with a sound made for every key; a kit browser by engine | <img src="assets/features/sequencer.png" width="260" alt="Sequencer chooser"><br>**Sequencers and tempo**: a note loop, a step grid, an arpeggiator, a note latch, paired loops, a drawn line and bouncing notes, tap tempo, metronome, MIDI clock the tape can follow, click sync out, beats nudged by ear | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
+| <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Samplers and drums**: a chromatic sampler, a drum sampler that puts each hit on its own key with its own pan, fade and gain, and two-tone drums with a sound made for every key; a kit browser by engine, and your own folders for kits and sounds | <img src="assets/features/sequencer.png" width="260" alt="Sequencer chooser"><br>**Sequencers and tempo**: a note loop, a step grid, an arpeggiator, a note latch, paired loops, a drawn line and bouncing notes, tap tempo, metronome, MIDI clock the tape can follow, click sync out, beats nudged by ear | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
 | <img src="assets/features/help.png" width="260" alt="Help"><br>**Help on the panel**: hold the speech-bubble key to see every key's name and what each encoder does | <img src="assets/features/menu.png" width="260" alt="MENU"><br>**MENU**: every task in words, with the press that does it on the panel | <img src="assets/features/studio.png" width="260" alt="Studio look"><br>**Studio look**: the other look, and the only one in the build for sale |
 
 The tape is four stereo tracks of six minutes at 44.1 kHz in 32-bit float. Speed changes any
@@ -138,6 +138,7 @@ tape holds them.
 | Volume | drag or scroll the knob by the speaker | drag the knob | [ and ] | |
 | Modes, T1-T4 | click | tap | Alt (Option) with 1-4 modes, 5-8 T1-T4, 9 sequencer; also F5-F8 and F1-F4 | CC 93 picks synth or drum |
 | Keys 1-8 | click; hold 2 s to save the sound | tap; hold to save | 1 to 8 | |
+| Folders of sounds | SHIFT then a key 1-8, then SHIFT and T1 for a new folder, LIFT and DROP to copy, T1 to T4 to name and delete | the same; buttons under the list in a tall window | the same keys; also MENU | |
 | Record, play, stop | click | tap | R, Space, and the panel keys | |
 | Lift, drop, split | click | tap | Up and Down (or 9 and 0), and - | |
 | Rewind, fast-forward, octave | the arrow keys, held or tapped | the same | Left and Right, or Z and X | |
@@ -170,7 +171,10 @@ What works as written:
   here yet: record pan. Unclear in the guide: what REC alone does, and
   whether undo is the tape key or SHIFT with the arrows (the tape key here).
 - **The keys and the synth** (pages 5 to 22): the mode keys, T1 to T4 in each mode, the encoders
-  and their colours, keys 1 to 8 and their list with SHIFT, holding a key to save, the engine
+  and their colours, keys 1 to 8 and their list with SHIFT, holding a key to save, folders
+  for saved sounds in that list (SHIFT then T1 makes one, LIFT then DROP copies a sound into it;
+  the guide leaves open which of T1 to T4 renames or deletes what, so here T1 names and T2 deletes
+  the folder, T3 names and T4 deletes the sound), the engine
   chooser (SHIFT then T1, blue, T1), the envelope and SHIFT for the play settings, and the
   engines that are built (FM, phase, string, dual wave, wave stack,
   wave shaper, pulse pair, spectral wave, bit pattern, two-layer, noisy saws, channel vocoder, input processor, sampler) with their

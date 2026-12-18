@@ -1,4 +1,4 @@
-use super::lists::{self, Choice};
+use super::lists;
 use super::params::{Param, engine_label};
 use super::screens::{self, Slot};
 use super::takeover::{Knob, Takeover};
@@ -63,7 +63,6 @@ pub struct Model {
     pub now: f64,
     changed_at: Option<f64>,
     pub dirs: Option<Dirs>,
-    pub(super) choices: Vec<Choice>,
     /// The highlight of the open list was put there by a hand, not by opening the list.
     pub(super) list_touched: bool,
     pub(super) devices: DeviceLists,
@@ -94,7 +93,7 @@ pub struct Model {
     pub(super) sent_tones: [Option<reel_dsp::two_tone::Tone>; reel_dsp::sampler::SLICES],
     /// A lifted sound of one key, for DROP.
     pub tone_clip: Option<reel_dsp::two_tone::Tone>,
-    pub(super) kits: super::kits::Kits,
+    pub(super) sound_list: super::sound_list::SoundList,
     /// The sampler point the picture is zoomed on; for drums also 0, the pitch turned finely.
     pub zoom: Option<usize>,
     /// The drum sampler's second screen shows the envelope a follower hears, not the shaper.
@@ -144,7 +143,6 @@ impl Model {
             now: 0.0,
             changed_at: None,
             dirs: None,
-            choices: Vec::new(),
             list_touched: false,
             devices: DeviceLists::default(),
             knobs: [Knob::default(); 4],
@@ -167,7 +165,7 @@ impl Model {
             clip: None,
             sent_tones: [None; reel_dsp::sampler::SLICES],
             tone_clip: None,
-            kits: Default::default(),
+            sound_list: Default::default(),
             zoom: None,
             hit_envelope: false,
             sampling: None,
@@ -373,6 +371,7 @@ impl Model {
             Control::Encoder(i) => lists::encoder_press(self, i, shift),
             Control::Menu => lists::toggle_menu(self),
             Control::Back => lists::back(self),
+            Control::Lift | Control::Drop if super::folders::lift_drop(self, c == Control::Lift) => {}
             Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}
             Control::Lift | Control::Drop if super::two_tone::lift_drop(self, c == Control::Lift) => {}
             Control::Lift | Control::Drop if super::onto_tape::in_sound_mode(self, c == Control::Lift) => {}
@@ -478,7 +477,7 @@ impl Model {
     }
 
     fn t_key(&mut self, i: usize, shift: bool) {
-        if lists::t_confirms(self, i) || super::com::t_key(self, i) {
+        if super::folders::t_key(self, i, shift) || lists::t_confirms(self, i) || super::com::t_key(self, i) {
             return;
         }
         if self.mode == Mode::Tape || self.tape.erasing {
@@ -552,7 +551,7 @@ impl Model {
             return;
         }
         if shift {
-            lists::open_sounds(self, i);
+            super::sound_list::open(self, i);
             return;
         }
         self.overlay = None;

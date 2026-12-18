@@ -19,6 +19,7 @@ pub enum Cmd {
     EffectToggle,
     ModulatorToggle,
     SoundChooser,
+    SoundFolders,
     Save,
     SaveNamed,
     Revert,
@@ -103,6 +104,7 @@ impl Cmd {
             Cmd::EffectToggle,
             Cmd::ModulatorToggle,
             Cmd::SoundChooser,
+            Cmd::SoundFolders,
             Cmd::Save,
             Cmd::SaveNamed,
             Cmd::Revert,
@@ -194,6 +196,8 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         out.push((Cmd::Save, row("Save this sound", &format!("hold key {n} for 2 s"))));
         out.push((Cmd::SaveNamed, row("Name and save this sound", "MENU, then type")));
         out.push((Cmd::SoundChooser, row(&format!("Load another sound into {n}"), &format!("SHIFT then {n}"))));
+        let keys = format!("SHIFT then {n}, then T1 to T4");
+        out.push((Cmd::SoundFolders, row("Folders of sounds: make, copy into, rename, delete", &keys)));
         out.push((Cmd::Randomise, row("Random engine, effect and modulator values", "MENU only")));
     }
     if m.mode == Mode::Tape {
@@ -372,7 +376,11 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::ModulatorToggle => toggle(m, 3),
         Cmd::SoundChooser => {
             let slot = m.bank().selected();
-            lists::open_sounds(m, slot);
+            super::sound_list::open(m, slot);
+        }
+        Cmd::SoundFolders => {
+            let slot = m.bank().selected();
+            super::sound_list::open_folders(m, slot);
         }
         Cmd::Save => {
             let i = m.bank().selected();

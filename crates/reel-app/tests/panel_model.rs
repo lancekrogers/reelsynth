@@ -243,8 +243,12 @@ fn the_sound_chooser_loads_a_whole_sound_into_the_key() {
     press(&mut m, Control::Shift);
     press(&mut m, Control::Sound(0));
     assert!(matches!(m.overlay, Some(Overlay::Choose { what: Chooser::Sound { slot: 0 }, .. })));
-    let rows = View::of(&m).list.unwrap().rows;
-    let i = rows.iter().position(|r| r.label == "bright pluck").unwrap();
+    let rows = |m: &Model| View::of(m).list.unwrap().rows;
+    m.act(Action::Turn { encoder: 0, steps: -50 });
+    while !rows(&m)[0].detail.starts_with("String") {
+        m.act(Action::Turn { encoder: 0, steps: 1 });
+    }
+    let i = rows(&m).iter().position(|r| r.label == "bright pluck").unwrap();
     m.act(Action::Row(reel_app::panel::RowAction::Tap(i)));
     assert_eq!(m.sound().name, "soft sine", "the first tap only highlights");
     m.act(Action::Row(reel_app::panel::RowAction::Tap(i)));
