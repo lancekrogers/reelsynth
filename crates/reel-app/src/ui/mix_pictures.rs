@@ -40,14 +40,48 @@ pub fn draw(p: &Painter, r: Rect, v: &MixerView, unit: f32, t: f32) {
         return path(p, r, stages, unit);
     }
     match v.page {
-        0 => strips(p, r, v, unit),
+        0 if super::paint::hardware() => strips(p, r, v, unit),
+        0 => studio_strips(p, r, v, unit),
         1 => eq(p, r, v, unit),
         2 => super::module_pictures::effect(p, r, &v.fx, t),
         _ => master(p, r, v, unit),
     }
 }
 
+/// The hardware layout's strips: a needle meter, the pan and the level as a number.
 fn strips(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
+    let r = r.shrink(6.0);
+    let name_h = unit * 0.9;
+    let w = r.width() / 5.0;
+    for (i, s) in v.strips.iter().enumerate() {
+        let col = if s.mute { DIM } else { hue(Hue::ALL[i]) };
+        let x0 = r.left() + w * i as f32;
+        let cell = Rect::from_min_max(pos2(x0 + w * 0.06, r.top()), pos2(x0 + w * 0.94, r.bottom() - name_h));
+        let dial = Rect::from_min_max(cell.min, pos2(cell.right(), cell.top() + cell.height() * 0.42));
+        needle(p, dial, s.meter, col, i);
+        let pan_y = dial.bottom() + cell.height() * 0.12;
+        let font = small(unit);
+        p.text(pos2(cell.left() + w * 0.12, pan_y), Align2::LEFT_CENTER, "L", font.clone(), DIM);
+        p.text(pos2(cell.right() - w * 0.12, pan_y), Align2::RIGHT_CENTER, "R", font, DIM);
+        let pan_x = cell.center().x + s.pan * w * 0.24;
+        p.circle_filled(pos2(pan_x, pan_y), unit * 0.18, col);
+        let num_h = (cell.bottom() - pan_y - unit * 0.4).min(w * 0.55).max(unit * 0.6);
+        let number = format!("{:02.0}", s.level.clamp(0.0, MAX_LEVEL));
+        p.text(pos2(cell.center().x, cell.bottom()), Align2::CENTER_BOTTOM, number, FontId::proportional(num_h), col);
+        let label = if s.mute { format!("{} muted", i + 1) } else { format!("{} {}", i + 1, s.name) };
+        let at = pos2(x0 + w * 0.5, r.bottom());
+        let c = if s.mute { ARMED } else { TEXT };
+        let mut job = egui::text::LayoutJob::simple_singleline(label, small(unit), c);
+        job.wrap =
+            egui::text::TextWrapping { max_width: w * 0.96, max_rows: 1, break_anywhere: true, ..Default::default() };
+        let text = p.layout_job(job);
+        p.galley(at - vec2(text.size().x / 2.0, text.size().y), text, c);
+    }
+    out_meters(p, Rect::from_min_max(pos2(r.left() + w * 4.0, r.top() + name_h), r.max), v, unit);
+}
+
+/// The studio look's strips: a bar meter and a fader per track.
+fn studio_strips(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
     let r = r.shrink(6.0);
     let name_h = unit * 0.9;
     let w = r.width() / 5.0;
@@ -78,6 +112,38 @@ fn strips(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
         p.galley(at - vec2(text.size().x / 2.0, text.size().y), text, c);
     }
     out_meters(p, Rect::from_min_max(pos2(r.left() + w * 4.0, r.top() + name_h), r.max), v, unit);
+}
+
+/// The needle's swing either side of straight up, in radians.
+const SWING: f32 = 0.9;
+
+/// A needle meter: a scale on an arc, red past 0 dB, and a needle from a pivot under it that
+/// rests at the left end when the track is silent and swings with its level.
+fn needle(p: &Painter, r: Rect, peak: f32, col: Color32, track: usize) {
+    let rad = (r.height() * 0.95).min(r.width() * 0.5);
+    let pivot = pos2(r.center().x, r.top() + rad * 1.02);
+    let at = |frac: f32, len: f32| {
+        let a = -SWING + 2.0 * SWING * frac;
+        pivot + vec2(a.sin(), -a.cos()) * len
+    };
+    let zero = meter_frac(1.0);
+    let arc = |from: f32, to: f32| (0..=16).map(|k| at(from + (to - from) * k as f32 / 16.0, rad * 0.9)).collect();
+    p.add(Shape::line(arc(0.0, zero), Stroke::new(1.0, TEXT.gamma_multiply(0.7))));
+    p.add(Shape::line(arc(zero, 1.0), Stroke::new(2.0, WARN)));
+    for k in 0..=6 {
+        let f = k as f32 / 6.0;
+        p.line_segment([at(f, rad * 0.9), at(f, rad * 0.78)], Stroke::new(1.0, TEXT.gamma_multiply(0.6)));
+    }
+    p.text(
+        at(0.5, rad * 0.55),
+        Align2::CENTER_CENTER,
+        format!("{}", track + 1),
+        FontId::proportional((rad * 0.3).max(6.0)),
+        DIM,
+    );
+    let f = meter_frac(peak);
+    let c = if peak >= 1.0 { WARN } else { col };
+    p.line_segment([pivot, at(f, rad * 0.95)], Stroke::new(1.5, c));
 }
 
 fn out_meters(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
