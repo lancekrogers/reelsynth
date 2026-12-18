@@ -133,7 +133,7 @@ pub fn render() -> Vec<Listen> {
             EffectKind::SplitCompressor => {
                 "the low end of each note hits first then sits down, denser than the dry file; the highs as they were"
             }
-            EffectKind::CoilReverb => "a springy, metallic ring after each note, each return a falling chirp",
+            EffectKind::CoilReverb => "a bouncing, metallic ring after each note, each return a falling chirp",
         };
         add(&format!("fx_{}.wav", kind.id()), what, play(&mut Instrument::with_sound(RATE as f32, &s), &notes, 5.0));
     }

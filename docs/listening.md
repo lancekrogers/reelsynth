@@ -21,7 +21,7 @@ Both render offline and open no device. Every file comes from the code the app p
 | `fx_reverb.wav` | A room around the notes, and a tail of about two seconds after the chord | |
 | `fx_low-pass-drive.wav` | Darker and thicker than the dry file, with grit on the chord | |
 | `fx_split-compressor.wav` | The low end of each note hits first then sits down, denser than the dry file; the highs as they were | |
-| `fx_coil-reverb.wav` | A springy, metallic ring after each note, each return a falling chirp | |
+| `fx_coil-reverb.wav` | A bouncing, metallic ring after each note, each return a falling chirp | |
 | `mod_value.wav` | The engine value it is set to move, swept slowly and evenly | |
 | `mod_tremolo.wav` | The level pulsing steadily on every note | |
 | `mod_velocity.wav` | Each note played soft, then hard. The hard one moves its value further | |
