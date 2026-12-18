@@ -39,6 +39,13 @@ pub enum Cmd {
     MoveLoop,
     Tapes,
     LiftAll,
+    MergeDrop,
+    Resample,
+    Grid,
+    MarkerBack,
+    MarkerOn,
+    ChopLength,
+    ClearMemory(usize),
     SeqChooser,
     Tempo,
     Sample,
@@ -55,7 +62,7 @@ pub enum Cmd {
     Learn,
 }
 
-const TAPE_CONTROLS: [Control; 15] = [
+const TAPE_CONTROLS: [Control; 18] = [
     Control::Rec,
     Control::Play,
     Control::Stop,
@@ -71,6 +78,9 @@ const TAPE_CONTROLS: [Control; 15] = [
     Control::Sound(2),
     Control::Sound(3),
     Control::Sound(4),
+    Control::Sound(5),
+    Control::Sound(6),
+    Control::Sound(7),
 ];
 
 impl Cmd {
@@ -109,6 +119,14 @@ impl Cmd {
             Cmd::MoveLoop,
             Cmd::Tapes,
             Cmd::LiftAll,
+            Cmd::MergeDrop,
+            Cmd::Resample,
+            Cmd::Grid,
+            Cmd::MarkerBack,
+            Cmd::MarkerOn,
+            Cmd::ChopLength,
+            Cmd::ClearMemory(0),
+            Cmd::ClearMemory(1),
             Cmd::SeqChooser,
             Cmd::Tempo,
             Cmd::Sample,
@@ -236,6 +254,7 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         out.push((Cmd::MasterEffectChooser, row("Choose the master effect", "SHIFT then T3 on its page")));
         let fx = if m.mixer.mix.fx.on { "off" } else { "on" };
         out.push((Cmd::MasterEffectToggle, row(&format!("Turn the master effect {fx}"), "T3 on its page")));
+        trick_entries(m, &mut out);
         out.push((Cmd::SoundPath, row("Show the sound path", "SHIFT then MIXER, or Shift+F8")));
         out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
         out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
@@ -367,6 +386,13 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::MoveLoop => shifted(m, Control::OctaveUp),
         Cmd::Tapes => super::browser::open(m),
         Cmd::LiftAll => shifted(m, Control::Lift),
+        Cmd::MergeDrop => shifted(m, Control::Drop),
+        Cmd::Resample => super::onto_tape::resample(m),
+        Cmd::Grid => shifted(m, Control::Stop),
+        Cmd::MarkerBack => shifted(m, Control::OctaveDown),
+        Cmd::MarkerOn => shifted(m, Control::OctaveUp),
+        Cmd::ChopLength => shifted(m, Control::Sound(5)),
+        Cmd::ClearMemory(i) => shifted(m, Control::Sound(super::memories::FIRST_KEY + i)),
         Cmd::Mixdowns => super::mixdown::open(m),
         Cmd::BounceExport => super::export::open(m, super::export::What::Bounce),
         Cmd::ExportTracks => super::export::open(m, super::export::What::Tracks),
@@ -392,6 +418,7 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::Tape(Control::Undo), row(&undo, "TAPE then <<, or Ctrl+Z")));
     let redo = m.tape.redo_name().unwrap_or_else(|| "Redo (nothing to redo)".into());
     out.push((Cmd::Tape(Control::Redo), row(&redo, "TAPE then >>, or Ctrl+Shift+Z")));
+    out.push((Cmd::Resample, row(&format!("Resample everything heard onto track {t}"), "MENU only, then PLAY")));
     out.push((Cmd::RecStill, row("Record with the reels still, moved by blue", "MENU only")));
     out.push((Cmd::PlayBackwards, row("Play the tape backwards", "SHIFT then PLAY")));
     let count = if m.tape.count_in { "on" } else { "off" };
@@ -401,6 +428,10 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::Forward, row("Wind forward (tap to keep going)", "FWD >>, or Right or X")));
     out.push((Cmd::Tape(Control::ToStart), row("Go to the start", "STOP then <<, or Home")));
     out.push((Cmd::Tape(Control::ToEnd), row("Go to the end of the last take", "STOP then >>, or End")));
+    let grid = super::grid::name(m);
+    out.push((Cmd::MarkerBack, row("Back to the beat marker before", "SHIFT then << (loop off)")));
+    out.push((Cmd::MarkerOn, row("On to the next beat marker", "SHIFT then >> (loop off)")));
+    out.push((Cmd::Grid, row(&format!("Beat markers: {grid} apart; finer"), "SHIFT then STOP")));
     h(out, &format!("Edit track {t}"));
     for (i, page) in m.mode.pages().iter().enumerate() {
         out.push((Cmd::Page(i), row(&format!("Work on {page}"), &format!("T{}, or F{}", i + 1, i + 1))));
@@ -414,8 +445,9 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
         "Lift the takes under the head on all tracks"
     };
     out.push((Cmd::LiftAll, row(all, "SHIFT then LIFT")));
-    let what = super::tape::lifted_words(&m.tape.tape);
+    let what = super::onto_tape::words(m);
     out.push((Cmd::Tape(Control::Drop), row(&format!("Drop at the head ({what})"), "DROP, or 0")));
+    out.push((Cmd::MergeDrop, row(&format!("Drop all that is lifted merged onto track {t}"), "SHIFT then DROP")));
     out.push((Cmd::Tape(Control::Split), row("Split the take at the head", "SPLIT, or -")));
     out.push((Cmd::Join, row("Join the take with the next one", "SHIFT then SPLIT")));
     out.push((Cmd::Slide, row("Slide the take under the head", "SHIFT and turn blue")));
@@ -429,6 +461,20 @@ fn tape_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
     out.push((Cmd::MoveLoop, row("Move the loop ahead by its length", "SHIFT then << or >>")));
     out.push((Cmd::Tape(Control::Sound(3)), row("Break: silence the tape, keep time", "hold key 4, or tap it")));
     out.push((Cmd::Tape(Control::Sound(4)), row("Reverse while held", "hold key 5, or tap it")));
+    trick_entries(m, out);
+}
+
+/// The chop and the memories, which tape and mixer mode share.
+fn trick_entries(m: &Model, out: &mut Vec<(Cmd, ListRow)>) {
+    let chop = format!("Chop: repeat {} of the tape in time", super::chop::name(m));
+    out.push((Cmd::Tape(Control::Sound(5)), row(&chop, "hold key 6, or tap it")));
+    out.push((Cmd::ChopLength, row("Change the chop's length", "SHIFT then 6")));
+    for i in 0..super::memories::COUNT {
+        let (n, key) = (i + 1, super::memories::FIRST_KEY + i);
+        let what = format!("Memory {n}: {}", super::memories::contents(m, i));
+        out.push((Cmd::Tape(Control::Sound(key)), row(&what, &format!("hold key {}, or tap it", key + 1))));
+        out.push((Cmd::ClearMemory(i), row(&format!("Clear memory {n}"), &format!("SHIFT then {}", key + 1))));
+    }
 }
 
 /// Goes to mixer `page`, then presses SHIFT + T(`shifted`), or T3 again for the effect.

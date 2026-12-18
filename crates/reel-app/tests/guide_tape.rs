@@ -247,3 +247,111 @@ fn tape_shift_and_tape_open_the_tapes() {
     shifted(&mut g, Control::Mode(Mode::Tape));
     assert!(g.status().starts_with("Tapes"), "{}", g.status());
 }
+
+fn lit(g: &Glue, key: usize) -> reel_app::panel::Light {
+    g.view().light(Control::Sound(key))
+}
+
+#[test]
+fn tape_key_6_chops_while_held() {
+    let mut g = g("gt-chop");
+    take(&mut g, 1.5);
+    g.press(Control::OctaveDown);
+    g.seconds(0.1);
+    g.press(Control::Play);
+    g.seconds(0.2);
+    let at = g.control(Control::Sound(5));
+    g.mouse_down(at);
+    g.seconds(0.6);
+    assert!(g.app.panel.model.tape.live.chop, "{}", g.status());
+    g.mouse_up(at);
+    g.seconds(0.1);
+    assert!(!g.app.panel.model.tape.live.chop, "let go, the tape is heard again");
+}
+
+#[test]
+fn tape_keys_7_and_8_memorize_encoders_turned_while_held() {
+    let mut g = g("gt-memories");
+    for (key, steps) in [(6, -12), (7, 12)] {
+        g.press(Control::Sound(key));
+        g.turn_drag(2, steps);
+        g.press(Control::Sound(key));
+        assert_eq!(g.app.panel.model.tape.speed, 1.0, "{}", g.status());
+    }
+    let at = g.control(Control::Sound(6));
+    g.mouse_down(at);
+    g.seconds(0.5);
+    let shown = g.view().encoders[2].value.clone();
+    assert_eq!(shown, "84%", "held, memory 1 is back");
+    g.mouse_up(at);
+    assert_eq!(g.view().encoders[2].value, "100%");
+    assert_eq!(lit(&g, 6), reel_app::panel::Light::Off);
+}
+
+#[test]
+fn tape_shift_and_stop_step_the_grid_and_shift_and_the_arrows_jump_on_it() {
+    let mut g = g("gt-grid");
+    let bar = 2.0 * reel_tape::RATE as f64;
+    shifted(&mut g, Control::OctaveUp);
+    g.seconds(0.1);
+    assert_eq!(head(&g), bar, "{}", g.status());
+    for word in ["1/2", "1/4", "1/8"] {
+        shifted(&mut g, Control::Stop);
+        assert!(g.status().contains(word), "{}", g.status());
+    }
+    shifted(&mut g, Control::OctaveUp);
+    g.seconds(0.1);
+    assert_eq!(head(&g), bar * 1.125);
+    shifted(&mut g, Control::OctaveDown);
+    g.seconds(0.1);
+    assert_eq!(head(&g), bar);
+    shifted(&mut g, Control::Stop);
+    assert!(g.status().contains("1 bar"), "{}", g.status());
+}
+
+#[test]
+fn tape_shift_and_drop_merge_onto_one_track() {
+    let mut g = g("gt-merge");
+    for t in [0, 1] {
+        g.press(Control::T(t));
+        g.press(Control::Stop);
+        g.press(Control::OctaveDown);
+        g.seconds(0.1);
+        take(&mut g, 0.5);
+    }
+    g.press(Control::Stop);
+    g.press(Control::OctaveDown);
+    g.seconds(0.1);
+    shifted(&mut g, Control::Lift);
+    shifted(&mut g, Control::Drop);
+    let tracks = &g.app.panel.model.tape.tape.tracks;
+    assert_eq!((tracks[0].takes.len(), tracks[1].takes.len()), (0, 1), "{}", g.status());
+}
+
+/// The output key, then T4 records, T2 completes, T3 turns to the other side and T1 plays.
+#[test]
+fn output_t_keys_record_complete_switch_sides_and_play() {
+    let mut g = g("gt-output");
+    for side in [0, 1] {
+        g.press(Control::Output);
+        if side == 1 {
+            g.press(Control::T(2));
+        }
+        assert_eq!(g.app.panel.model.mixdown.slot, side);
+        g.press(Control::T(3));
+        assert!(g.app.panel.model.mixdown.recording, "{}", g.status());
+        g.press(Control::Play);
+        g.seconds(0.4);
+        g.press(Control::Output);
+        g.press(Control::T(1));
+        g.seconds(0.3);
+        assert!(g.status().contains("stored"), "{}", g.status());
+        let close = g.layout().sheet_close.center();
+        g.click(close);
+        g.press(Control::Stop);
+    }
+    g.press(Control::Output);
+    g.press(Control::T(0));
+    g.seconds(0.1);
+    assert!(g.app.panel.model.mixdown.playing, "{}", g.status());
+}

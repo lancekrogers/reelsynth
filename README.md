@@ -57,7 +57,7 @@ lessons** or **Not now**. They are also the first row of MENU, and F12 opens the
 | 5. Tape tricks: speed, reverse, loop | Tape | 9 |
 | 6. Lift, drop and split | Tape | 7 |
 | 7. The mixer and master | Mixer | 8 |
-| 8. Mix down and export | Output | 6 |
+| 8. Mix down and export | Output | 7 |
 
 - Each step is one sentence on the line at the top, and the keys or encoders it needs pulse.
   The step is done when the app sees it happen (a take on the track, the tape looping, the

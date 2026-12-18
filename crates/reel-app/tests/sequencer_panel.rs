@@ -158,22 +158,23 @@ fn saved_text_that_does_not_parse_is_ignored_not_trusted() {
 }
 
 #[test]
-fn bars_are_marked_on_the_tape_when_the_tempo_follows_it() {
+fn bars_are_marked_on_the_tape_unless_a_midi_clock_sets_the_tempo() {
     let tmp = TempDir::new("seq-bars");
     let host = FakeHost::with(lists());
     let mut p = open(&tmp, &host);
     let m = &mut p.model;
     press(m, Control::Mode(Mode::Tape));
-    assert!(reel_app::panel::tape::picture(m).bars.is_empty(), "free tempo: no bars");
-    press(m, Control::Tempo);
-    m.act(Action::Turn { encoder: 2, steps: 1 });
-    assert!(m.tempo.follows_tape);
-    press(m, Control::Mode(Mode::Tape));
-    let bars = reel_app::panel::tape::picture(m).bars;
+    let marks = reel_app::panel::tape::picture(m).marks;
+    assert!(marks.iter().all(|k| k.1), "a bar apart at first: {marks:?}");
+    let bars: Vec<f32> = marks.iter().map(|k| k.0).collect();
     let span = 20.0;
     let want = (span / 2.0) as usize;
     assert!(bars.len() == want || bars.len() == want + 1, "two-second bars at 120 BPM over {span} s: {bars:?}");
     assert!((bars[1] - bars[0] - 0.1).abs() < 1e-4);
+    m.tempo.follows_tape = true;
+    assert_eq!(reel_app::panel::tape::picture(m).marks, marks);
+    m.tempo.midi_clock = true;
+    assert!(reel_app::panel::tape::picture(m).marks.is_empty());
 }
 
 #[test]

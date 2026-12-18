@@ -2,16 +2,19 @@
 //! lists. Nothing here draws or opens a device.
 
 pub mod browser;
+pub mod chop;
 mod coach;
 mod controllers;
 pub mod ease;
 pub mod export;
+pub mod grid;
 mod hardware;
 mod hits;
 pub mod intake;
 mod kits;
 pub mod learn;
 mod lists;
+pub mod memories;
 mod menu;
 mod midi;
 pub mod mixdown;
@@ -20,6 +23,7 @@ mod model;
 pub mod modulators;
 mod modules;
 pub mod naming;
+pub mod onto_tape;
 mod oscillators;
 mod params;
 pub mod record;

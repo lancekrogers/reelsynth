@@ -37,6 +37,12 @@ pub struct Clock {
     pub tape_grid: bool,
 }
 
+/// Tape frames per beat at `bpm`: the beat lines the tape's markers, the metronome and the chop
+/// share.
+pub fn tape_beat(bpm: f64) -> f64 {
+    60.0 / bpm.clamp(SLOWEST_BPM, FASTEST_BPM) * reel_tape::RATE as f64
+}
+
 impl Clock {
     pub fn new(rate: f32) -> Clock {
         Clock {
@@ -175,13 +181,19 @@ impl Clock {
 
     /// Tape frames per beat at the tempo set: the beat the tape's bar lines are drawn with.
     pub fn tape_beat(&self) -> f64 {
-        60.0 / self.bpm.clamp(SLOWEST_BPM, FASTEST_BPM) * reel_tape::RATE as f64
+        tape_beat(self.bpm)
     }
 
-    /// Tape frames per beat as heard: the tape's own lines, or under MIDI clock what its tempo
-    /// `bpm` comes to at the tape's `speed`.
-    pub fn tape_lines(&self, bpm: f64, speed: f64) -> f64 {
-        if self.midi_clock { 60.0 / bpm * reel_tape::RATE as f64 * speed.abs() } else { self.tape_beat() }
+    /// Tape frames that pass in a beat of the tempo in use, `bpm`, at the tape's `speed`, and
+    /// whether those beats are the tape's beat lines. They are not under MIDI clock, nor when a
+    /// tempo that does not follow the tape meets another speed.
+    pub fn heard_beat(&self, bpm: f64, speed: f64) -> (f64, bool) {
+        let speed = speed.abs();
+        if !self.midi_clock && (self.follows_tape || speed == 1.0) {
+            (self.tape_beat(), true)
+        } else {
+            (60.0 / bpm * reel_tape::RATE as f64 * speed, false)
+        }
     }
 
     /// Mixes the click into `out` on each beat of the tape's grid the head crosses, frame `k`

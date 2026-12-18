@@ -53,7 +53,7 @@ impl Model {
             if let Some(now) = super::mixer::position(self, i, shift)
                 && let Some(v) = self.knobs[i].moved(mode, now, to)
             {
-                super::mixer::set_position(self, i, v, shift);
+                super::memories::turned(self, |m| super::mixer::set_position(m, i, v, shift));
             }
             return;
         }

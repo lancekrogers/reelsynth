@@ -267,11 +267,13 @@ pub fn key(m: &mut Model, note: u8) {
 
 /// LIFT and DROP on a drum sampler's slice screen copy the selected slice: true when handled.
 pub fn lift_drop(m: &mut Model, lift: bool) -> bool {
-    if !(m.mode.has_sounds() && m.sound().engine == Kind::Drums && m.page() == 0) {
+    if !(m.mode.has_sounds() && m.sound().engine == Kind::Drums && m.page() == 0) || !lift && super::onto_tape::waits(m)
+    {
         return false;
     }
     let k = m.slice;
     if lift {
+        m.tone_clip = None;
         m.clip = Some(m.sound().slices[k]);
         m.status = format!("Slice of {} lifted: tap another key, then DROP", key_name(m, k));
         return true;

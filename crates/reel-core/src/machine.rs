@@ -299,7 +299,8 @@ impl Render for Machine {
             for (k, f) in self.keys[..frames].iter_mut().zip(live.as_chunks::<2>().0) {
                 *k = [f[0], f[1]];
             }
-            self.tape.set_beat(self.clock.tape_lines(self.tempo_sent, self.tape.speed()), !self.clock.midi_clock);
+            let (beat, on_lines) = self.clock.heard_beat(self.tempo_sent, self.tape.speed());
+            self.tape.set_beat(beat, on_lines);
             self.tape.process_apart(&self.keys[..frames], &mut self.mixed[..frames], Some(&mut self.clicks[..frames]));
             self.mix_shared.note_tracks(self.tape.take_peaks());
             self.mix_shared.note_sample_head(self.instrument.sample_head());
