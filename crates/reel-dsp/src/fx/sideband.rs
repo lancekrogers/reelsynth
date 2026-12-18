@@ -27,7 +27,7 @@ pub fn sideband_feedback(x: f32) -> f32 {
 }
 
 /// Two chains of all-pass stages whose outputs are a quarter turn apart from 20 Hz to nearly
-/// half the rate (Olli Niemitalo's published coefficients).
+/// half the rate.
 const CHAINS: [[f32; 4]; 2] =
     [[0.692_387_8, 0.936_065_4, 0.988_229_5, 0.998_748_8], [0.402_192_1, 0.856_171_1, 0.972_291, 0.995_288_5]];
 

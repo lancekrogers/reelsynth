@@ -68,7 +68,7 @@ impl Reducer {
             model: 0,
             cuts: [Cut::default(); 2],
             filters: Default::default(),
-            ranges: [Range::new(rate), Range::new(rate)],
+            ranges: [Range::new(1.0, rate), Range::new(1.0, rate)],
             held: [0.0; 2],
             mix: Smooth::new(0.02, rate),
             mix_target: 0.0,

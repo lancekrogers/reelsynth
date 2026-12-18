@@ -8,6 +8,8 @@ pub const DATA_HZ: [f32; 2] = [1_300.0, 2_100.0];
 /// The length of the piece of sound that is lost at once, in seconds.
 const PIECE: f32 = 0.02;
 const MAX_LOSS: f32 = 0.35;
+/// How fast the data fades once the sound stops, in seconds.
+const DATA_FALL: f32 = 0.1;
 /// Symbols to each bit of the data.
 const SYMBOLS_PER_BIT: usize = 8;
 
@@ -35,6 +37,7 @@ struct Side {
     into: [Svf; 3],
     out: [Svf; 2],
     range: Range,
+    level: Range,
     held: f32,
     last: Vec<f32>,
 }
@@ -45,7 +48,8 @@ impl Side {
         Side {
             into: Default::default(),
             out: Default::default(),
-            range: Range::new(rate),
+            range: Range::new(1.0, rate),
+            level: Range::new(DATA_FALL, rate),
             held: 0.0,
             last: vec![0.0; piece],
         }
@@ -55,6 +59,7 @@ impl Side {
         self.into = Default::default();
         self.out = Default::default();
         self.range.clear();
+        self.level.clear();
         self.held = 0.0;
         self.last.fill(0.0);
     }
@@ -140,8 +145,9 @@ impl Codec {
                     y = stage.low(cut, y);
                 }
                 let range = s.range.next(y.abs());
+                let level = s.level.next(y.abs());
                 if symbol {
-                    let sent = y + self.data * (0.7 * range * tone - 0.5 * y);
+                    let sent = y + self.data * (0.7 * level * tone - 0.5 * y);
                     s.held = expand(quantise(compress((sent / range).clamp(-1.0, 1.0)), self.bits)) * range;
                 }
                 if !self.lost {

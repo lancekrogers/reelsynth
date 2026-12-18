@@ -85,6 +85,10 @@ fn telemetry_sends_two_data_tones_while_there_is_sound() {
         let (off, on) = (data(&run_at(0.0)), data(&run_at(1.0)));
         println!("{rate} Hz: data bands {off:.4?} off, {on:.4?} on");
         assert!((0..2).all(|i| on[i] > 0.05 && on[i] > 10.0 * off[i]), "{off:?} {on:?}");
+        let mut stopped = sine(500.0, 0.5, 1.0, rate);
+        stopped.resize(at(2.0, rate), [0.0; 2]);
+        let after = rms(&run(Codec, rate, [0.5, 0.0, 1.0, 1.0], &stopped)[at(1.6, rate)..]);
+        assert!(after < 1e-3, "the data stops with the sound: {after:e}");
         let silent = run(Codec, rate, [0.5, 0.0, 1.0, 1.0], &vec![[0.0; 2]; at(1.0, rate)]);
         assert!(rms(&silent) < 1e-4, "no data in silence: {:e}", rms(&silent));
     }

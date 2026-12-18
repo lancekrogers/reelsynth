@@ -156,8 +156,9 @@ pub(super) struct Range {
 impl Range {
     const FLOOR: f32 = 1e-4;
 
-    pub fn new(rate: f32) -> Self {
-        Range { peak: Self::FLOOR, fall: (-1.0 / rate).exp() }
+    /// A range that falls back over about `fall` seconds.
+    pub fn new(fall: f32, rate: f32) -> Self {
+        Range { peak: Self::FLOOR, fall: (-1.0 / (fall * rate)).exp() }
     }
 
     pub fn clear(&mut self) {
