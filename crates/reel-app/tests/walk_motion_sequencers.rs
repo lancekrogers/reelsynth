@@ -29,6 +29,11 @@ fn keys(ks: &[Key], pressed: bool) -> Vec<Event> {
     ks.iter().map(one).collect()
 }
 
+/// The blue of the look shown.
+fn blue(l: &reel_app::ui::Layout) -> egui::Color32 {
+    if l.skin == reel_app::panel::Skin::Studio { egui::Color32::from_rgb(64, 132, 236) } else { HUES[0] }
+}
+
 fn notes_sent(w: &Walk) -> Vec<u8> {
     let sent = std::mem::take(&mut w.host.0.borrow_mut().midi_sent);
     sent.into_iter().filter(|m| m[0] == 0x90).map(|m| m[1]).collect()
@@ -88,7 +93,7 @@ fn play_two_loops_at_once_and_put_a_note_in_one() {
     pull(&mut w, 0.1);
     assert_eq!(view(&w.p.model).unwrap().keys, [64], "C4's loop is gone, E4's goes on");
     w.step("c4-gone", "", Press::Events(vec![]));
-    let cursor = drawn_in(&mut w.p, SIZES[0].1, HUES[0]);
+    let cursor = drawn_in(&mut w.p, SIZES[0].1, blue(&w.layout));
     assert_eq!(cursor.len(), 2, "C4's loop stays in the picture, as keys would change it: {cursor:?}");
 
     w.step("shift", "SHIFT", Press::Control(Control::Shift));
@@ -96,7 +101,7 @@ fn play_two_loops_at_once_and_put_a_note_in_one() {
     w.step("mode", "play mode", Press::Encoder(3, 2));
     assert_eq!(phrase(&w.p.model).pairs.mode, PairMode::FillIn);
     w.step("mode-back", "play mode", Press::Encoder(3, -2));
-    w.step("shift-back", "shift", Press::Events(shift_tap(&w)));
+    w.step("shift-back", "SHIFT", Press::Control(Control::Shift));
     w.step("shift-again", "SHIFT", Press::Control(Control::Shift));
     let was = phrase(&w.p.model).pairs.loops[0].steps;
     w.step("enter-d4", "play keys to set steps", Press::Events(keys(&[Key::S], true)));
@@ -104,7 +109,7 @@ fn play_two_loops_at_once_and_put_a_note_in_one() {
     let now = phrase(&w.p.model).pairs.loops[0].steps;
     assert_eq!((was[0][1], now[0][1]), (REST, 62), "the note goes into the loop shown, C4's, at the cursor");
     assert!(w.shows("C4 loop"), "and the screen says which: {}", w.coach());
-    w.step("done", "shift", Press::Events(shift_tap(&w)));
+    w.step("done", "SHIFT", Press::Control(Control::Shift));
     assert!(!w.p.model.seq.entering, "{}", w.p.model.status);
     w.step("seq-off", "SEQ", Press::Control(Control::Seq));
     pull(&mut w, 0.2);
@@ -112,10 +117,6 @@ fn play_two_loops_at_once_and_put_a_note_in_one() {
     pull(&mut w, 0.5);
     assert!(notes_sent(&w).is_empty(), "SEQ stops it");
     w.finish();
-}
-
-fn shift_tap(w: &Walk) -> Vec<Event> {
-    click(w.layout.shift.center())
 }
 
 #[test]
@@ -148,7 +149,7 @@ fn draw_a_line_play_it_take_some_back_and_wipe_it() {
     w.step("stop", "hold", Press::Encoder(3, -1));
     pull(&mut w, 0.1);
     assert!(view(&w.p.model).unwrap().at.is_none(), "orange to the left stops it");
-    w.step("shift-off", "shift", Press::Events(shift_tap(&w)));
+    w.step("shift-off", "SHIFT", Press::Control(Control::Shift));
     let blue = w.layout.encoders[0].center();
     w.step("wipe", "draw x", Press::Events(click(blue)));
     assert!(w.coach().contains("bring the line back"), "{}", w.coach());
@@ -179,7 +180,7 @@ fn drop_notes_in_the_container_and_let_them_out() {
     w.step("heavier", "heaviness", Press::Encoder(1, 4));
     w.step("shift", "SHIFT", Press::Control(Control::Shift));
     w.step("by-hand", "by hand", Press::Encoder(0, 1));
-    w.step("shift-off", "tap SHIFT, then turn blue", Press::Events(shift_tap(&w)));
+    w.step("shift-off", "tap SHIFT, then turn blue", Press::Control(Control::Shift));
     let turned = view(&w.p.model).unwrap().turned;
     w.step("crank", "turn blue to turn the container", Press::Encoder(0, 4));
     pull(&mut w, 1.0);

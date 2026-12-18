@@ -3,6 +3,7 @@
 use super::controls::{Row, at, dead, e, moved, on_off, share, swing};
 use super::drawing::POINTS;
 use super::{Model, SeqState, drawing, edit, phrase, selected_loop, slot};
+use crate::panel::Hue;
 use crate::panel::model::note_name;
 use reel_core::Command;
 use reel_core::seq::{
@@ -198,7 +199,7 @@ pub(super) fn tap_blue(m: &mut Model) -> bool {
             let d = slot(m);
             let back = m.seq.drawings[d].can_bring_back();
             if !back && m.seq.drawings[d].points.is_empty() {
-                m.status = "The page is empty: turn blue and ochre to draw".into();
+                m.status = format!("The page is empty: turn blue and {} to draw", Hue::Green.name());
                 return true;
             }
             m.seq.drawings[d].wipe();
