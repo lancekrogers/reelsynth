@@ -1,5 +1,5 @@
 use super::{Arrived, DeviceLists, Ear, Gate, Heard, Host, Kinds, MIDI_OUT_RING};
-use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Senders, Sounding};
+use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Senders, Sounding, channels_to_open};
 use reel_core::intake::{IntakeLink, IntakeShared, Live, intake_link};
 use reel_core::midi_out::{Message, MidiCmd};
 use reel_core::mixdown::{MixdownPanel, MixdownWorker, mixdown_link};
@@ -12,6 +12,7 @@ use reel_dsp::sample::Sample;
 use reel_tape::WriterNote;
 use reel_tape::live::{LiveConfig, LivePanel, Threads, Workers, link};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -41,6 +42,8 @@ pub struct Fake {
     /// How many times the MIDI inputs were listed.
     pub midi_lists: usize,
     pub sent: Vec<Command>,
+    /// The most channels outputs offer, by id, where that is more than they open with.
+    pub widest: HashMap<String, u16>,
     /// Output ids that fail to start.
     pub broken: Vec<String>,
     last_sound: Option<Command>,
@@ -85,12 +88,26 @@ impl FakeHost {
         f
     }
 
-    /// Renders `frames` frames of the open output, interleaved stereo; silence if none is open.
+    /// Renders `frames` frames of the open output and returns its first two channels,
+    /// interleaved; silence if none is open.
     pub fn render(&self, frames: usize) -> Vec<f32> {
-        let mut out = vec![0.0; frames * 2];
+        let channels = self.channels();
+        let all = self.render_all(frames);
+        if channels == 2 { all } else { all.chunks(channels).flat_map(|f| [f[0], f[1 % channels]]).collect() }
+    }
+
+    /// The channels of the open output; 2 if none is open.
+    pub fn channels(&self) -> usize {
+        self.0.borrow().backend.as_ref().map_or(2, NullBackend::channels)
+    }
+
+    /// As `render`, with every channel of the output.
+    pub fn render_all(&self, frames: usize) -> Vec<f32> {
+        let channels = self.channels();
+        let mut out = vec![0.0; frames * channels];
         let mut f = self.0.borrow_mut();
-        for chunk in out.chunks_mut(256 * 2) {
-            f.input_arrives(chunk.len() / 2);
+        for chunk in out.chunks_mut(256 * channels) {
+            f.input_arrives(chunk.len() / channels);
             let Fake { backend, workers, mix_worker, .. } = &mut *f;
             if let Some(b) = backend.as_mut() {
                 if let Some(w) = workers.as_mut() {
@@ -248,6 +265,8 @@ impl Host for FakeHost {
             return Err(format!("{} did not start", device.label));
         }
         let rate = if f.rate == 0 { 48_000 } else { f.rate };
+        let widest = f.widest.get(&device.id).copied().unwrap_or(device.channels);
+        let channels = channels_to_open(device.channels, opts.channels, &[widest]);
         let (panel, audio, workers) = link(LiveConfig::default());
         let (mut samples, feed) = sample_link(rate);
         samples.send(f.last_sample.clone());
@@ -271,7 +290,7 @@ impl Host for FakeHost {
         }
         f.shared = Some(machine.seq_shared());
         f.midi_from = Some(from);
-        let (mut senders, backend) = NullBackend::new(machine, 2, rate);
+        let (mut senders, backend) = NullBackend::new(machine, channels as usize, rate);
         if f.threaded {
             f.threads = Some(workers.spawn().map_err(|e| format!("starting the tape threads: {e}"))?);
         } else {
@@ -289,7 +308,9 @@ impl Host for FakeHost {
             id: device.id.clone(),
             device: device.label.clone(),
             sample_rate: rate,
-            channels: 2,
+            channels,
+            widened: channels != device.channels,
+            widest,
             format: "f32".into(),
             requested_buffer: opts.buffer_frames.map_or("default".into(), |b| b.to_string()),
             buffer_frames: Some(opts.buffer_frames.unwrap_or(512)),

@@ -5,6 +5,7 @@ use crate::intake::IntakeFeed;
 use crate::midi_out::{MidiOut, Origin};
 use crate::mixdown::MixdownAudio;
 use crate::mixer::{Master, Mix, MixShared};
+use crate::outs::Router;
 use crate::samples::SampleFeed;
 use crate::seq::{PULSES_PER_STEP, STEPS_PER_BEAT, SeqCmd, SeqShared, Sequencer};
 use crate::tape_follow::TapeFollow;
@@ -42,6 +43,7 @@ pub struct Machine {
     mix_shared: Arc<MixShared>,
     mixdown: Option<MixdownAudio>,
     click: ClickSync,
+    outs: Router,
     /// The tape's speed follows the MIDI clock.
     leads_tape: bool,
     follow: TapeFollow,
@@ -77,6 +79,7 @@ impl Machine {
             mix_shared: MixShared::new(),
             mixdown: None,
             click: ClickSync::new(rate, MAX_BLOCK),
+            outs: Router::new(rate),
             leads_tape: false,
             follow: TapeFollow::default(),
         }
@@ -327,6 +330,7 @@ impl Render for Machine {
                 }
             }
             Command::Seq(c) => self.seq_cmd(c),
+            Command::Outs(o) => self.outs.set(o),
             Command::Midi(c) => {
                 if self.midi_out.apply(c) {
                     self.instrument.apply(Command::AllNotesOff);
@@ -355,6 +359,8 @@ impl Render for Machine {
         if let Some(feed) = &mut self.samples {
             feed.poll(&mut self.instrument);
         }
+        let apart = self.outs.needs_tracks(channels);
+        self.tape.set_apart(apart);
         for chunk in out.chunks_mut(MAX_BLOCK * channels) {
             let frames = chunk.len() / channels;
             self.clock.tape_grid = self.tape.playing();
@@ -373,9 +379,10 @@ impl Render for Machine {
             self.mix_shared.note_tracks(self.tape.take_peaks());
             self.mix_shared.note_sample_head(self.instrument.sample_head());
             self.master.process(&self.mix, self.tempo_sent, &mut self.mixed[..frames], Some(&self.mix_shared));
+            let beside = apart.then(|| self.outs.beside(frames));
             if let Some(m) = &mut self.mixdown {
                 m.record(&self.mixed[..frames]);
-                m.play(&mut self.mixed[..frames]);
+                m.play(&mut self.mixed[..frames], beside);
             }
             self.tape.take_heard(&self.mixed[..frames]);
             self.instrument.hear_main(&self.mixed[..frames]);
@@ -386,6 +393,9 @@ impl Render for Machine {
             }
             if let Some(feed) = &mut self.samples {
                 feed.tap(&self.mixed[..frames]);
+            }
+            if apart {
+                self.outs.add(self.tape.stems(), &self.clicks[..frames]);
             }
             for (m, c) in self.mixed[..frames].iter_mut().zip(&self.clicks[..frames]) {
                 m[0] += c[0];
@@ -406,5 +416,6 @@ impl Render for Machine {
 
     fn finish(&mut self, out: &mut [f32], channels: usize) {
         self.click.split(out, channels);
+        self.outs.lay_out(out, channels, self.tape.stems(), self.tape.recording_on());
     }
 }

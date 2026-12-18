@@ -149,8 +149,9 @@ impl ClickSync {
     }
 
     /// Splits `out`, the same frames as the last `process`: pulses on the first channel of each
-    /// pair and the sound as mono on the second. With click sync off `out` is not touched, nor is
-    /// an output of one channel, which cannot be split.
+    /// pair and the sound as mono on the second. Every pair holds the main out here; one that
+    /// is to carry a track is written over afterwards, so no track ever has a pulse. With click
+    /// sync off `out` is not touched, nor is an output of one channel, which cannot be split.
     pub fn split(&mut self, out: &mut [f32], channels: usize) {
         let target = if self.rate == ClickRate::Off { 0.0 } else { 1.0 };
         if channels < 2 || self.split == 0.0 && target == 0.0 {

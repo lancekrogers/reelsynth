@@ -210,6 +210,23 @@ gray, and the arrows to nudge the beat. Click sync there puts a loud pulse on th
 output for other machines and all sound on the right; it starts only with a tap on ochre, says so
 on every screen, and is off again after a restart.
 
+**Tracks on outputs of their own.** With an output of eight channels or more, chosen by name in
+Settings, orange on the last page of the system settings (SHIFT, the output key, T1, then blue
+to system), or "Channels out" in Settings, sends more than the main out:
+
+| Channels | 1-2 | 3-4 | 5-6 | 7-8 | 9-10 |
+| --- | --- | --- | --- | --- | --- |
+| 2 (the start) | main | main | main | main | main |
+| 8 | track 1 | track 2 | track 3 | track 4 | silent |
+| 10 | main | track 1 | track 2 | track 3 | track 4 |
+
+Tracks go out as the tape plays them, with its speed, loop, chop, brake and style, but before the
+mixer, the equaliser, the effect, the drive and the volume. With 10 the keys, the metronome and a
+mixdown being played are on the main out; with 8 they go with the chosen track, or the one being
+recorded, and nothing follows the volume. The display names what each pair carries. An output
+with too few channels says so and plays in stereo. The setting belongs to the output it was made
+on, changes nothing that is recorded or exported, and with click sync only 2 and 10 can be used.
+
 **Added, without moving a key.** A coach line above the panel names the next useful press, and
 the status line under it says what just happened. MENU lists every task in words (SHIFT then
 help, the square key beside the volume knob, or Tab). Every held pair also works tapped one
@@ -272,6 +289,10 @@ window.
 then Settings, tap the output you listen through, then tap it again. Check the volume knob (and
 the master out on the mixer's T4): 80 is as mixed, 0 is silent. SHIFT then the mixer key shows
 the sound path from the keys to the output and names any level at zero in red.
+
+**Tracks do not go out apart.** The system page names the output and how many channels it has.
+On Linux choose the interface itself, not the system's default or a sound server's output, which
+may mix the channels down to two.
 
 **Nothing recorded.** A track records only while armed and playing: T1 to T4, then REC (the
 display says ARMED), then PLAY, and the take ends at STOP. PLAY alone plays the tape without

@@ -251,7 +251,7 @@ fn a_mixdown_stops_at_its_longest_and_plays_back() {
     for _ in 0..limit / 512 + 10 {
         worker.step();
         let mut out = [[0.0f32; 2]; 512];
-        audio.play(&mut out);
+        audio.play(&mut out, None);
         heard += out.iter().filter(|f| f[0] == 0.25).count();
     }
     assert_eq!(heard, limit, "every frame is played back once");
@@ -326,7 +326,7 @@ fn a_second_playback_is_heard_from_its_start() {
         let mut heard = 0;
         for _ in 0..10 {
             let mut out = [[0.0f32; 2]; 256];
-            audio.play(&mut out);
+            audio.play(&mut out, None);
             heard += out.iter().filter(|f| f[0] == 0.25).count();
             worker.step();
         }

@@ -688,3 +688,51 @@ fn midi_out_with_its_clock_filters_detune_and_controller_allocates_nothing() {
         assert!(sent[0xB0..0xC0].iter().sum::<usize>() > 10);
     }
 }
+
+/// Every layout on outputs wide enough and not, changed with the tape chopped, looped, styled,
+/// recorded on and split for click sync, and a mixdown played back.
+#[test]
+fn the_tracks_on_their_own_channels_allocate_nothing_in_any_layout() {
+    use reel_core::outs::{Layout, Outs};
+    use reel_core::seq::SeqCmd;
+    let mut tape = Tape::new(600 * reel_tape::RATE as i64);
+    let x: Vec<[f32; 2]> = (0..200_000).map(|i| [(i as f32 * 0.03).sin() * 0.3; 2]).collect();
+    for t in 0..4 {
+        tape.record(t, 0.0, &x, |_| 1.0, reel_tape::WriteModel::Resampled);
+    }
+    for (rate, channels) in [(44_100u32, 2usize), (48_000, 8), (44_100, 9), (48_000, 10), (48_000, 18)] {
+        let (panel, audio, mut workers) = link(LiveConfig::default());
+        panel.set_tape(tape.shared_store(), tape.snapshot(), tape.capacity, None);
+        let (mut tx, mut backend) = NullBackend::new(Machine::new(rate as f32, audio), channels, rate);
+        let mut out = vec![0.0f32; 1_500 * channels];
+        let (mut total, mut heard) = (0, 0.0f32);
+        tx.ui.send(Command::Tape(TapeCmd::CountIn { beats: 0, bpm: 120.0 }));
+        tx.ui.send(Command::Tape(TapeCmd::Play { reverse: false }));
+        for step in 0..120usize {
+            let cmds = [
+                Command::Outs(Outs { layout: Layout::ALL[step % 3], track: step % 5 }),
+                Command::Tape(TapeCmd::Chop(step % 7 < 3)),
+                Command::Tape(TapeCmd::Style(reel_tape::Style::ALL[step % 4])),
+                Command::Tape(TapeCmd::LoopSet { start: 1_000, end: 9_000 + step as i64 }),
+                Command::Tape(TapeCmd::Break(step % 11 == 0)),
+                Command::Seq(SeqCmd::Click(if step % 9 < 4 { ClickRate::Eighths } else { ClickRate::Off })),
+                Command::NoteOn { note: 40 + step as u8 % 40, velocity: 0.8 },
+                Command::NoteOff { note: 39 + step as u8 % 40 },
+            ];
+            while workers.pump() {}
+            let ((), n) = counted(|| {
+                for c in cmds {
+                    tx.ui.send(c);
+                }
+                if step % 30 == 20 {
+                    tx.ui.send(Command::Tape(TapeCmd::Arm { track: step % 4, still: false }));
+                }
+                backend.pull_into(&mut out);
+            });
+            total += n;
+            heard = out.iter().fold(heard, |m, x| m.max(x.abs()));
+        }
+        assert_eq!(total, 0, "allocations in the callback with {channels} channels");
+        assert!(heard > 0.1 && heard.is_finite(), "{heard}");
+    }
+}

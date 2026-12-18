@@ -1,5 +1,6 @@
 use crate::cache::{BlockCache, CacheConfig, Fault};
 use crate::interp::{Interp, Reader, Source};
+use crate::stems::{Stems, Tone};
 use crate::store::ChunkStore;
 use crate::style::Style;
 use crate::tape::{RATE, TRACKS};
@@ -44,8 +45,8 @@ pub struct Deck {
     pub interp: Interp,
     pub style: Style,
     clock: u64,
-    rng: u32,
-    z: [[f32; 2]; 2],
+    tone: Tone,
+    pub(crate) stems: Stems,
     heads: Vec<f64>,
     speeds: Vec<f64>,
     drift: f64,
@@ -56,6 +57,7 @@ pub struct Deck {
 
 /// How far a track's gain moves toward a new setting each frame: about 10 ms.
 const GAIN_GLIDE: f32 = 0.002;
+const HISS_SEED: u32 = 0x1234_5678;
 
 impl Deck {
     pub fn new(config: CacheConfig, tracks: Arc<Vec<Track>>, capacity: i64) -> Self {
@@ -71,8 +73,8 @@ impl Deck {
             interp: Interp::BandLimited,
             style: Style::CLEAN,
             clock: 0,
-            rng: 0x1234_5678,
-            z: [[0.0; 2]; 2],
+            tone: Tone::new(HISS_SEED),
+            stems: Stems::new(),
             heads: vec![0.0; DECK_BLOCK],
             speeds: vec![0.0; DECK_BLOCK],
             drift: 0.0,
@@ -147,8 +149,7 @@ impl Deck {
     pub fn reset_style(&mut self) {
         self.clock = 0;
         self.drift = 0.0;
-        self.rng = 0x1234_5678;
-        self.z = [[0.0; 2]; 2];
+        self.tone = Tone::new(HISS_SEED);
     }
 
     fn margin(&self) -> i64 {
@@ -256,11 +257,14 @@ impl Deck {
 
     fn render(&mut self, from: usize, out: &mut [Frame]) {
         let st = self.style;
-        let lp = 1.0 - (-std::f32::consts::TAU * st.bandwidth_hz / RATE as f32).exp();
-        let Deck { reader, cache, tracks, capacity, interp, rng, z, heads, speeds, gains, now, peaks, .. } = &mut *self;
+        let lp = Tone::step(&st);
+        let Deck { reader, cache, tracks, capacity, interp, tone, stems, heads, speeds, gains, now, peaks, .. } =
+            &mut *self;
+        let apart = stems.on();
         for (k, o) in out.iter_mut().enumerate() {
             let (h, s) = (heads[from + k], speeds[from + k]);
             let mut f = [0.0f32; 2];
+            let mut each = [[0.0f32; 2]; TRACKS];
             for (g, to) in now.iter_mut().zip(gains.iter()) {
                 for c in 0..2 {
                     if g[c] != to[c] {
@@ -272,6 +276,9 @@ impl Deck {
             if h >= -1.0 && h < *capacity as f64 {
                 for (t, tr) in tracks.iter().enumerate() {
                     let v = reader.read_with(&Cached { track: tr, cache }, h, s, *interp);
+                    if let Some(e) = each.get_mut(t) {
+                        *e = v;
+                    }
                     let g = now.get(t).copied().unwrap_or([1.0; 2]);
                     let v = [v[0] * g[0], v[1] * g[1]];
                     if let Some(p) = peaks.get_mut(t) {
@@ -281,23 +288,10 @@ impl Deck {
                     f[1] += v[1];
                 }
             }
-            for c in 0..2 {
-                let mut v = f[c];
-                if st.bandwidth_hz > 0.0 {
-                    z[0][c] += lp * (v - z[0][c]);
-                    z[1][c] += lp * (z[0][c] - z[1][c]);
-                    v = z[1][c];
-                }
-                if st.drive > 0.0 {
-                    v = (v * (1.0 + st.drive)).tanh() / (1.0 + st.drive);
-                }
-                if st.hiss > 0.0 {
-                    *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                    v += st.hiss * ((*rng >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0);
-                }
-                f[c] = v;
+            if apart {
+                stems.push(&st, lp, each);
             }
-            *o = f;
+            *o = tone.colour(&st, lp, f);
         }
     }
 }

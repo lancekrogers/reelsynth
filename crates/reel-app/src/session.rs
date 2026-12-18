@@ -84,7 +84,10 @@ pub fn open_with(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64, set: &[(Stri
     }
     m.status = match (&m.audio, notes.is_empty()) {
         (_, false) => notes.join("; "),
-        (Ok(info), true) => format!("Sound output: {}", info.device),
+        (Ok(info), true) => match crate::panel::outs::opened(&m, Default::default()) {
+            Some(what) => format!("Sound output: {}; {what}", info.device),
+            None => format!("Sound output: {}", info.device),
+        },
         (Err(e), true) => format!("No sound: {e}"),
     };
     m

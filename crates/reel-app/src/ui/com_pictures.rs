@@ -7,7 +7,7 @@ use crate::panel::{Hue, MonitorView};
 use egui::{Align2, Color32, CornerRadius, Rect, Stroke, StrokeKind, pos2, vec2};
 
 /// The least height a row of words takes.
-const ROW: f32 = 13.0;
+pub(super) const ROW: f32 = 13.0;
 
 /// `n` rows of equal height down `r`.
 fn rows(r: Rect, n: usize) -> impl Iterator<Item = Rect> {
@@ -23,7 +23,7 @@ fn between(pen: &Pen, r: Rect, name: &str, value: &str) -> (Rect, Rect) {
 }
 
 /// `r` cut in two, `share` of its width at the left.
-fn split(r: Rect, share: f32, gap: f32) -> (Rect, Rect) {
+pub(super) fn split(r: Rect, share: f32, gap: f32) -> (Rect, Rect) {
     let x = r.left() + r.width() * share;
     (
         Rect::from_min_max(r.min, pos2(x - gap / 2.0, r.bottom())),
@@ -32,7 +32,7 @@ fn split(r: Rect, share: f32, gap: f32) -> (Rect, Rect) {
 }
 
 /// `text` whole, or as much of it as fits on one line with dots after it.
-fn line(pen: &mut Pen, r: Rect, text: &str, size: f32, c: Color32, align: Align2) {
+pub(super) fn line(pen: &mut Pen, r: Rect, text: &str, size: f32, c: Color32, align: Align2) {
     let mut said = text.to_string();
     while !pen.fits(r, &said, 1) {
         let keep = said.trim_end_matches("..").chars().count().saturating_sub(1);
@@ -49,6 +49,7 @@ pub fn draw(pen: &mut Pen, r: Rect, v: &ComView, unit: f32) {
     match v {
         ComView::Home { input, output } => home(pen, r, input, output, unit),
         ComView::Table(t) => table(pen, r, t, unit),
+        ComView::Outs(o) => super::outs_pictures::draw(pen, r, o, unit),
         ComView::Monitor { names, at, monitor } => {
             // Four columns need the width the names would take on a small display.
             if r.width() < 240.0 && monitor.lines.iter().any(|l| !l.time.is_empty()) {
@@ -101,7 +102,7 @@ fn picked(pen: &mut Pen, r: Rect, c: Color32) {
 
 /// Names in blue with the one picked filled in; as many as there is room for, the picked one
 /// always among them.
-fn list(pen: &mut Pen, r: Rect, names: &[(String, Mark)], at: usize, unit: f32) {
+pub(super) fn list(pen: &mut Pen, r: Rect, names: &[(String, Mark)], at: usize, unit: f32) {
     let room = ((r.height() / (unit * 1.35).max(ROW)) as usize).clamp(1, names.len().max(1));
     let from = (at + 1).saturating_sub(room);
     let h = (r.height() / room as f32).min(unit * 2.0);

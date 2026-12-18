@@ -112,6 +112,7 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
         }
     }
     out.push((Row::Buffer, value("Buffer size", buffer_text(buffer(m)))));
+    out.push((Row::Item(Item::Channels), value(&Item::Channels.label(), super::outs::detail(m))));
     let state = match &m.audio {
         Ok(i) => {
             let granted = i.buffer_frames.map_or("device default".into(), |b| format!("{b} frames"));
@@ -229,7 +230,11 @@ fn channels(m: &Model) -> String {
 /// Opens the output the settings name. A chosen device that is missing is reported, never
 /// replaced by another.
 pub fn apply_output(m: &mut Model) {
-    let opts = OutputOptions { device: m.settings.get("output.device").map(str::to_string), buffer_frames: buffer(m) };
+    let opts = OutputOptions {
+        device: m.settings.get("output.device").map(str::to_string),
+        buffer_frames: buffer(m),
+        channels: super::outs::asked(m),
+    };
     super::mixdown::output_changing(m);
     m.audio = m.host.open_output(&opts);
     m.sent_slices = [None; reel_dsp::sampler::SLICES];
@@ -414,11 +419,15 @@ pub fn activate(m: &mut Model, i: usize) {
     let Some((row, r)) = rows(m).get(i).cloned() else { return };
     match row {
         Row::Output(id) => {
+            let was = super::outs::laid(m);
             m.settings.set("output.device", id.as_deref());
             m.settings.set("output.label", id.as_ref().map(|_| r.label.as_str()));
             apply_output(m);
             m.status = match &m.audio {
-                Ok(info) => format!("Sound output: {} at {} Hz; play a key to hear it", info.device, info.sample_rate),
+                Ok(info) => {
+                    let what = super::outs::opened(m, was).unwrap_or("play a key to hear it".into());
+                    format!("Sound output: {} at {} Hz; {what}", info.device, info.sample_rate)
+                }
                 Err(e) => format!("No sound: {e}"),
             };
         }

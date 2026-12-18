@@ -24,6 +24,7 @@ mod mix_pictures;
 mod modulator_pictures;
 mod module_pictures;
 mod oscillator_pictures;
+mod outs_pictures;
 mod paint;
 mod pictures;
 mod play_pictures;

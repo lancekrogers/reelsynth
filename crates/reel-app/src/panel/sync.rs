@@ -6,6 +6,7 @@ use super::tempo::{Tempo, changed, shown_bpm};
 use super::types::{Control, Hue};
 use reel_core::Command;
 use reel_core::click_sync::ClickRate;
+use reel_core::outs::Layout;
 use reel_core::seq::SeqCmd;
 use reel_tape::TapeCmd;
 use reel_tape::live::PLAYING;
@@ -81,7 +82,7 @@ fn violet() -> &'static str {
 /// Tells the callback whether the output is split and whether the tape follows the clock. A
 /// split output that has been swapped for another is joined first: the new one may be speakers.
 pub(super) fn send(m: &mut Model) {
-    if m.tempo.click() && output(m) != m.tempo.split_on {
+    if m.tempo.click() && (output(m) != m.tempo.split_on || no_main(m)) {
         join(m);
         m.tempo.store(&mut m.settings);
         m.status = "The sound output changed, so click sync was turned off".into();
@@ -104,8 +105,16 @@ fn join(m: &mut Model) {
     t.offer = false;
 }
 
+/// The tracks have the whole output, or are to have it once it has the channels.
+fn no_main(m: &Model) -> bool {
+    super::outs::chosen(m) == Layout::Tracks
+}
+
 fn cannot_split(m: &Model) -> Option<&'static str> {
     match &m.audio {
+        Ok(_) if no_main(m) => {
+            Some("Click sync needs the main out, and 8 channels have only the tracks: choose 2 or 10 in Settings")
+        }
         Err(_) => Some("Click sync needs a sound output, and none is open"),
         Ok(o) if o.channels < 2 => Some("Click sync needs a left and a right; this sound output has one channel"),
         Ok(_) => None,

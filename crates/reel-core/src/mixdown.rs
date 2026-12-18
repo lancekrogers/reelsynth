@@ -90,8 +90,8 @@ impl MixdownAudio {
         }
     }
 
-    /// Adds the mixdown being played back to `out`.
-    pub fn play(&mut self, out: &mut [Frame]) {
+    /// Adds the mixdown being played back to `out`, and to `alone`, as long, if it is given.
+    pub fn play(&mut self, out: &mut [Frame], mut alone: Option<&mut [Frame]>) {
         if !self.playing {
             for _ in 0..CLEAR {
                 if self.from_disk.pop().is_err() {
@@ -101,9 +101,13 @@ impl MixdownAudio {
             return;
         }
         let mut n = 0;
-        for o in out.iter_mut() {
+        for (k, o) in out.iter_mut().enumerate() {
             match self.from_disk.pop() {
                 Ok(f) => {
+                    if let Some(a) = alone.as_deref_mut() {
+                        a[k][0] += f[0];
+                        a[k][1] += f[1];
+                    }
                     o[0] += f[0];
                     o[1] += f[1];
                     n += 1;
