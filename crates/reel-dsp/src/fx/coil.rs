@@ -1,8 +1,8 @@
 use super::{Smooth, log_scale};
 use crate::Frame;
 
-/// The coefficient of each all-pass stage: negative, so low frequencies are held back longest.
-const COEF: f32 = -0.8;
+/// The turning point of each all-pass stage: frequencies below it are held back longest.
+const STAGE_HZ: f32 = 1_553.35;
 const MIN_STAGES: f32 = 40.0;
 const MAX_STAGES: f32 = 200.0;
 /// The plain travel time of the shortest and longest coil, in seconds.
@@ -13,6 +13,12 @@ const SPREAD: f32 = 1.11;
 /// The fixed losses: a high cut inside the loop and a low cut on the way in.
 const LOOP_CUT_HZ: f32 = 9_000.0;
 const INPUT_CUT_HZ: f32 = 100.0;
+
+/// The coefficient of each all-pass stage, so it turns at `STAGE_HZ` at any rate.
+fn stage_coef(rate: f32) -> f32 {
+    let t = (std::f32::consts::PI * STAGE_HZ / rate).tan();
+    (t - 1.0) / (t + 1.0)
+}
 
 /// How many all-pass stages a wave crosses, between whole numbers so a turn glides.
 fn stages(turns: f32) -> f32 {
@@ -27,7 +33,8 @@ fn travel(turns: f32) -> f32 {
 /// the coil's travel time and the delay its all-pass stages give that frequency.
 pub fn coil_delay(turns: f32, hz: f32, rate: f32) -> f32 {
     let w = std::f32::consts::TAU * hz / rate;
-    let per_stage = (1.0 - COEF * COEF) / (1.0 + 2.0 * COEF * w.cos() + COEF * COEF);
+    let a = stage_coef(rate);
+    let per_stage = (1.0 - a * a) / (1.0 + 2.0 * a * w.cos() + a * a);
     travel(turns) + stages(turns) * per_stage / rate
 }
 
@@ -101,16 +108,16 @@ impl Line {
     }
 
     /// `x` after `depth` stages. Every stage runs, so moving the depth meets no stale ones.
-    fn disperse(&mut self, mut x: f32, depth: f32) -> f32 {
+    fn disperse(&mut self, mut x: f32, depth: f32, coef: f32) -> f32 {
         let whole = (depth as usize).min(self.stages.len() - 1);
         let (before, after) = self.stages.split_at_mut(whole);
         for s in before {
-            x = all_pass(s, x);
+            x = all_pass(s, x, coef);
         }
         let near = x;
         let mut far = x;
         for (i, s) in after.iter_mut().enumerate() {
-            x = all_pass(s, x);
+            x = all_pass(s, x, coef);
             if i == 0 {
                 far = x;
             }
@@ -120,9 +127,9 @@ impl Line {
 }
 
 #[inline]
-fn all_pass(s: &mut f32, x: f32) -> f32 {
-    let y = COEF * x + *s;
-    *s = x - COEF * y;
+fn all_pass(s: &mut f32, x: f32, coef: f32) -> f32 {
+    let y = coef * x + *s;
+    *s = x - coef * y;
     y
 }
 
@@ -141,6 +148,7 @@ pub struct Coil {
     input: f32,
     input_coef: f32,
     cut_coef: f32,
+    stage_coef: f32,
     tone_coef: f32,
     mix: Smooth,
     mix_target: f32,
@@ -160,6 +168,7 @@ impl Coil {
             input: 0.0,
             input_coef: pole(INPUT_CUT_HZ, rate),
             cut_coef: pole(LOOP_CUT_HZ, rate),
+            stage_coef: stage_coef(rate),
             tone_coef: 0.0,
             mix: Smooth::new(0.02, rate),
             mix_target: 0.0,
@@ -203,7 +212,7 @@ impl Coil {
             let mix = self.mix.next(self.mix_target);
             for (c, l) in self.lines.iter_mut().enumerate() {
                 let back = l.read(if c == 0 { travel } else { travel * SPREAD });
-                let y = l.disperse(back, depth);
+                let y = l.disperse(back, depth, self.stage_coef);
                 l.cut = y + self.cut_coef * (l.cut - y);
                 l.buf[l.pos] = x + feedback * l.cut;
                 l.pos = (l.pos + 1) % l.buf.len();

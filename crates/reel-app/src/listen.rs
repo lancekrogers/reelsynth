@@ -130,8 +130,8 @@ pub fn render() -> Vec<Listen> {
             EffectKind::Reverb => "a room around the notes and a tail of about two seconds after the chord",
             EffectKind::LowPassDrive => "darker and thicker than the dry file, with grit on the chord",
             EffectKind::GatedSpace => "a large space a little behind the notes, with a long tail after the chord",
-            EffectKind::SplitCompressor => {
-                "the low end of each note hits first then sits down, denser than the dry file; the highs as they were"
+            EffectKind::DynamicLowPass => {
+                "dark between the notes, each one opening bright for a moment as it is struck"
             }
             EffectKind::CoilReverb => "a bouncing, metallic ring after each note, each return a falling chirp",
         };

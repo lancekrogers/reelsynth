@@ -5,12 +5,20 @@ use reel_dsp::{Frame, SR};
 const SRD: f64 = SR as f64;
 
 fn at(s: f32) -> usize {
-    (s * SR) as usize
+    at_rate(s, SR)
+}
+
+fn at_rate(s: f32, rate: f32) -> usize {
+    (s * rate) as usize
 }
 
 /// `input` through the coils with `p`, in the effect chain's chunks.
 fn run(p: [f32; 4], input: &[Frame]) -> Vec<Frame> {
-    let mut c = Coil::new(SR);
+    run_at(SR, p, input)
+}
+
+fn run_at(rate: f32, p: [f32; 4], input: &[Frame]) -> Vec<Frame> {
+    let mut c = Coil::new(rate);
     let mut out = input.to_vec();
     for chunk in out.chunks_mut(256) {
         c.set(p);
@@ -44,16 +52,32 @@ fn burst(secs: f32) -> Vec<Frame> {
 }
 
 /// When `hz` is loudest in `x` up to `until` seconds, by a sliding 6 ms window.
-fn arrival(x: &[f32], hz: f64, until: f32) -> f32 {
-    let win = at(0.006);
-    let hop = at(0.00025).max(1);
-    (0..at(until).saturating_sub(win))
-        .step_by(hop)
-        .map(|i| (i, tone(&x[i..i + win], hz, SRD)))
+fn arrival(x: &[f32], hz: f64, until: f32, rate: f32) -> f32 {
+    let win = at_rate(0.006, rate);
+    (0..at_rate(until, rate) - win)
+        .step_by(at_rate(0.00025, rate))
+        .map(|i| (i, tone(&x[i..i + win], hz, rate as f64)))
         .fold((0, 0.0), |best, (i, a)| if a > best.1 { (i, a) } else { best })
         .0 as f32
-        / SR
+        / rate
         + 0.003
+}
+
+#[test]
+fn the_chirp_is_as_long_at_48_khz_as_at_44_1() {
+    for turns in [0.0, 0.5, 1.0] {
+        let [a, b] = [44_100.0, 48_000.0].map(|rate| {
+            let mut x = vec![[0.0; 2]; at_rate(0.3, rate)];
+            x[0] = [1.0, 1.0];
+            let x = left(&run_at(rate, [1.0, turns, 1.0, 1.0], &x));
+            let until = coil_delay(turns, 500.0, rate) + 0.008;
+            1e3 * (arrival(&x, 500.0, until, rate) - arrival(&x, 4_000.0, until, rate))
+        });
+        println!("turns {turns}: {a:.2} ms at 44.1 kHz, {b:.2} ms at 48 kHz");
+        assert!((a - b).abs() < 0.6, "turns {turns}: {a:.2} ms at 44.1 kHz, {b:.2} ms at 48 kHz");
+        let shown = 1e3 * (coil_delay(turns, 500.0, 44_100.0) - coil_delay(turns, 4_000.0, 44_100.0));
+        assert!((b - shown).abs() < 1.0, "turns {turns}: shown as {shown:.2} ms, heard as {b:.2} ms at 48 kHz");
+    }
 }
 
 #[test]
@@ -62,7 +86,7 @@ fn each_return_is_a_falling_chirp_whose_spread_grows_with_turns() {
     for turns in [0.0, 0.5, 1.0] {
         let x = left(&run([1.0, turns, 1.0, 1.0], &impulse(0.3)));
         let until = coil_delay(turns, 500.0, SR) + 0.008;
-        let (hi, lo) = (arrival(&x, 4_000.0, until), arrival(&x, 500.0, until));
+        let (hi, lo) = (arrival(&x, 4_000.0, until, SR), arrival(&x, 500.0, until, SR));
         for (hz, got) in [(4_000.0, hi), (500.0, lo)] {
             let want = coil_delay(turns, hz, SR);
             assert!(

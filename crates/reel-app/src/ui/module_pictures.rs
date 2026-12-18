@@ -27,7 +27,7 @@ pub fn effect(p: &Painter, r: Rect, s: &Sound, t: f32) {
         EffectKind::Reverb => reverb(p, r, e, on),
         EffectKind::LowPassDrive => low_pass(p, r, e, on),
         EffectKind::GatedSpace => space(p, r, e, on),
-        EffectKind::SplitCompressor => super::fx_pictures::compressor(p, r, e, on),
+        EffectKind::DynamicLowPass => super::fx_pictures::dynamic(p, r, e, on),
         EffectKind::CoilReverb => super::fx_pictures::coil(p, r, e, on),
     }
 }

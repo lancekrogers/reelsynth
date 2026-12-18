@@ -2,21 +2,20 @@
 //! values, switching on or off and processing allocate nothing.
 
 mod coil;
-mod compressor;
 mod delay;
 mod drive;
+mod dynamic;
 mod reverb;
 mod space;
 
 pub use coil::{Coil, coil_delay, coil_seconds, coil_tone_hz};
-pub use compressor::{Compressor, attack_seconds, power_db, reduction_db, release_seconds, split_hz, steady_gain_db};
 pub use delay::{DIVISIONS, Delay, MAX_DELAY, delay_seconds};
 pub use drive::{Drive, cutoff_hz};
+pub use dynamic::{DynamicLowPass, hit_drive, hit_octaves, hit_power_db, hit_response_db};
 pub use reverb::{Reverb, reverb_seconds};
 pub use space::{Space, gate_hold};
 
 use crate::Frame;
-use drive::knee;
 
 /// Which effect, in the order the chooser lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,7 +24,7 @@ pub enum FxKind {
     Reverb,
     Drive,
     Space,
-    Compressor,
+    DynamicLowPass,
     Coil,
 }
 
@@ -40,7 +39,7 @@ pub struct Effects {
     reverb: Reverb,
     drive: Drive,
     space: Space,
-    compressor: Compressor,
+    dynamic: DynamicLowPass,
     coil: Coil,
     /// The effect being run: the chosen one, or the last one while it fades out.
     active: Option<FxKind>,
@@ -58,7 +57,7 @@ impl Effects {
             reverb: Reverb::new(rate),
             drive: Drive::new(rate),
             space: Space::new(rate),
-            compressor: Compressor::new(rate),
+            dynamic: DynamicLowPass::new(rate),
             coil: Coil::new(rate),
             active: None,
             wet: 0.0,
@@ -114,7 +113,7 @@ impl Effects {
             FxKind::Reverb => self.reverb.clear(),
             FxKind::Drive => self.drive.clear(),
             FxKind::Space => self.space.clear(),
-            FxKind::Compressor => self.compressor.clear(),
+            FxKind::DynamicLowPass => self.dynamic.clear(),
             FxKind::Coil => self.coil.clear(),
         }
     }
@@ -137,9 +136,9 @@ impl Effects {
                 self.space.set(params);
                 self.space.process(buf);
             }
-            FxKind::Compressor => {
-                self.compressor.set(params);
-                self.compressor.process(buf);
+            FxKind::DynamicLowPass => {
+                self.dynamic.set(params);
+                self.dynamic.process(buf);
             }
             FxKind::Coil => {
                 self.coil.set(params);

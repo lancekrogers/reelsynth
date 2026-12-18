@@ -194,7 +194,7 @@ fn resonance_lifts_the_cutoff_and_drive_adds_harmonics() {
 #[test]
 fn no_effect_makes_nan_or_runs_away_at_its_corners() {
     let loud = sine(3000.0, 44_100, 4.0);
-    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive, FxKind::Compressor, FxKind::Coil] {
+    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive, FxKind::DynamicLowPass, FxKind::Coil] {
         for corner in 0..16u32 {
             let p = [0, 1, 2, 3].map(|b| if corner & (1 << b) != 0 { 1.0 } else { 0.0 });
             for synced in [false, true] {
@@ -223,7 +223,7 @@ fn switching_an_effect_on_or_off_or_moving_the_room_size_does_not_click() {
     let tone = 200.0;
     let amp = 0.5;
     let smooth = amp * std::f32::consts::TAU * tone / SR;
-    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive, FxKind::Compressor, FxKind::Coil] {
+    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive, FxKind::DynamicLowPass, FxKind::Coil] {
         let mut e = Effects::new(SR);
         let mut x = sine(tone, 44_100, amp);
         let p = [0.5, 0.6, 0.6, 1.0];

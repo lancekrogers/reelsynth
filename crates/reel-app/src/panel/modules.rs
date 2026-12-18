@@ -6,8 +6,8 @@ use reel_core::modulation::{
 };
 use reel_core::{EffectKind, ModKind, Sound};
 use reel_dsp::fx::{
-    DIVISIONS, attack_seconds, coil_delay, coil_seconds, coil_tone_hz, cutoff_hz, delay_seconds, gate_hold, power_db,
-    release_seconds, reverb_seconds, split_hz,
+    DIVISIONS, coil_delay, coil_seconds, coil_tone_hz, cutoff_hz, delay_seconds, gate_hold, hit_octaves, hit_power_db,
+    hit_response_db, reverb_seconds,
 };
 use reel_dsp::lfo::{SYNC_BEATS, free_hz, sync_index};
 
@@ -20,7 +20,7 @@ pub fn effect_names(kind: EffectKind) -> [&'static str; 4] {
         EffectKind::Reverb => ["tone", "size", "damping", "mix"],
         EffectKind::LowPassDrive => ["cutoff", "drive", "resonance", "output"],
         EffectKind::GatedSpace => ["distance", "gate", "color", "mix"],
-        EffectKind::SplitCompressor => ["frequency", "punch", "rounds", "power"],
+        EffectKind::DynamicLowPass => ["frequency", "punch", "rounds", "power"],
         EffectKind::CoilReverb => ["tone", "turns", "damping", "mix"],
     }
 }
@@ -63,7 +63,11 @@ pub fn count(p: Param, s: &Sound) -> Option<usize> {
 }
 
 fn hz(v: f64) -> String {
-    if v >= 1000.0 { format!("{:.1} kHz", v / 1000.0) } else { format!("{v:.0} Hz") }
+    match v {
+        v if v >= 9_950.0 => format!("{:.0} kHz", v / 1000.0),
+        v if v >= 1_000.0 => format!("{:.1} kHz", v / 1000.0),
+        _ => format!("{v:.0} Hz"),
+    }
 }
 
 fn lfo_rate(v: f64) -> String {
@@ -72,10 +76,6 @@ fn lfo_rate(v: f64) -> String {
 
 fn secs(v: f32) -> String {
     if v < 1.0 { format!("{:.0} ms", v * 1000.0) } else { format!("{v:.2} s") }
-}
-
-fn short(v: f32) -> String {
-    if v < 0.01 { format!("{:.1} ms", v * 1000.0) } else { secs(v) }
 }
 
 fn signed(v: f32) -> String {
@@ -118,10 +118,12 @@ pub fn text(p: Param, s: &Sound) -> String {
             c if c > 0.52 => format!("bright {:.0}", (c - 0.5) * 200.0),
             _ => "even".into(),
         },
-        (Param::Effect(0), EffectKind::SplitCompressor, _) => hz(split_hz(e[0]) as f64),
-        (Param::Effect(1), EffectKind::SplitCompressor, _) => short(attack_seconds(e[1])),
-        (Param::Effect(2), EffectKind::SplitCompressor, _) => short(release_seconds(e[2])),
-        (Param::Effect(3), EffectKind::SplitCompressor, _) => format!("+{:.0} dB", power_db(e[3])),
+        (Param::Effect(0), EffectKind::DynamicLowPass, _) => hz(cutoff_hz(e[0], 44_100.0) as f64),
+        (Param::Effect(1), EffectKind::DynamicLowPass, _) => format!("+{:.1} oct", hit_octaves(e[1])),
+        (Param::Effect(2), EffectKind::DynamicLowPass, _) => {
+            format!("{:+} dB", hit_response_db(1.0, e[2]).round() as i32)
+        }
+        (Param::Effect(3), EffectKind::DynamicLowPass, _) => format!("+{:.0} dB", hit_power_db(e[3])),
         (Param::Effect(0), EffectKind::CoilReverb, _) => hz(coil_tone_hz(e[0]) as f64),
         (Param::Effect(1), EffectKind::CoilReverb, _) => {
             format!(
@@ -174,10 +176,12 @@ pub fn describe(p: Param, s: &Sound) -> &'static str {
         }
         (Param::Effect(2), EffectKind::GatedSpace, _) => "dark or bright space",
         (Param::Effect(_), EffectKind::GatedSpace, _) => "dry sound against the space",
-        (Param::Effect(0), EffectKind::SplitCompressor, _) => "only the sound below this is squeezed; above passes",
-        (Param::Effect(1), EffectKind::SplitCompressor, _) => "how much of each hit gets through before the squeeze",
-        (Param::Effect(2), EffectKind::SplitCompressor, _) => "how fast the squeeze lets go: short pumps",
-        (Param::Effect(3), EffectKind::SplitCompressor, _) => "how hard the low band is pushed into the squeeze",
+        (Param::Effect(0), EffectKind::DynamicLowPass, _) => "where the filter rests: lower is darker",
+        (Param::Effect(1), EffectKind::DynamicLowPass, _) => {
+            "how far each hit throws the filter open before it falls back"
+        }
+        (Param::Effect(2), EffectKind::DynamicLowPass, _) => "the corner: a ringing peak at zero, rounded off at full",
+        (Param::Effect(3), EffectKind::DynamicLowPass, _) => "drives the sound into the filter: thicker and grittier",
         (Param::Effect(0), EffectKind::CoilReverb, _) => "dark or bright coil",
         (Param::Effect(1), EffectKind::CoilReverb, _) => "a longer coil: later returns, a longer falling chirp",
         (Param::Effect(2), EffectKind::CoilReverb, _) => "how fast the coil stops ringing",

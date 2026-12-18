@@ -11,7 +11,7 @@ pub enum EffectKind {
     Reverb,
     LowPassDrive,
     GatedSpace,
-    SplitCompressor,
+    DynamicLowPass,
     CoilReverb,
 }
 
@@ -21,7 +21,7 @@ impl EffectKind {
         EffectKind::Reverb,
         EffectKind::LowPassDrive,
         EffectKind::GatedSpace,
-        EffectKind::SplitCompressor,
+        EffectKind::DynamicLowPass,
         EffectKind::CoilReverb,
     ];
 
@@ -31,7 +31,7 @@ impl EffectKind {
             EffectKind::Reverb => reel_dsp::fx::FxKind::Reverb,
             EffectKind::LowPassDrive => reel_dsp::fx::FxKind::Drive,
             EffectKind::GatedSpace => reel_dsp::fx::FxKind::Space,
-            EffectKind::SplitCompressor => reel_dsp::fx::FxKind::Compressor,
+            EffectKind::DynamicLowPass => reel_dsp::fx::FxKind::DynamicLowPass,
             EffectKind::CoilReverb => reel_dsp::fx::FxKind::Coil,
         }
     }
@@ -43,7 +43,7 @@ impl EffectKind {
             EffectKind::Reverb => "reverb",
             EffectKind::LowPassDrive => "low-pass-drive",
             EffectKind::GatedSpace => "gated-space",
-            EffectKind::SplitCompressor => "split-compressor",
+            EffectKind::DynamicLowPass => "dynamic-low-pass",
             EffectKind::CoilReverb => "coil-reverb",
         }
     }
@@ -100,7 +100,7 @@ impl Starting for EffectKind {
             EffectKind::Reverb => ([0.6, 0.55, 0.35, 0.35], [0.0; 4]),
             EffectKind::LowPassDrive => ([0.4, 0.35, 0.35, 0.7], [0.0; 4]),
             EffectKind::GatedSpace => ([0.6, 0.0, 0.5, 0.4], [0.0; 4]),
-            EffectKind::SplitCompressor => ([0.45, 0.55, 0.5, 0.55], [0.0; 4]),
+            EffectKind::DynamicLowPass => ([0.4, 0.6, 0.4, 0.4], [0.0; 4]),
             EffectKind::CoilReverb => ([0.55, 0.5, 0.45, 0.35], [0.0; 4]),
         }
     }
