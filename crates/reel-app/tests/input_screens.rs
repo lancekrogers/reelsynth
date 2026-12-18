@@ -195,7 +195,8 @@ fn the_tuner_names_the_note_and_how_far_off_it_is() {
 fn each_way_the_input_can_fail_is_said_on_screen() {
     let said = |p: &mut Panel, words: &str| {
         for (size, at) in SIZES {
-            let (texts, _) = shot(p, at, vec![], None, "");
+            let name = format!("trouble-{}-{size}", words.replace(' ', "-"));
+            let (texts, _) = shot(p, at, vec![], png_dir("input").as_deref(), &name);
             assert_fits(&texts, &format!("{words} at {size}"));
             assert!(texts.iter().any(|t| t.text.contains(words)), "{size}: {words}: {}", coach_line(&p.model));
         }

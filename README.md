@@ -220,8 +220,7 @@ beat markers; SHIFT then STOP (grid resolution), SHIFT then DROP (merge drop), c
 memories (keys 6 to 8) are later. SHIFT then help opens MENU rather than a built-in guide. The count-in
 is switched in MENU (on the hardware in its settings). The input key with
 SHIFT lists WAV files, except on the vocoder and the input processor, where it opens the input
-screen. Not every engine is built: there are thirteen,
-three modulators and seven sequencers are built; `PARITY.md` lists every behaviour with its status
+screen. Only three modulators are built; `PARITY.md` lists every behaviour with its status
 and the test that proves it. In a narrow window (portrait) the same keys are drawn in the
 studio arrangement, and the volume knob and output key are left to MENU.
 

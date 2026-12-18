@@ -47,7 +47,7 @@ pub(super) fn draw(p: &Painter, r: Rect, v: &InputView, kind: Kind, params: &Par
     }
     let head = Rect::from_min_size(r.min, vec2(r.width(), small(unit) * 1.4));
     let state = match (v.on, &v.trouble) {
-        (_, Some(_)) => "input: see below".into(),
+        (_, Some(_)) => "nothing coming in".into(),
         (false, None) => "input off".into(),
         (true, None) => v.name.clone(),
     };

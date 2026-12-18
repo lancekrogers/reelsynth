@@ -116,6 +116,11 @@ fn tune_an_instrument_and_play_it_through_the_processor() {
     w.step("tuned", "", Press::Events(vec![]));
     assert!(w.shows("A2 is 8 cents sharp: tune down"), "{}", w.coach());
     w.step("back-to-engine", "T1", Press::Control(Control::T(0)));
+    for (i, value) in ["volume: +0.0 dB", "compressor: 30", "tone: flat", "overdrive: off"].into_iter().enumerate() {
+        let at = w.layout.encoders[i].center();
+        w.step(&format!("tap-{i}"), value.split(':').next().unwrap(), Press::Events(click(at)));
+        assert!(w.p.model.status.starts_with(value), "a tap shows the value: {}", w.p.model.status);
+    }
     let was = w.p.model.sound().params[3];
     w.step("more-drive", "overdrive", Press::Encoder(3, 30));
     assert!(w.p.model.sound().params[3] > was);
