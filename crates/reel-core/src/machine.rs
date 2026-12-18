@@ -130,6 +130,7 @@ impl Machine {
             SeqCmd::Entry(on) => seq.set_entry(on),
             SeqCmd::Start(root) => seq.start_latched(root, out),
             SeqCmd::Stop => seq.stop(out),
+            SeqCmd::Clear => seq.clear(out),
             SeqCmd::Tempo { bpm, follows_tape, midi_clock, metronome } => {
                 seq.set_clocked(midi_clock);
                 if bpm.is_finite() {
@@ -262,13 +263,13 @@ impl Render for Machine {
                 midi_clock: self.clock.midi_clock,
                 metronome: self.clock.metronome,
             }),
-            Command::NoteOn { note, .. } if self.seq.takes_keys() => {
+            Command::NoteOn { note, velocity } if self.seq.takes(note) => {
                 let (seq, inst, midi) = (&mut self.seq, &mut self.instrument, &mut self.midi_out);
-                seq.key(note, true, &mut |c| emit(inst, midi, c));
+                seq.key(note, velocity, true, &mut |c| emit(inst, midi, c));
             }
             Command::NoteOff { note } if self.seq.holds(note) => {
                 let (seq, inst, midi) = (&mut self.seq, &mut self.instrument, &mut self.midi_out);
-                seq.key(note, false, &mut |c| emit(inst, midi, c));
+                seq.key(note, 0.0, false, &mut |c| emit(inst, midi, c));
             }
             c => emit(&mut self.instrument, &mut self.midi_out, c),
         }

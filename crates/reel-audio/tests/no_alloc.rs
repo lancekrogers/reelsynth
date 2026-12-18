@@ -283,7 +283,7 @@ fn samplers_allocate_nothing_when_played_sliced_swapped_or_tapped() {
 
 #[test]
 fn sequencers_clock_and_click_allocate_nothing() {
-    use reel_core::seq::{Phrase, SeqCmd, SeqKind};
+    use reel_core::seq::{Arp, ArpOrder, ArpTrigger, Gaps, Latch, Phrase, SeqCmd, SeqKind};
     let (_panel, audio, _workers) = link(LiveConfig::default());
     let (to_midi, mut from) = rtrb::RingBuffer::new(64);
     let machine = Machine::new(48_000.0, audio).with_midi_out(to_midi);
@@ -295,16 +295,36 @@ fn sequencers_clock_and_click_allocate_nothing() {
     let mut steps = Phrase { kind: SeqKind::Steps, length: 7, rotate: 2, ..Phrase::default() };
     steps.steps[0] = [60, 64, 67, 71];
     steps.steps[3][0] = 48;
+    let manual = Phrase { manual: true, ..notes };
+    let arp = |trigger, order| {
+        let mut p = Phrase { kind: SeqKind::Arp, ..Phrase::default() };
+        p.arp = Arp { trigger, order, octaves: 4, gate: 40, gaps: Gaps::Skip(3), swing: 0.5, ..Arp::default() };
+        p
+    };
+    let latch = Phrase { kind: SeqKind::Latch, latch: Latch { transpose: 7, hold: true, ..Latch::default() }, ..steps };
+    let kinds = [
+        notes,
+        steps,
+        manual,
+        arp(ArpTrigger::Free, ArpOrder::UpDown),
+        arp(ArpTrigger::KeySteps, ArpOrder::Chord),
+        latch,
+    ];
     let seq = |c| Command::Seq(c);
     let (peak, n) = counted(|| {
         let mut peak = 0.0f32;
-        for (k, p) in [notes, steps].into_iter().enumerate() {
+        for (k, p) in kinds.into_iter().enumerate() {
             let tempo = SeqCmd::Tempo { bpm: 150.0, follows_tape: k == 1, midi_clock: false, metronome: 0.7 };
             tx.ui.send(seq(tempo));
             tx.ui.send(seq(SeqCmd::Phrase(p)));
             tx.ui.send(seq(SeqCmd::Arm(true)));
-            tx.ui.send(Command::NoteOn { note: 62, velocity: 1.0 });
+            for note in [62, 65, 69] {
+                tx.ui.send(Command::NoteOn { note, velocity: 1.0 });
+            }
             for i in 0..200 {
+                if i == 30 {
+                    tx.ui.send(seq(SeqCmd::Phrase(Phrase { latch: Latch { transpose: -5, ..p.latch }, ..p })));
+                }
                 if i == 50 {
                     tx.ui.send(Command::Tape(reel_tape::TapeCmd::Speed(0.7)));
                     tx.ui.send(seq(SeqCmd::Nudge(-2)));
@@ -312,7 +332,10 @@ fn sequencers_clock_and_click_allocate_nothing() {
                 backend.pull_into(&mut out);
                 peak = out.iter().fold(peak, |m, x| m.max(x.abs()));
             }
-            tx.ui.send(Command::NoteOff { note: 62 });
+            for note in [62, 65, 69] {
+                tx.ui.send(Command::NoteOff { note });
+            }
+            tx.ui.send(seq(SeqCmd::Clear));
             tx.ui.send(seq(SeqCmd::Tempo { bpm: 150.0, follows_tape: false, midi_clock: true, metronome: 0.7 }));
             tx.ui.send(seq(SeqCmd::Start(60)));
             for _ in 0..100 {

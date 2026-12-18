@@ -554,8 +554,8 @@ impl Model {
             if self.shift_held {
                 self.shift_used = true;
             }
-            self.shift_latched = false;
             if self.tempo.screen {
+                self.shift_latched = false;
                 super::tempo::turn(self, i, steps, shift);
             } else {
                 super::sequencer::turn(self, i, steps, shift);

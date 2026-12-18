@@ -168,7 +168,10 @@ fn directions_and_triggers_order_the_notes() {
     steps.direction = Direction::Forward;
     steps.length = 3;
     steps.rotate = 1;
-    assert_eq!(run(&mut s, steps, 4), vec![62, 64, 60, 62], "length and rotate");
+    assert_eq!(run(&mut s, steps, 4), vec![60, 62, 64, 60], "length; the note loop's rotation is not the grid's");
+    let mut p = note_loop(&[60, 62, 64]);
+    p.rotate = 1;
+    assert_eq!(run(&mut s, p, 4), vec![62, 64, 60, 62], "rotate");
     let mut p = note_loop(&[60, 62, 64]);
     p.trigger = 1;
     assert_eq!(run(&mut s, p, 6), vec![60, 62, 64], "1 in 2 moves on every second step");
