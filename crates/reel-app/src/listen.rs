@@ -19,7 +19,7 @@ pub struct Listen {
     pub frames: Vec<Frame>,
 }
 
-fn synth(engine: Kind) -> Sound {
+pub(crate) fn synth(engine: Kind) -> Sound {
     let sounds = Sounds::default();
     let slot = sounds.synth.slots().iter().find(|s| s.sound.engine == engine).expect("a starting sound per engine");
     slot.sound.clone()
@@ -245,7 +245,7 @@ pub fn render() -> Vec<Listen> {
 pub fn write(dir: &Path) -> Result<Vec<String>, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut lines = Vec::new();
-    for l in render() {
+    for l in render().into_iter().chain(crate::listen_seq::render()) {
         let peak = l.frames.iter().fold(0.0f32, |m, f| m.max(f[0].abs()).max(f[1].abs()));
         wav::write(&dir.join(&l.file), &l.frames, RATE).map_err(|e| format!("{}: {e}", l.file))?;
         lines.push(format!("{}  ({:.1} s, peak {:.2}): {}", l.file, l.frames.len() as f64 / RATE as f64, peak, l.what));
