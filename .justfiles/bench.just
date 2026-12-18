@@ -4,8 +4,6 @@
 
 set working-directory := '..'
 
-export CARGO_BUILD_BUILD_DIR := justfile_directory() / ".build-private"
-
 # Time the audio callback under a dense session, no device (options: just bench engine --help)
 [positional-arguments]
 engine *args:

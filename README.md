@@ -244,7 +244,7 @@ just demos <dir>    # render the demo WAVs and print measurements
 just cost           # what the audio callback costs on this machine
 ```
 
-Cargo builds into `.build-private/` in the checkout. Settings live in the platform's config
+Settings live in the platform's config
 folder and sounds in its data folder; `REELSYNTH_CONFIG_DIR` and `REELSYNTH_DATA_DIR` move
 them. Tests never touch either: they use temporary folders and a null audio backend, and open no
 window.
