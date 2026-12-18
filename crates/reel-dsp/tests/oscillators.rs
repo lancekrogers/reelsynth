@@ -1,12 +1,12 @@
 //! What each value of the stacked, shaped, pulse, spectral and bit-pattern engines does,
 //! measured on a held note.
 
-use reel_dsp::analysis::{cents, db, harmonic_centroid, peak, peak_freq, rms, tone};
+use reel_dsp::analysis::{cents, db, harmonic_centroid, max_step, peak, peak_freq, rms, tone};
 use reel_dsp::measure::demo_settings;
 use reel_dsp::shaper::{Beside, MAX_DETUNE_CENTS, OCTAVES, beside};
 use reel_dsp::spectral::LENGTHS;
 use reel_dsp::stack::{MAX_ENTRY, MAX_WANDER_CENTS, MAX_WAVES, stack_spread, wave_cents};
-use reel_dsp::{Env, Kind, Params, SR, Synth, bits, note_hz, pulse_pair, spectral};
+use reel_dsp::{Env, Kind, Params, Play, PlayMode, SR, Synth, bits, note_hz, pulse_pair, spectral};
 
 const SRD: f64 = SR as f64;
 const A4: u8 = 69;
@@ -100,6 +100,29 @@ fn the_wave_envelope_brings_the_waves_in_one_after_another() {
     assert!(db(early[2] / early[0]) < -25.0, "the third has not started: {:.1} dB", db(early[2] / early[0]));
     let late = levels(1.3, 2.0);
     assert!(late.iter().all(|l| db(l / late[0]).abs() < 1.0), "all in after both entries: {late:?}");
+}
+
+#[test]
+fn striking_again_brings_the_waves_in_again_without_a_click() {
+    let p = [at(2, MAX_WAVES), 1.0, 1.0, 0.0];
+    let mut s = synth(Kind::Stack, p);
+    s.set_play(Play { mode: PlayMode::Mono, ..Play::default() });
+    let mut x = vec![0.0; (4.0 * SRD) as usize];
+    let struck = (2.0 * SRD) as usize;
+    s.note_on(81, 1.0);
+    s.render(&mut x[..struck]);
+    s.note_on(81, 1.0);
+    s.render(&mut x[struck..]);
+    let third = |from: f64| {
+        let y = &x[(from * SRD) as usize..((from + 0.3) * SRD) as usize];
+        let wave = |k| tone(y, hz(81) * 2f64.powf(wave_cents(k, 3, stack_spread(1.0)) / 1200.0), SRD);
+        db(wave(2) / wave(0))
+    };
+    assert!(third(1.5).abs() < 1.5, "in before the second strike: {:.1} dB", third(1.5));
+    assert!(third(2.05) < -20.0, "gone just after it: {:.1} dB", third(2.05));
+    assert!(third(3.5).abs() < 1.5, "and in again: {:.1} dB", third(3.5));
+    let step = |r: std::ops::Range<usize>| max_step(&x[r]);
+    assert!(step(struck..struck + 2_000) < 1.5 * step(struck - 40_000..struck), "no jump at the strike");
 }
 
 #[test]

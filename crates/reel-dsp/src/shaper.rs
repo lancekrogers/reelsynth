@@ -58,13 +58,13 @@ pub fn crush_bits(v: f32) -> Option<f64> {
 
 /// `x` on the nearest of the levels `bits` bits leave.
 pub fn crush(x: f64, bits: Option<f64>) -> f64 {
-    match bits {
-        Some(b) => {
-            let q = 2f64.powf(1.0 - b);
-            ((x / q).round() * q).clamp(-1.0, 1.0)
-        }
-        None => x,
-    }
+    bits.map_or(x, |b| snap(x, 2f64.powf(1.0 - b)))
+}
+
+/// `x` on the nearest multiple of `q`.
+#[inline]
+fn snap(x: f64, q: f64) -> f64 {
+    ((x / q).round() * q).clamp(-1.0, 1.0)
 }
 
 pub struct ShaperVoice {
@@ -76,7 +76,10 @@ pub struct ShaperVoice {
     ratio: [f64; 2],
     octave: f64,
     gain: f64,
-    bits: Option<f64>,
+    /// What brings the folded wave to full scale.
+    scale: f64,
+    /// The distance between the crusher's levels.
+    level: Option<f64>,
     twin: f64,
     ring: bool,
     key: [f32; 4],
@@ -92,7 +95,8 @@ impl ShaperVoice {
             ratio: [1.0; 2],
             octave: 1.0,
             gain: FOLD.0,
-            bits: None,
+            scale: 1.0,
+            level: None,
             twin: 0.0,
             ring: false,
             key: [f32::NAN; 4],
@@ -115,7 +119,8 @@ impl ShaperVoice {
         self.key = *p;
         self.gain = fold_gain(p[0]);
         self.octave = 2f64.powi(octave(p[1]));
-        self.bits = crush_bits(p[3]);
+        self.scale = 1.0 / self.gain.min(FRAC_PI_2).sin();
+        self.level = crush_bits(p[3]).map(|b| 2f64.powf(1.0 - b));
         self.ring = false;
         self.twin = 0.0;
         match beside(p[2]) {
@@ -134,11 +139,12 @@ impl ShaperVoice {
         if self.key != *p {
             self.settle(p);
         }
-        let one = fold((TAU * self.phase[0]).sin(), self.gain);
+        let folded = |ph: f64| (self.gain * (TAU * ph).sin()).sin() * self.scale;
+        let one = folded(self.phase[0]);
         let x = if self.ring {
             one * (TAU * self.phase[2]).sin()
         } else if self.twin > 0.0 {
-            (one + self.twin * fold((TAU * self.phase[1]).sin(), self.gain)) / (1.0 + self.twin)
+            (one + self.twin * folded(self.phase[1])) / (1.0 + self.twin)
         } else {
             one
         };
@@ -146,6 +152,6 @@ impl ShaperVoice {
         for (ph, r) in self.phase.iter_mut().zip([1.0, self.ratio[0], self.ratio[1]]) {
             *ph = (*ph + inc * r).fract();
         }
-        crush(x, self.bits) as f32
+        self.level.map_or(x, |q| snap(x, q)) as f32
     }
 }

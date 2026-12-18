@@ -18,6 +18,8 @@ const WANDER: [(f64, f64); MAX_WAVES] =
 const CONTROL: u32 = 32;
 /// Pitch movement, in cents, from which the waves are treated as unrelated for loudness.
 const APART_CENTS: f64 = 15.0;
+/// How long a wave takes to leave when the note is struck again, in seconds.
+const LEAVE: f64 = 0.02;
 const KNEE: f32 = 0.8;
 
 /// How many waves a waves value gives, one to six.
@@ -67,7 +69,10 @@ pub struct StackVoice {
     level: [f32; MAX_WAVES],
     base: f64,
     inc: f64,
+    waves: usize,
     t: f64,
+    /// Seconds since the note was last struck.
+    struck: f64,
     dt: f64,
     gain: f32,
     wait: u32,
@@ -83,7 +88,9 @@ impl StackVoice {
             level: [0.0; MAX_WAVES],
             base,
             inc: base,
+            waves: 1,
             t: 0.0,
+            struck: 0.0,
             dt: 1.0 / sr as f64,
             gain: 1.0,
             wait: 0,
@@ -101,6 +108,12 @@ impl StackVoice {
         }
     }
 
+    /// Brings the waves in again one after another; those still in fade out first.
+    pub fn retrigger(&mut self) {
+        self.struck = 0.0;
+        self.wait = 0;
+    }
+
     /// The waves' pitches and levels now. Waves that move apart add like unrelated sounds, so
     /// they are brought down less than waves in step.
     fn control(&mut self, p: &Params) {
@@ -109,13 +122,16 @@ impl StackVoice {
         let (spread, wander) = (stack_spread(p[2]), stack_wander(p[3]));
         let mut sum = 0.0;
         for k in 0..MAX_WAVES {
-            self.level[k] = if k < n { entry_level(k, self.t, entry) as f32 } else { 0.0 };
+            let target = if k < n { entry_level(k, self.struck, entry) as f32 } else { 0.0 };
+            let leaving = self.level[k] - (CONTROL as f64 * self.dt / LEAVE) as f32;
+            self.level[k] = target.max(leaving);
             sum += self.level[k];
             let cents = wave_cents(k, n, spread) + wander_cents(k, self.t, wander);
             self.ratio[k] = 2f64.powf(cents / 1200.0);
         }
         let apart = ((spread + wander) / APART_CENTS).min(1.0) as f32;
         self.gain = sum.max(1.0).powf(-(1.0 - 0.25 * apart));
+        self.waves = n;
         self.wait = CONTROL;
         self.key = *p;
     }
@@ -126,9 +142,10 @@ impl StackVoice {
         }
         self.wait -= 1;
         self.t += self.dt;
+        self.struck += self.dt;
         let mut sum = 0.0;
         for k in 0..MAX_WAVES {
-            if self.level[k] > 0.0 {
+            if k < self.waves || self.level[k] > 0.0 {
                 let inc = self.inc * self.ratio[k];
                 let ph = self.phase[k];
                 sum += self.level[k] * (2.0 * ph - 1.0 - blep(ph, inc)) as f32;

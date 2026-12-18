@@ -13,12 +13,13 @@ use reel_dsp::Kind;
 
 const SIZES: [[f32; 2]; 3] = [[1280.0, 800.0], [800.0, 480.0], [400.0, 800.0]];
 const SIZE: [f32; 2] = [800.0, 480.0];
-const ENGINES: [(Kind, &str); 5] = [
-    (Kind::Stack, "Wave stack"),
-    (Kind::Shaper, "Wave shaper"),
-    (Kind::PulsePair, "Pulse pair"),
-    (Kind::Spectral, "Spectral wave"),
-    (Kind::Bits, "Bit pattern"),
+/// Each engine, its label, and what its blue, ochre, gray and orange encoders are called.
+const ENGINES: [(Kind, &str, [&str; 4]); 5] = [
+    (Kind::Stack, "Wave stack", ["waves", "wave envelope", "spread", "unison"]),
+    (Kind::Shaper, "Wave shaper", ["shaper", "octave", "detune / ring", "bit crush"]),
+    (Kind::PulsePair, "Pulse pair", ["filter", "amplitude", "second pulse", "modulation"]),
+    (Kind::Spectral, "Spectral wave", ["wave", "filter", "phase", "chorus"]),
+    (Kind::Bits, "Bit pattern", ["filter", "wave number", "wave modifier", "noise"]),
 ];
 /// The encoders' colours on the hardware layout's screen: blue, ochre, gray, orange.
 const HUES: [Color32; 4] = [
@@ -117,10 +118,11 @@ fn the_bit_pattern_picture_shows_each_value_in_its_colour() {
 
 #[test]
 fn the_oscillator_engine_screens_fit_at_every_size() {
-    for (kind, label) in ENGINES {
+    for (kind, label, names) in ENGINES {
         let tmp = TempDir::new("oscillator-sizes");
         let host = FakeHost::with(lists());
         let mut p = with_engine(&tmp, &host, kind);
+        assert_eq!(View::of(&p.model).encoders.map(|e| e.name), names.map(String::from), "{label}");
         p.model.act(Action::Tick(0.4));
         for turned in [None, Some([60, 45, 70, 65])] {
             for (e, steps) in turned.into_iter().flatten().enumerate() {
@@ -132,7 +134,7 @@ fn the_oscillator_engine_screens_fit_at_every_size() {
                 let (texts, _) = shot(&mut p, size, vec![], png_dir("oscillators").as_deref(), &name);
                 assert_fits(&texts, &name);
                 assert!(texts.iter().any(|t| t.text.contains(label)), "{name}: titled {label}: {texts:?}");
-                for value in kind.param_names() {
+                for value in names {
                     assert!(texts.iter().any(|t| t.text.starts_with(value)), "{name}: {value} is named: {texts:?}");
                 }
             }
@@ -156,9 +158,14 @@ fn the_engine_list_fits_with_every_engine_in_it() {
     press(&mut p.model, Control::T(0));
     p.model.act(Action::Release(Control::Shift));
     for size in SIZES {
-        let name = format!("engine-list-{}x{}", size[0], size[1]);
-        let (texts, _) = shot(&mut p, size, vec![], png_dir("oscillators").as_deref(), &name);
-        assert_fits(&texts, &name);
+        for (end, steps, label) in [("top", -20, "FM"), ("end", 20, "Drum sampler")] {
+            p.model.act(Action::Turn { encoder: 0, steps });
+            let name = format!("engine-list-{end}-{}x{}", size[0], size[1]);
+            let (texts, _) = shot(&mut p, size, vec![], png_dir("oscillators").as_deref(), &name);
+            assert_fits(&texts, &name);
+            let row = texts.iter().find(|t| t.text == label).unwrap_or_else(|| panic!("{name}: no {label}"));
+            assert!(row.rect.bottom() <= size[1], "{name}: {label} is inside the window: {row:?}");
+        }
     }
 }
 
@@ -166,7 +173,7 @@ fn the_engine_list_fits_with_every_engine_in_it() {
 fn tapping_an_engine_encoder_names_its_value() {
     let tmp = TempDir::new("encoder-tap");
     let host = FakeHost::default();
-    for (kind, _) in ENGINES.into_iter().chain([(Kind::Fm, "FM")]) {
+    for kind in ENGINES.map(|e| e.0).into_iter().chain([Kind::Fm]) {
         let mut p = with_engine(&tmp, &host, kind);
         for i in 0..4 {
             press(&mut p.model, Control::Encoder(i));

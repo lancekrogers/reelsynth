@@ -57,14 +57,15 @@ impl Osc {
         }
     }
 
-    /// Strikes a sounding voice again at `hz` without resetting its phase. Engines with nothing
-    /// that runs from the start of a note play on.
+    /// Strikes a sounding voice again at `hz` without resetting its phase. The pulse pair's
+    /// sweep runs on; the other engines left alone have nothing that follows the strike.
     pub(crate) fn retrigger(&mut self, hz: f64, p: &Params, seed: u64) {
         match self {
             Osc::Fm(v) => v.retrigger(),
             Osc::Phase(v) => v.retrigger(),
+            Osc::Stack(v) => v.retrigger(),
             Osc::String(v) => v.retrigger(hz, p, seed),
-            _ => {}
+            Osc::Dual(_) | Osc::Shaper(_) | Osc::PulsePair(_) | Osc::Spectral(_) | Osc::Bits(_) => {}
         }
     }
 
