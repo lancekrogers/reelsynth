@@ -14,10 +14,10 @@ Where the hardware's behaviour is not known, the note gives the choice made (see
 
 | Status | Rows |
 | --- | --- |
-| done | 138 |
+| done | 141 |
 | later | 47 |
 | out | 11 |
-| **total** | **196** |
+| **total** | **199** |
 
 ## The official guide, procedure by procedure
 
