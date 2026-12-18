@@ -356,3 +356,30 @@ fn output_t_keys_record_complete_switch_sides_and_play() {
     g.seconds(0.1);
     assert!(g.app.panel.model.mixdown.playing, "{}", g.status());
 }
+
+/// A memory holding a value of every kind, and both at once, at each window size.
+#[test]
+fn a_full_memory_fits_every_window() {
+    let all = |v: &str| {
+        let tracks = (1..=4).flat_map(|t| [format!("track{t}.level:8{v}"), format!("track{t}.pan:-0.{v}")]);
+        let rest = ["eq.low", "eq.mid", "eq.high", "eq.amount", "out.drive", "out.release", "tape.level"];
+        let rest = rest.iter().map(|id| format!("{id}:0.{v}"));
+        let outs = ["out.left:80", "out.right:80", "tape.speed:0.73"].map(String::from);
+        tracks.chain(rest).chain(outs).collect::<Vec<_>>().join(" ")
+    };
+    let mut g = g("gt-full-memory");
+    let m = &mut g.app.panel.model;
+    m.settings.set("memory.1", Some(&all("7")));
+    m.settings.set("memory.2", Some(&all("3")));
+    m.memories = reel_app::panel::memories::Memories::from_settings(&m.settings);
+    assert_eq!(m.memories.kept[0].values.len(), 18);
+    for (key, name) in [(6, "memory-full"), (7, "memories-both")] {
+        g.press(Control::Sound(key));
+        let title = g.view().banner.unwrap().title;
+        assert!(title.contains("speed") && title.contains("and 15 more"), "{title}");
+        for (w, h) in [(1280, 800), (800, 480), (400, 800)] {
+            g.picture([w as f32, h as f32], "tape-keys", &format!("{name}-{w}x{h}"));
+        }
+        g.idle(1);
+    }
+}

@@ -276,10 +276,8 @@ pub(super) fn turned(m: &mut Model, turn: impl FnOnce(&mut Model)) {
         }
         stored = true;
         let values = &mut m.memories.kept[i].values;
-        match values.iter_mut().find(|(w, _)| *w == what) {
-            Some(old) => old.1 = v,
-            None => values.push((what, v)),
-        }
+        values.retain(|(w, _)| *w != what);
+        values.push((what, v));
     }
     if stored {
         m.status = format!("{}; kept in memory {}, not in the settings", m.status, i + 1);
@@ -351,8 +349,15 @@ pub(super) fn release_all(m: &mut Model) {
     }
 }
 
+/// The values turned last, newest first, and how many more there are; the encoders show the rest
+/// on their own screens.
 fn listed(values: &[(What, f64)]) -> String {
-    values.iter().map(|(w, v)| w.words(*v)).collect::<Vec<_>>().join(", ")
+    const SHOWN: usize = 3;
+    let words: Vec<String> = values.iter().rev().take(SHOWN).map(|(w, v)| w.words(*v)).collect();
+    match values.len() - words.len() {
+        0 => words.join(", "),
+        n => format!("{} and {n} more", words.join(", ")),
+    }
 }
 
 /// What memory `i` holds, in words.

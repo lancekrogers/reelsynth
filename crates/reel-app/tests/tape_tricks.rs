@@ -364,3 +364,30 @@ fn markers_wait_for_a_recording_and_the_loop_still_moves_by_its_length() {
     b.shifted(Control::OctaveUp);
     assert!(b.m.status.contains("MIDI clock"), "{}", b.m.status);
 }
+
+/// At tempos whose beats are no whole number of frames the hundredth marker is still within a
+/// frame of where the tempo puts it, on a device at either rate.
+#[test]
+fn markers_do_not_drift_at_any_tempo() {
+    for rate in [44_100, 48_000] {
+        for bpm in [97.3, 133.0, 171.7] {
+            let mut b = tape_bench("tt-drift");
+            b.host.0.borrow_mut().rate = rate;
+            b.m.tempo.bpm = bpm;
+            b.shifted(Control::Stop);
+            b.shifted(Control::Stop);
+            let beat = 60.0 * RATE as f64 / bpm;
+            for k in 1..=100 {
+                b.shifted(Control::OctaveUp);
+                b.pull(0.01);
+                assert!((b.head() - k as f64 * beat).abs() < 1.0, "{bpm} BPM, marker {k}: {}", b.head());
+            }
+            b.shifted(Control::OctaveDown);
+            b.pull(0.01);
+            assert!((b.head() - 99.0 * beat).abs() < 1.0, "{bpm} BPM: {}", b.head());
+            let p = tape::picture(&b.m);
+            let apart = p.marks.windows(2).map(|w| (w[1].0 - w[0].0) as f64 * 20.0);
+            assert!(p.marks.len() > 8 && apart.into_iter().all(|s| (s / (60.0 / bpm)).round() >= 1.0));
+        }
+    }
+}

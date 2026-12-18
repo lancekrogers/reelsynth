@@ -126,7 +126,7 @@ fn drop_into_sound(m: &mut Model) {
         }
     };
     let kept = frames.len();
-    let rate = m.host.output_rate().unwrap_or(RATE as u32) as f32;
+    let rate = m.host.output_rate().unwrap_or(RATE) as f32;
     let sample = reel_dsp::sample::Sample::new(frames, RATE as f32).at_rate(rate);
     if let Err(e) = sampling::keep(m, sample) {
         m.status = format!("Nothing was dropped; it is still lifted: {e}");

@@ -130,9 +130,9 @@ fn everything_heard_goes_onto_a_track_in_place_of_what_was_there() {
     let volume = b.m.mixer.mix.volume;
     assert_eq!(volume, reel_dsp::mix::UNITY_LEVEL);
     let (mut e, mut s) = (0.0f64, 0.0f64);
-    for k in 2000..30_000 {
+    for (k, want) in heard.iter().enumerate().take(30_000).skip(2000) {
         let got = b.m.tape.tape.frame_at(3, start + k as i64);
-        for (g, h) in got.iter().zip(&heard[k]) {
+        for (g, h) in got.iter().zip(want) {
             e += ((g - h) as f64).powi(2);
             s += (*h as f64).powi(2);
         }
@@ -189,16 +189,22 @@ fn a_resample_the_disk_cannot_take_says_so_and_keeps_the_track() {
 fn closing_the_app_in_a_resample_keeps_it_and_undo_is_not_needed_to_hear_it() {
     let mut b = four_tracks("ot-resample-quit");
     b.press(Control::T(3));
+    let before: Vec<Frame> = (0..12_000).step_by(500).map(|p| b.m.tape.tape.frame_at(3, p)).collect();
+    assert!(before.iter().any(|f| f[0] != 0.0));
     run_cmd(&mut b.m, Cmd::Resample);
     b.pull(0.02);
     b.press(Control::Play);
     let heard = b.pull(0.3);
     mixdown::quit(&mut b.m);
     let host = reel_app::host::FakeHost::with(common::lists());
-    let m = common::open(&b.tmp, &host).model;
+    let mut m = common::open(&b.tmp, &host).model;
     let k = *m.tape.tape.tracks[3].takes.first().unwrap();
     let got = m.tape.tape.frame_at(3, k.start + 5000);
     assert!((got[0] - heard[5000][0]).abs() < 0.01, "{got:?} {:?}; {}", heard[5000], m.status);
+    assert!(m.tape.tape.undo(), "what was there before can be brought back");
+    for (p, was) in (0..12_000).step_by(500).zip(&before) {
+        assert_eq!(m.tape.tape.frame_at(3, p), *was, "{p}");
+    }
 }
 
 #[test]
@@ -286,6 +292,20 @@ fn four_tracks_lifted_drop_into_a_sampler_as_one_recording() {
     b.note(true);
     assert!(peak(&b.pull(0.2)) > 0.001);
     b.note(false);
+    let (kept, bytes) = (to_text(b.m.sound()), std::fs::read(&file).unwrap());
+    let (held, away) = (b.m.tape.tape.lifted().cloned(), samples.with_extension("away"));
+    std::fs::rename(&samples, &away).unwrap();
+    std::fs::write(&samples, "in the way").unwrap();
+    b.press(Control::Drop);
+    assert!(b.m.status.contains("still lifted"), "{}", b.m.status);
+    assert_eq!(to_text(b.m.sound()), kept, "the sampler keeps the recording it had");
+    assert_eq!(b.m.tape.tape.lifted().cloned(), held);
+    std::fs::remove_file(&samples).unwrap();
+    std::fs::rename(&away, &samples).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    b.press(Control::Drop);
+    assert_ne!(to_text(b.m.sound()), kept);
+    assert_eq!(std::fs::read(&file).unwrap(), bytes, "a later bounce writes its own file");
 }
 
 const LONG: f64 = reel_dsp::sample::SYNTH_SECONDS as f64 + 1.0;

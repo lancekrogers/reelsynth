@@ -87,7 +87,7 @@ impl Panel {
         };
         let chooser = match self.model.overlay {
             Some(crate::panel::Overlay::Choose { .. }) => true,
-            Some(crate::panel::Overlay::Mixdown { .. }) => base.skin == crate::panel::Skin::Device,
+            Some(crate::panel::Overlay::Mixdown { .. }) => base.skin != crate::panel::Skin::Studio,
             _ => false,
         };
         let layout = if chooser { base.for_chooser() } else { base.clone() };
