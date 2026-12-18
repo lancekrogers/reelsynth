@@ -53,6 +53,8 @@ pub struct View {
     /// The newest output frames while a stereo engine is shown; empty otherwise.
     pub scope: Vec<reel_dsp::Frame>,
     pub audio_ok: bool,
+    /// The number this machine's bit patterns are drawn from.
+    pub machine: u64,
     pub sound: Sound,
     pub picture_page: usize,
     pub time: f64,
@@ -156,6 +158,7 @@ impl View {
             level: m.level,
             scope: if s.engine.stereo() { m.scope.to_vec() } else { Vec::new() },
             audio_ok: m.audio.is_ok(),
+            machine: m.host.machine(),
             sound: s,
             picture_page: if sounds { page } else { 9 },
             time: m.now,

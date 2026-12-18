@@ -123,7 +123,7 @@ fn help(slot: &Slot, r: &Row, i: usize, s: &Sound) -> String {
     }
 }
 
-fn describe(p: Param, s: &Sound) -> &'static str {
+pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
     match p {
         Param::Engine(i) => match (s.engine, i) {
             (Kind::Fm, 0) => "how much the upper operators bend the lower ones: brighter, harsher",
@@ -142,6 +142,9 @@ fn describe(p: Param, s: &Sound) -> &'static str {
             (Kind::Dual, 1) => "pulls the two waves apart in pitch and spreads them left and right",
             (Kind::Dual, 2) => "where the filter starts cutting the highs",
             (Kind::Dual, _) => "a peak at the cutoff: a ringing, vocal tone",
+            (Kind::Stack | Kind::Shaper | Kind::PulsePair | Kind::Spectral | Kind::Bits, i) => {
+                super::oscillators::describe(s.engine, i)
+            }
             (Kind::Sampler | Kind::Drums, _) => super::sampler::describe(p, s),
         },
         Param::Attack => "how fast a note rises",

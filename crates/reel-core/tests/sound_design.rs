@@ -260,3 +260,25 @@ fn switching_off_a_modulator_on_the_envelope_gives_held_notes_their_envelope_bac
     let back = rms(window(&left(&buf), 0.15, 0.2));
     assert!(back > pulled * 1.5, "the sustain returns once the modulator is off: {pulled:.4} then {back:.4}");
 }
+
+#[test]
+fn the_bit_pattern_engine_follows_the_machine_number_it_is_given() {
+    let env = Env { attack: 0.002, decay: 0.01, sustain: 1.0, release: 0.05 };
+    let sound = Sound::new("test", Kind::Bits, [1.0, 0.0, 0.5, 0.0], env);
+    let play = |number: u64| {
+        let (_panel, audio, _threads) = reel_tape::live::link(Default::default());
+        let mut m = reel_core::Machine::new(RATE, audio).with_machine_number(number);
+        m.apply(sound.command());
+        m.apply(Command::NoteOn { note: 57, velocity: 1.0 });
+        let mut out = vec![0.0; RATE as usize * 2];
+        m.render(&mut out, 2);
+        left(&out)
+    };
+    let (a, b) = (play(1), play(2));
+    assert!(a == play(1), "the same number plays the same");
+    assert!(a != b, "another number plays another row");
+    for x in [&a, &b] {
+        let f = peak_freq(window(x, 0.2, 1.0), 215.0, 225.0, RATE as f64);
+        assert!(cents(f, 220.0).abs() < 1.0, "in tune: {f:.2} Hz");
+    }
+}

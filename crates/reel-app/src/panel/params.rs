@@ -93,6 +93,11 @@ pub fn engine_label(kind: Kind) -> &'static str {
         Kind::String => "String",
         Kind::Phase => "Phase",
         Kind::Dual => "Dual wave",
+        Kind::Stack => "Wave stack",
+        Kind::Shaper => "Wave shaper",
+        Kind::PulsePair => "Pulse pair",
+        Kind::Spectral => "Spectral wave",
+        Kind::Bits => "Bit pattern",
         Kind::Sampler => "Sampler",
         Kind::Drums => "Drum sampler",
     }
@@ -119,6 +124,9 @@ impl Param {
     }
 
     fn scale(self, s: &Sound) -> Scale {
+        if let Some(names) = super::oscillators::steps(self, s) {
+            return Scale::Steps(names);
+        }
         match self {
             Param::Engine(1) if s.engine == Kind::Fm => Scale::Steps(&RATIOS),
             Param::Engine(2) if s.engine == Kind::Fm => Scale::Steps(&TOPOLOGIES),
@@ -219,6 +227,9 @@ impl Param {
         }
         if matches!(self, Param::Engine(_) | Param::EngineShift(_) | Param::Slice(..)) && s.engine.samples() {
             return super::sampler::text(self, s);
+        }
+        if let Some(t) = super::oscillators::text(self, s) {
+            return t;
         }
         let v = self.get(s);
         match self.scale(s) {

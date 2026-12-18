@@ -1,10 +1,7 @@
 use crate::decimate::Decimator;
-use crate::dual::DualVoice;
 use crate::env::{Adsr, Env, Stage};
-use crate::fm::FmVoice;
-use crate::phase::PhaseVoice;
+use crate::osc::Osc;
 use crate::play::{Play, PlayMode};
-use crate::string::StringVoice;
 
 pub const MAX_VOICES: usize = 8;
 pub const MAX_OVERSAMPLE: usize = 16;
@@ -26,14 +23,41 @@ pub enum Kind {
     String,
     Phase,
     Dual,
+    Stack,
+    Shaper,
+    PulsePair,
+    Spectral,
+    Bits,
     Sampler,
     Drums,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [Kind::Fm, Kind::String, Kind::Phase, Kind::Dual, Kind::Sampler, Kind::Drums];
+    pub const ALL: [Kind; 11] = [
+        Kind::Fm,
+        Kind::String,
+        Kind::Phase,
+        Kind::Dual,
+        Kind::Stack,
+        Kind::Shaper,
+        Kind::PulsePair,
+        Kind::Spectral,
+        Kind::Bits,
+        Kind::Sampler,
+        Kind::Drums,
+    ];
     /// The engines that make their sound from a model, not from a recording.
-    pub const MODELLED: [Kind; 4] = [Kind::Fm, Kind::String, Kind::Phase, Kind::Dual];
+    pub const MODELLED: [Kind; 9] = [
+        Kind::Fm,
+        Kind::String,
+        Kind::Phase,
+        Kind::Dual,
+        Kind::Stack,
+        Kind::Shaper,
+        Kind::PulsePair,
+        Kind::Spectral,
+        Kind::Bits,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -41,6 +65,11 @@ impl Kind {
             Kind::String => "string",
             Kind::Phase => "phase",
             Kind::Dual => "dual-wave",
+            Kind::Stack => "wave-stack",
+            Kind::Shaper => "wave-shaper",
+            Kind::PulsePair => "pulse-pair",
+            Kind::Spectral => "spectral-wave",
+            Kind::Bits => "bit-pattern",
             Kind::Sampler => "sampler",
             Kind::Drums => "drum-sampler",
         }
@@ -56,17 +85,22 @@ impl Kind {
             Kind::String => ["tension", "impulse decay", "detune", "impulse type"],
             Kind::Phase => ["phase shift", "distortion", "phase filter", "phase tilt"],
             Kind::Dual => ["waveform", "modulation", "cutoff", "resonance"],
+            Kind::Stack => ["waves", "wave envelope", "spread", "unison"],
+            Kind::Shaper => ["shaper", "octave", "detune / ring", "bit crush"],
+            Kind::PulsePair => ["filter", "amplitude", "second pulse", "modulation"],
+            Kind::Spectral => ["wave", "filter", "phase", "chorus"],
+            Kind::Bits => ["filter", "wave number", "wave modifier", "noise"],
             Kind::Sampler => ["start", "loop in", "loop out", "end"],
             Kind::Drums => ["attack", "gain", "release", "timing"],
         }
     }
 
-    /// Internal rate as a multiple of the output rate. FM and Phase reach far above
-    /// Nyquist on high notes; the String loop is band-limited by its own filters.
+    /// Internal rate as a multiple of the output rate. FM, Phase and the wave shaper reach far
+    /// above Nyquist on high notes; the String loop is band-limited by its own filters.
     pub fn default_oversample(self) -> usize {
         match self {
-            Kind::Fm | Kind::Phase => 4,
-            Kind::Dual => 2,
+            Kind::Fm | Kind::Phase | Kind::Shaper => 4,
+            Kind::Dual | Kind::Stack | Kind::PulsePair | Kind::Spectral | Kind::Bits => 2,
             Kind::String | Kind::Sampler | Kind::Drums => 1,
         }
     }
@@ -78,15 +112,6 @@ impl Kind {
 }
 
 pub type Params = [f32; 4];
-
-// Voices live inline in a fixed pool; boxing would allocate on every note.
-#[allow(clippy::large_enum_variant)]
-enum Osc {
-    Fm(FmVoice),
-    String(StringVoice),
-    Phase(PhaseVoice),
-    Dual(DualVoice),
-}
 
 struct Slot {
     osc: Osc,
@@ -107,38 +132,10 @@ struct Slot {
     applied: f64,
 }
 
-impl Osc {
-    fn offset(&mut self, cycles: f64) {
-        match self {
-            Osc::Fm(v) => v.offset(cycles),
-            Osc::Phase(v) => v.offset(cycles),
-            Osc::Dual(v) => v.offset(cycles),
-            Osc::String(v) => v.offset(cycles),
-        }
-    }
-
-    fn set_pitch(&mut self, base: f64, pitch: f64) {
-        let ratio = 2f64.powf((pitch - base) / 12.0);
-        match self {
-            Osc::Fm(v) => v.set_ratio(ratio),
-            Osc::Phase(v) => v.set_ratio(ratio),
-            Osc::Dual(v) => v.set_ratio(ratio),
-            Osc::String(v) => v.retune(note_hz(base as f32) as f64 * ratio),
-        }
-    }
-}
-
 impl Slot {
     fn idle(kind: Kind, env: Env, sr: f32) -> Self {
-        let p = [0.0; 4];
-        let osc = match kind {
-            Kind::Fm | Kind::Sampler | Kind::Drums => Osc::Fm(FmVoice::new(60, &p, sr)),
-            Kind::String => Osc::String(StringVoice::with_capacity(sr)),
-            Kind::Phase => Osc::Phase(PhaseVoice::new(60, &p, sr)),
-            Kind::Dual => Osc::Dual(DualVoice::new(60, &p, sr)),
-        };
         Slot {
-            osc,
+            osc: Osc::idle(kind, sr),
             env: Adsr::new(env, sr),
             note: 0,
             gain: 0.0,
@@ -276,6 +273,13 @@ impl Synth {
         self.curve = if curve.is_finite() { curve.clamp(0.0, 1.0) } else { VELOCITY_CURVE };
     }
 
+    /// The number the bit pattern engine draws its rows from; each machine has its own.
+    pub fn set_machine(&mut self, machine: u64) {
+        for s in self.slots.iter_mut() {
+            s.osc.set_machine(machine);
+        }
+    }
+
     /// New envelope times and sustain for sounding voices too, keeping where each one is.
     pub fn set_env_live(&mut self, env: Env) {
         self.env = env;
@@ -355,12 +359,7 @@ impl Synth {
         };
         let clock = self.clock;
         let s = &mut self.slots[i];
-        match &mut s.osc {
-            Osc::Fm(v) => *v = FmVoice::new(note, &p, sr),
-            Osc::String(v) => v.start(note, &p, sr, clock),
-            Osc::Phase(v) => *v = PhaseVoice::new(note, &p, sr),
-            Osc::Dual(v) => *v = DualVoice::new(note, &p, sr),
-        }
+        s.osc.start(note, &p, sr, clock);
         s.env = Adsr::new(self.env, sr);
         s.env.gate_on();
         s.note = note;
@@ -442,12 +441,7 @@ impl Synth {
             let seed = clock ^ ((k as u64) << 32);
             if !s.sounding() {
                 let f = note as f64;
-                match &mut s.osc {
-                    Osc::Fm(v) => *v = FmVoice::new(note, &p, sr),
-                    Osc::String(v) => v.start(note, &p, sr, seed),
-                    Osc::Phase(v) => *v = PhaseVoice::new(note, &p, sr),
-                    Osc::Dual(v) => *v = DualVoice::new(note, &p, sr),
-                }
+                s.osc.start(note, &p, sr, seed);
                 if n > 1 {
                     s.osc.offset(phase);
                 }
@@ -462,16 +456,8 @@ impl Synth {
                 if retrigger {
                     s.env.gate_on();
                     s.gain = gain;
-                    match &mut s.osc {
-                        Osc::Fm(v) => v.retrigger(),
-                        Osc::Phase(v) => v.retrigger(),
-                        Osc::Dual(_) => {}
-                        Osc::String(v) => v.retrigger(
-                            note_hz(s.base as f32) as f64 * 2f64.powf((s.applied - s.base) / 12.0),
-                            &p,
-                            seed,
-                        ),
-                    }
+                    let hz = note_hz(s.base as f32) as f64 * 2f64.powf((s.applied - s.base) / 12.0);
+                    s.osc.retrigger(hz, &p, seed);
                 }
             }
             s.note = note;
@@ -527,12 +513,7 @@ impl Synth {
                 s.advance(chunk.len());
                 s.apply_pitch(bend);
                 for (o, so) in scratch.iter_mut().zip(side_scratch.iter_mut()) {
-                    let (x, y) = match &mut s.osc {
-                        Osc::Fm(v) => (v.tick(&p), 0.0),
-                        Osc::String(v) => (v.tick(&p), 0.0),
-                        Osc::Phase(v) => (v.tick(&p), 0.0),
-                        Osc::Dual(v) => v.tick(&p),
-                    };
+                    let (x, y) = s.osc.tick(&p);
                     let g = s.env.step() * s.gain;
                     *o += x * g;
                     *so += y * g;

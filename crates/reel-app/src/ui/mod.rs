@@ -17,6 +17,7 @@ mod layout;
 mod learn;
 mod mix_pictures;
 mod module_pictures;
+mod oscillator_pictures;
 mod paint;
 mod pictures;
 pub mod render;
