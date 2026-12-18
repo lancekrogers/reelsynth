@@ -10,7 +10,7 @@ const SMALLEST: f32 = 7.0;
 
 /// Draws `text` on one line inside `r`, smaller if it must be, and returns what it covers.
 fn word(p: &Painter, r: Rect, text: &str, size: f32, c: Color32, align: Align2) -> Rect {
-    let mut s = size;
+    let mut s = size.max(SMALLEST);
     loop {
         let g = p.layout_no_wrap(text.to_string(), FontId::proportional(s), c);
         if g.size().x <= r.width() && g.size().y <= r.height() + 1.0 {
@@ -84,7 +84,7 @@ fn link(p: &Painter, r: Rect, t: &TempoView, unit: f32) {
 }
 
 fn beat(p: &Painter, r: Rect, t: &TempoView, unit: f32) {
-    let [lights, words, _] = rows(r, [0.58, 0.42, 0.0]);
+    let [lights, words, _] = rows(r, [0.48, 0.52, 0.0]);
     let rad = (lights.height() * 0.4).min(r.width() / 18.0);
     for i in 0..4u64 {
         let c = pos2(r.left() + r.width() * (0.2 + 0.2 * i as f32), lights.center().y);

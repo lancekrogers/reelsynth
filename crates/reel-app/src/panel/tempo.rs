@@ -23,6 +23,8 @@ pub struct Tempo {
     pub linked: bool,
     /// Click sync keeps the beat of the MIDI clock, not of the tempo set.
     pub external: bool,
+    /// Under a MIDI clock, the tempo rises and falls with the tape until the clock arrives.
+    pub(super) tied: bool,
     /// The pulse comes four times a beat, not twice.
     pub sixteenths: bool,
     /// Click sync is picked and waits for a tap.
@@ -44,6 +46,7 @@ impl Default for Tempo {
             sync: Sync::Free,
             linked: false,
             external: false,
+            tied: false,
             sixteenths: false,
             offer: false,
             split_on: None,
@@ -65,6 +68,7 @@ impl Tempo {
                 _ => Sync::Free,
             },
             linked: s.get("tempo.link") == Some("on"),
+            tied: s.get("tempo.clock") == Some("midi") && s.get("tempo.sync") == Some("tape"),
             sixteenths: s.get("tempo.pulse") == Some("1/16"),
             metronome: s.number("tempo.metronome").map_or(0.0, |v| (v as f32 / 100.0).clamp(0.0, 1.0)),
             ..Tempo::default()
@@ -74,9 +78,7 @@ impl Tempo {
     /// Click sync is kept as the sync it would leave behind, so a launch never splits the output.
     pub(super) fn store(&self, s: &mut crate::settings::Settings) {
         s.set("tempo.bpm", Some(&format!("{:.1}", self.bpm)));
-        if !self.midi_clock() || s.get("tempo.sync").is_none() {
-            s.set("tempo.sync", Some(if self.follows_tape() { "tape" } else { "free" }));
-        }
+        s.set("tempo.sync", Some(if self.follows_tape() { "tape" } else { "free" }));
         s.set("tempo.clock", Some(if self.midi_clock() { "midi" } else { "internal" }));
         s.set("tempo.link", self.linked.then_some("on"));
         s.set("tempo.pulse", self.sixteenths.then_some("1/16"));
@@ -97,7 +99,7 @@ pub fn reopened(m: &mut Model) -> Option<String> {
     m.settings.get("tempo.split")?;
     m.settings.set("tempo.split", None);
     m.changed();
-    Some(format!("Click sync is off after a restart: TEMPO, then the {} encoder", Hue::Green.name()))
+    Some("Click sync is off after a restart; TEMPO has it".into())
 }
 
 pub(super) fn changed(m: &mut Model) {
@@ -277,7 +279,7 @@ pub fn coach(m: &Model) -> Option<String> {
     } else if m.tempo.midi_clock() {
         "Following the MIDI clock: << and >> nudge the beat; BACK closes".into()
     } else {
-        format!("Tap TEMPO in time or turn the blue encoder; << and >> nudge the beat, {green} picks the sync")
+        format!("Tap TEMPO in time or turn the blue encoder (SHIFT first: finely); << >> nudge, {green} picks the sync")
     })
 }
 

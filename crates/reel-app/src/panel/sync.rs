@@ -44,7 +44,7 @@ impl Tempo {
 
     /// The tempo rises and falls with the tape's speed.
     pub fn follows_tape(&self) -> bool {
-        self.sync == Sync::Beat || self.click() && !self.external
+        self.sync == Sync::Beat || self.click() && !self.external || self.sync == Sync::Midi && self.tied
     }
 
     /// The tape's speed is the MIDI clock's.
@@ -129,6 +129,7 @@ pub(super) fn turn(m: &mut Model, steps: i32, shift: bool) {
     let next = (at + steps).clamp(0, 3) as usize;
     let was = m.tempo.leads_tape();
     m.tempo.sync = Sync::ALL[next.min(2)];
+    m.tempo.tied = false;
     m.tempo.offer = next == 3;
     m.status = match (Sync::ALL[next], &m.midi) {
         (Sync::Free, _) => "Free: the tempo stays as set whatever the tape's speed".into(),

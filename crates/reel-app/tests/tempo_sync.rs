@@ -1,8 +1,6 @@
 //! The tempo screen's sync modes: what each ties together, that the output is never split by
 //! accident or after a restart, and the nudge.
 
-#![cfg(not(feature = "release"))]
-
 mod bench;
 mod common;
 use bench::*;
@@ -131,6 +129,10 @@ fn while_the_output_is_split_every_screen_says_so() {
         let v = View::of(&b.m);
         assert!(v.readout.starts_with("CLICK SYNC"), "{}", v.readout);
         assert_eq!(v.light(Control::Tempo), Light::Armed);
+        if b.m.skin() == Skin::Studio {
+            assert!(v.split);
+            continue;
+        }
         let banner = v.banner.expect("large words on the hardware's display");
         assert!(banner.title.contains("CLICK SYNC") && banner.sub.contains("to end it"), "{banner:?}");
     }
@@ -187,6 +189,29 @@ fn a_restart_never_opens_with_the_output_split() {
     m.save_now();
     let m = open(&b.tmp, &FakeHost::with(lists())).model;
     assert!(!m.status.contains("Click sync"), "said once: {}", m.status);
+}
+
+/// Before there were modes, the tape could be tied with a MIDI clock chosen: until the first
+/// clock the tempo then followed the tape.
+#[test]
+fn a_saved_tie_to_the_tape_holds_until_the_midi_clock_arrives() {
+    let tmp = TempDir::new("ts-tied");
+    let file = tmp.dirs().settings_file();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let text = "reelsynth settings\nversion 1\nmidi.input = fake-midi-1\ntempo.bpm = 100.0\ntempo.clock = midi\ntempo.sync = tape\n";
+    std::fs::write(&file, text).unwrap();
+    let host = FakeHost::with(lists());
+    host.0.borrow_mut().rate = SR as u32;
+    let m = open(&tmp, &host).model;
+    let mut b = Bench { m, host, tmp, now: 0.0 };
+    b.press(Control::Tempo);
+    turn(&mut b, 2, 20);
+    let speed = b.m.tape.speed;
+    b.pull(0.1);
+    assert!(speed > 1.05 && (bpm(&b) - 100.0 * speed).abs() < 1e-6, "{} at {speed}", bpm(&b));
+    clocks(&mut b, 80.0, 2.0);
+    assert!((bpm(&b) - 80.0).abs() < 3.0, "then the clock's: {}", bpm(&b));
+    assert_eq!(tape_speed(&b), speed);
 }
 
 #[test]
@@ -399,7 +424,7 @@ type Go = fn(&mut reel_app::panel::Model);
 /// over another, and the arrows drawn as keys that work.
 #[test]
 fn the_tempo_screen_reads_well_in_both_looks_at_three_sizes() {
-    for skin in [Skin::Device, Skin::Studio] {
+    for &skin in Skin::ALL {
         let tag = format!("{skin:?}").to_lowercase();
         let tmp = TempDir::new(&format!("ts-screens-{tag}"));
         let host = FakeHost::with(lists());
@@ -436,6 +461,10 @@ fn the_tempo_screen_reads_well_in_both_looks_at_three_sizes() {
                 assert_fits(&texts, &name);
                 let notice = View::of(&p.model).banner.map_or([String::new(), String::new()], |b| [b.title, b.sub]);
                 let mut drawn = texts_in(&shapes_of(&mut p, size));
+                if state.starts_with("elsewhere") {
+                    let says = |w: &str| drawn.iter().any(|t| t.0.contains("TEMPO") && t.0.contains(w));
+                    assert!(says("ends it") || says("to end it"), "{name}: the way out is on screen: {drawn:?}");
+                }
                 drawn.retain(|t| !notice.contains(&t.0));
                 for (i, (a, ra)) in drawn.iter().enumerate() {
                     for (b, rb) in &drawn[i + 1..] {
@@ -452,12 +481,13 @@ fn the_tempo_screen_reads_well_in_both_looks_at_three_sizes() {
                     assert_ne!(view.light(c), Light::Dim, "{name}");
                 }
                 assert!(
-                    drawn.iter().any(|t| t.0.starts_with(if skin == Skin::Device { "NUDGE" } else { "BEAT <" })),
+                    drawn.iter().any(|t| t.0.starts_with(if skin == Skin::Studio { "BEAT <" } else { "NUDGE" })),
                     "{name}: {drawn:?}"
                 );
                 let picture = layout.display;
                 let inside = |s: &str| drawn.iter().any(|t| t.0.contains(s) && picture.expand(2.0).contains_rect(t.1));
                 assert!(inside("120.0") && inside("tape 1"), "{name}: {drawn:?}");
+                assert!(!matches!(state, "free" | "beat" | "midi" | "linked") || inside("click off"), "{name}");
                 if matches!(state, "click" | "sixteenths" | "offer") {
                     assert!(inside("LEFT") && inside("RIGHT") && inside("pulse"), "{name}: {drawn:?}");
                 }

@@ -73,6 +73,8 @@ pub struct View {
     pub key: Option<(usize, String)>,
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
+    /// Click sync splits the output, and this screen is not the one that ends it.
+    pub split: bool,
     pub input: Option<super::intake::InputView>,
     /// What drives the modulator now.
     pub modulator: super::modulators::ModLive,
@@ -190,6 +192,7 @@ impl View {
             key: (sounds && s_keyed).then(|| (m.slice, super::sampler::key_name(m, m.slice))),
             seq: super::sequencer::view(m),
             tempo: super::tempo::view(m),
+            split: m.tempo.click() && !m.tempo.screen,
             input: super::intake::view(m),
             modulator: super::modulators::live(m),
             mixer: super::mixer::view(m),

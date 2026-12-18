@@ -1,8 +1,6 @@
 //! A first-time user's walk through beat match, click sync at both pulses, a nudge and back to
 //! a whole output, led by what the screen says, in both looks.
 
-#![cfg(not(feature = "release"))]
-
 mod common;
 use common::*;
 use reel_app::host::FakeHost;
@@ -33,7 +31,8 @@ fn tap(w: &Walk, i: usize) -> Press {
 
 #[test]
 fn split_the_output_for_another_machine_and_make_it_whole_again() {
-    for (skin, green) in [(Skin::Device, "ochre"), (Skin::Studio, "green")] {
+    for &skin in Skin::ALL {
+        let green = if skin == Skin::Studio { "green" } else { "ochre" };
         let mut w = Walk::new(&format!("walk-tempo-sync-{green}"), FakeHost::with(lists()));
         w.p.model.settings.set("panel.skin", Some(skin.id()));
         w.step("look", "", Press::Events(vec![]));
@@ -50,7 +49,7 @@ fn split_the_output_for_another_machine_and_make_it_whole_again() {
         assert!(w.shows("CLICK SYNC"));
         w.step("play", "PLAY", Press::Control(Control::Play));
         assert_eq!(pull(&mut w, &mut t, 1.0), 4);
-        w.step("later", if skin == Skin::Device { "NUDGE" } else { "BEAT <" }, Press::Control(Control::OctaveDown));
+        w.step("later", if skin == Skin::Studio { "BEAT <" } else { "NUDGE" }, Press::Control(Control::OctaveDown));
         assert!(w.shows("21 ms back"), "{}", w.p.model.status);
         w.step("shift", "SHIFT", Press::Control(Control::Shift));
         w.step("sixteenths", "1/16", Press::Encoder(1, 1));

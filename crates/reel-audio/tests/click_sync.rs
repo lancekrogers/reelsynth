@@ -444,3 +444,25 @@ fn a_modulator_following_the_main_out_never_hears_the_pulse() {
     assert!(whole == right);
     assert!(whole != mono(&play(0.5, ClickRate::Off)), "the follower does move the sound");
 }
+
+#[test]
+fn after_a_count_in_the_first_pulse_is_on_the_first_frame_recorded() {
+    let mut r = Rig::new(48_000, 2);
+    r.tempo(133.3);
+    r.seq(SeqCmd::Click(ClickRate::Eighths));
+    r.send(Command::Tape(TapeCmd::CountIn { beats: 4, bpm: 133.3 }));
+    r.send(Command::Tape(TapeCmd::Arm { track: 0, still: false }));
+    r.send(Command::Tape(TapeCmd::Play { reverse: false }));
+    let (mut out, mut began) = (Vec::new(), None);
+    for f in 0..100_000 {
+        out.extend(r.pull(1, 1));
+        let t = r.out.engine().inner().transport();
+        if began.is_none() && t.head() > 0.0 {
+            assert!(t.recording());
+            began = Some(f);
+        }
+    }
+    let first = starts(&out, 2)[0];
+    let began = began.expect("the tape starts after the count-in");
+    assert!(first > 80_000 && first.abs_diff(began) <= 1, "pulse {first}, tape {began}");
+}
