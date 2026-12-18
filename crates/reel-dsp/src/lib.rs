@@ -27,6 +27,7 @@ pub mod stack;
 mod string;
 mod synth;
 pub mod tuner;
+pub mod two_tone;
 pub mod vocoder;
 pub mod wav;
 

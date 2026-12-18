@@ -11,6 +11,7 @@ use crate::shaper::ShaperVoice;
 use crate::spectral::SpectralVoice;
 use crate::stack::StackVoice;
 use crate::string::StringVoice;
+use crate::two_tone::ToneVoice;
 use crate::vocoder::CarrierVoice;
 use crate::{Kind, Params, note_hz};
 
@@ -29,6 +30,7 @@ pub(crate) enum Osc {
     Layers(LayersVoice),
     Noisy(NoisyVoice),
     Carrier(CarrierVoice),
+    Tone(ToneVoice),
 }
 
 impl Osc {
@@ -48,6 +50,7 @@ impl Osc {
             Kind::Layers => Osc::Layers(LayersVoice::new(60, &p, &p, sr)),
             Kind::Noisy => Osc::Noisy(NoisyVoice::new(60, &p, sr, 0)),
             Kind::Vocoder => Osc::Carrier(CarrierVoice::new(60, sr, 0)),
+            Kind::TwoTone => Osc::Tone(ToneVoice::new(sr, 0)),
         }
     }
 
@@ -66,6 +69,7 @@ impl Osc {
             Osc::Layers(v) => *v = LayersVoice::new(note, p, shifted, sr),
             Osc::Noisy(v) => *v = NoisyVoice::new(note, p, sr, seed),
             Osc::Carrier(v) => *v = CarrierVoice::new(note, sr, seed),
+            Osc::Tone(v) => *v = ToneVoice::new(sr, seed),
         }
     }
 
@@ -84,7 +88,8 @@ impl Osc {
             | Osc::Spectral(_)
             | Osc::Bits(_)
             | Osc::Noisy(_)
-            | Osc::Carrier(_) => {}
+            | Osc::Carrier(_)
+            | Osc::Tone(_) => {}
         }
     }
 
@@ -108,6 +113,8 @@ impl Osc {
             Osc::Noisy(v) => v.offset(cycles),
             Osc::Carrier(v) => v.offset(cycles),
             Osc::String(v) => v.offset(cycles),
+            // A drum key plays one voice, never a spread of them.
+            Osc::Tone(_) => {}
         }
     }
 
@@ -125,6 +132,7 @@ impl Osc {
             Osc::Layers(v) => v.set_ratio(ratio),
             Osc::Noisy(v) => v.set_ratio(ratio),
             Osc::Carrier(v) => v.set_ratio(ratio),
+            Osc::Tone(v) => v.set_ratio(ratio),
             Osc::String(v) => v.retune(note_hz(base as f32) as f64 * ratio),
         }
     }
@@ -145,6 +153,7 @@ impl Osc {
             Osc::Layers(v) => (v.tick(p, shifted), 0.0),
             Osc::Noisy(v) => (v.tick(p), 0.0),
             Osc::Carrier(v) => (v.tick(p), 0.0),
+            Osc::Tone(v) => (v.tick(p, shifted), 0.0),
         }
     }
 }

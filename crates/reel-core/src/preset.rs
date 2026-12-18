@@ -1,11 +1,13 @@
 use crate::sound::{EffectKind, MAX_TIME, ModKind, Module, Sound, clean_name, engine_from_id, engine_id};
-use reel_dsp::sampler::{DrumSlice, SLICE_TUNE, SLICES, SliceMode};
+use keys::Keys;
 use reel_dsp::{Env, Play, PlayMode};
 use reel_tape::store::atomic_write;
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+
+mod keys;
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const EXTENSION: &str = "sound";
@@ -91,17 +93,7 @@ pub fn to_text(s: &Sound) -> String {
     if let Some(file) = &s.sample {
         out.push(format!("sample {file}"));
     }
-    for (i, sl) in s.slices.iter().enumerate().filter(|(_, sl)| **sl != DrumSlice::default()) {
-        out.push(format!(
-            "slice {i} {} {} {} {} {} {}",
-            num(sl.start),
-            num(sl.end),
-            num(sl.semis),
-            sl.mode.name().replace(' ', "-"),
-            if sl.reverse { "reverse" } else { "forward" },
-            num(sl.level)
-        ));
-    }
+    out.extend(keys::lines(s));
     out.extend(s.extra.iter().cloned());
     out.push("end".into());
     out.join("\n") + "\n"
@@ -141,26 +133,6 @@ pub fn sample_name(name: &str) -> Option<String> {
     plain.then(|| n.to_string())
 }
 
-fn slice(words: &[&str]) -> Result<(usize, DrumSlice), String> {
-    let [i, start, end, semis, mode, dir, level] = words else {
-        return Err("a slice needs seven values".into());
-    };
-    let i: usize = i.parse().ok().filter(|i| *i < SLICES).ok_or_else(|| format!("`{i}` is not a slice number"))?;
-    let [start, end] = floats::<2>(&[start, end], 0.0, 1.0)?;
-    let [semis] = floats::<1>(&[semis], -SLICE_TUNE, SLICE_TUNE)?;
-    let [level] = floats::<1>(&[level], 0.0, 1.0)?;
-    let mode = SliceMode::ALL
-        .into_iter()
-        .find(|m| m.name().replace(' ', "-") == *mode)
-        .ok_or_else(|| format!("unknown play mode `{mode}`"))?;
-    let reverse = match *dir {
-        "forward" => false,
-        "reverse" => true,
-        w => return Err(format!("`{w}` is neither forward nor reverse")),
-    };
-    Ok((i, DrumSlice { start, end: end.max(start), semis, mode, reverse, level }))
-}
-
 fn next<'a>(lines: &mut impl Iterator<Item = (usize, &'a str)>) -> Result<(usize, &'a str), (usize, String)> {
     lines.next().ok_or((0, "the file ends early".to_string()))
 }
@@ -182,7 +154,7 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
         Sound::new("", reel_dsp::Kind::Fm, [0.0; 4], Env { attack: 0.0, decay: 0.0, sustain: 0.0, release: 0.0 });
     let mut seen = [false; 7];
     let mut shifted: [Option<[f32; 4]>; 3] = [None; 3];
-    let mut sliced = [false; SLICES];
+    let mut per_key = Keys::default();
     loop {
         let (n, l) = next(&mut lines)?;
         let (key, rest) = l.split_once(' ').unwrap_or((l, ""));
@@ -194,12 +166,7 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
             s.sample = Some(sample_name(rest).ok_or((n, "the sample name is not a plain file name".to_string()))?);
             continue;
         }
-        if key == "slice" {
-            let (i, sl) = slice(&words).map_err(|e| (n, e))?;
-            if std::mem::replace(&mut sliced[i], true) {
-                return Err((n, format!("slice {i} given twice")));
-            }
-            s.slices[i] = sl;
+        if per_key.read(key, &words).map_err(|e| (n, e))? {
             continue;
         }
         if let Some(k) = OPTIONAL.iter().position(|w| *w == key) {
@@ -261,6 +228,7 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
     s.effect.shifted = shifted[0].unwrap_or(s.effect.shifted);
     s.modulator.shifted = shifted[1].unwrap_or(s.modulator.shifted);
     s.engine_shifted = shifted[2].unwrap_or(s.engine.starting_shifted());
+    per_key.give(&mut s).map_err(|e| (0, e))?;
     Ok(s)
 }
 
