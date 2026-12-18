@@ -6,8 +6,10 @@ use reel_core::modulation::{
 };
 use reel_core::{EffectKind, ModKind, Sound};
 use reel_dsp::fx::{
-    DIVISIONS, coil_delay, coil_seconds, coil_tone_hz, cutoff_hz, delay_seconds, gate_hold, hit_octaves, hit_power_db,
-    hit_response_db, reverb_seconds,
+    DIVISIONS, MAX_BITS, REDUCER_MODELS, baud_rate, codec_band, coil_delay, coil_seconds, coil_tone_hz, cutoff_hz,
+    delay_seconds, dual_high_hz, dual_low_hz, dual_octaves, gate_hold, hit_octaves, hit_power_db, hit_response_db,
+    phaser_hz, phaser_octaves, phaser_speed, plate_feedback, plate_seconds, reducer_bits, reducer_hz, reducer_model,
+    reverb_seconds, shift_hz, sideband_balance, sideband_feedback,
 };
 use reel_dsp::lfo::{SYNC_BEATS, free_hz, sync_index};
 
@@ -22,6 +24,12 @@ pub fn effect_names(kind: EffectKind) -> [&'static str; 4] {
         EffectKind::GatedSpace => ["distance", "gate", "color", "mix"],
         EffectKind::DynamicLowPass => ["frequency", "punch", "rounds", "power"],
         EffectKind::CoilReverb => ["tone", "turns", "damping", "mix"],
+        EffectKind::FeedbackPlate => ["x size", "y size", "z feedback", "mix"],
+        EffectKind::DualFilter => ["low", "follow", "feedback", "high"],
+        EffectKind::VoiceCodec => ["tone", "codec", "baud", "telemetry"],
+        EffectKind::SidebandDelay => ["frequency", "delay", "feedback", "sideband"],
+        EffectKind::Phaser => ["frequency", "feedback", "speed", "depth"],
+        EffectKind::BitReducer => ["rate", "bits", "model", "mix"],
     }
 }
 
@@ -50,6 +58,8 @@ pub fn delay_synced(s: &Sound) -> bool {
 pub fn count(p: Param, s: &Sound) -> Option<usize> {
     match p {
         Param::Effect(0) if s.effect.kind == EffectKind::Delay && delay_synced(s) => Some(DIVISIONS.len()),
+        Param::Effect(1) if s.effect.kind == EffectKind::BitReducer => Some(MAX_BITS),
+        Param::Effect(2) if s.effect.kind == EffectKind::BitReducer => Some(REDUCER_MODELS.len()),
         Param::Modulator(0) if s.modulator.kind != ModKind::Velocity && options(&s.modulator).tempo => {
             Some(SYNC_BEATS.len())
         }
@@ -132,6 +142,35 @@ pub fn text(p: Param, s: &Sound) -> String {
             )
         }
         (Param::Effect(2), EffectKind::CoilReverb, _) => secs(coil_seconds(e[2])),
+        (Param::Effect(i @ (0 | 1)), EffectKind::FeedbackPlate, _) => {
+            let ms = 1000.0 * plate_seconds(e[i]);
+            if ms < 10.0 { format!("{ms:.1} ms") } else { format!("{ms:.0} ms") }
+        }
+        (Param::Effect(2), EffectKind::FeedbackPlate, _) => format!("{:.0} %", 100.0 * plate_feedback(e[2])),
+        (Param::Effect(0), EffectKind::DualFilter, _) => hz(dual_low_hz(e[0]) as f64),
+        (Param::Effect(1), EffectKind::DualFilter, _) => format!("+{:.1} oct", dual_octaves(e[1])),
+        (Param::Effect(3), EffectKind::DualFilter, _) => hz(dual_high_hz(e[3]) as f64),
+        (Param::Effect(0), EffectKind::VoiceCodec, _) => {
+            let [low, high] = codec_band(e[0]);
+            hz((low * high).sqrt() as f64)
+        }
+        (Param::Effect(2), EffectKind::VoiceCodec, _) => format!("{:.0}", baud_rate(e[2])),
+        (Param::Effect(0), EffectKind::SidebandDelay, _) => match shift_hz(e[0]) {
+            v if v < 9.95 => format!("{v:.1} Hz"),
+            v => hz(v as f64),
+        },
+        (Param::Effect(1), EffectKind::SidebandDelay, _) => secs(delay_seconds(e[1], None).0),
+        (Param::Effect(2), EffectKind::SidebandDelay, _) => format!("{:.0} %", 100.0 * sideband_feedback(e[2])),
+        (Param::Effect(3), EffectKind::SidebandDelay, _) => match sideband_balance(e[3]) {
+            b if b.abs() < 0.005 => "both".into(),
+            b => signed(b),
+        },
+        (Param::Effect(0), EffectKind::Phaser, _) => hz(phaser_hz(e[0]) as f64),
+        (Param::Effect(2), EffectKind::Phaser, _) => lfo_rate(phaser_speed(e[2]) as f64),
+        (Param::Effect(3), EffectKind::Phaser, _) => format!("{:.1} oct", phaser_octaves(e[3])),
+        (Param::Effect(0), EffectKind::BitReducer, _) => hz(reducer_hz(e[0], 48_000.0) as f64),
+        (Param::Effect(1), EffectKind::BitReducer, _) => reducer_bits(e[1]).to_string(),
+        (Param::Effect(2), EffectKind::BitReducer, _) => REDUCER_MODELS[reducer_model(e[2])].into(),
         (Param::Effect(_), _, _) => format!("{:.0} %", p.get(s) * 100.0),
         (Param::Modulator(0), _, ModKind::Value | ModKind::Tremolo) if options(&s.modulator).tempo => {
             SYNC_BEATS[sync_index(m[0])].1.to_string()
@@ -186,6 +225,36 @@ pub fn describe(p: Param, s: &Sound) -> &'static str {
         (Param::Effect(1), EffectKind::CoilReverb, _) => "a longer coil: later returns, a longer falling chirp",
         (Param::Effect(2), EffectKind::CoilReverb, _) => "how fast the coil stops ringing",
         (Param::Effect(_), EffectKind::CoilReverb, _) => "dry sound against the coil",
+        (Param::Effect(0), EffectKind::FeedbackPlate, _) => "how long a wave takes to cross the plate one way",
+        (Param::Effect(1), EffectKind::FeedbackPlate, _) => {
+            "how long it takes the other way: unequal sizes sound denser"
+        }
+        (Param::Effect(2), EffectKind::FeedbackPlate, _) => "how much each crossing feeds back: a longer ring",
+        (Param::Effect(_), EffectKind::FeedbackPlate, _) => "dry sound against the plate",
+        (Param::Effect(0), EffectKind::DualFilter, _) => "the lower filter: cuts what is below it, and peaks there",
+        (Param::Effect(1), EffectKind::DualFilter, _) => {
+            "how far a loud sound lifts both filters before they fall back"
+        }
+        (Param::Effect(2), EffectKind::DualFilter, _) => "raises both peaks and pushes the sound into clipping",
+        (Param::Effect(_), EffectKind::DualFilter, _) => "the upper filter: cuts what is above it, and peaks there",
+        (Param::Effect(0), EffectKind::VoiceCodec, _) => "the narrow band the line carries: muffled to thin",
+        (Param::Effect(1), EffectKind::VoiceCodec, _) => "a worse codec: fewer levels, then lost pieces past half way",
+        (Param::Effect(2), EffectKind::VoiceCodec, _) => {
+            "how fast the line sends: slow is rough and full of false tones"
+        }
+        (Param::Effect(_), EffectKind::VoiceCodec, _) => "data tones leaking in while there is sound",
+        (Param::Effect(0), EffectKind::SidebandDelay, _) => "how many Hz each repeat moves, and the next moves again",
+        (Param::Effect(1), EffectKind::SidebandDelay, _) => "time between repeats",
+        (Param::Effect(2), EffectKind::SidebandDelay, _) => "how many repeats: each one this much of the last",
+        (Param::Effect(_), EffectKind::SidebandDelay, _) => "which way repeats move: down, both ways at once, or up",
+        (Param::Effect(0), EffectKind::Phaser, _) => "where the notches sit",
+        (Param::Effect(1), EffectKind::Phaser, _) => "sharpens the peaks between the notches: a vowel-like ring",
+        (Param::Effect(2), EffectKind::Phaser, _) => "how fast the notches sweep",
+        (Param::Effect(_), EffectKind::Phaser, _) => "how far they sweep; none holds them still",
+        (Param::Effect(0), EffectKind::BitReducer, _) => "how often the sound is sampled: lower adds false tones",
+        (Param::Effect(1), EffectKind::BitReducer, _) => "how many steps of level: fewer is grittier",
+        (Param::Effect(2), EffectKind::BitReducer, _) => "which converter: plain, smooth, curved or wrapped",
+        (Param::Effect(_), EffectKind::BitReducer, _) => "dry sound against the reduced one",
         (Param::Modulator(0), _, ModKind::Velocity) => "how far a hard key moves the target value",
         (Param::Modulator(0), _, _) => "how fast it moves; SHIFT row: shape, clock, restart",
         (Param::Modulator(1), _, ModKind::Value) => "how far it moves the value; below 0 it moves the other way",

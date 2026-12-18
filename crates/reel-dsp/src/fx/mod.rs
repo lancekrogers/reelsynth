@@ -1,18 +1,31 @@
 //! Stereo effects. Every buffer is made when an effect is made, sized for the rate, so changing
 //! values, switching on or off and processing allocate nothing.
 
+mod codec;
 mod coil;
 mod delay;
 mod drive;
+mod dual_filter;
 mod dynamic;
+mod parts;
+mod phaser;
+mod plate;
+mod reducer;
 mod reverb;
+mod sideband;
 mod space;
 
+pub use codec::{Codec, DATA_HZ, baud_rate, codec_band, codec_bits, codec_loss};
 pub use coil::{Coil, coil_delay, coil_seconds, coil_tone_hz};
 pub use delay::{DIVISIONS, Delay, MAX_DELAY, delay_seconds};
 pub use drive::{Drive, cutoff_hz};
+pub use dual_filter::{DualFilter, dual_high_hz, dual_low_hz, dual_octaves, dual_response_db};
 pub use dynamic::{DynamicLowPass, hit_drive, hit_octaves, hit_power_db, hit_response_db};
+pub use phaser::{Phaser, phaser_hz, phaser_octaves, phaser_response_db, phaser_speed};
+pub use plate::{Plate, plate_feedback, plate_seconds};
+pub use reducer::{MAX_BITS, REDUCER_MODELS, Reducer, reducer_bits, reducer_curve, reducer_hz, reducer_model};
 pub use reverb::{Reverb, reverb_seconds};
+pub use sideband::{SidebandDelay, shift_hz, sideband_balance, sideband_feedback};
 pub use space::{Space, gate_hold};
 
 use crate::Frame;
@@ -26,6 +39,12 @@ pub enum FxKind {
     Space,
     DynamicLowPass,
     Coil,
+    Plate,
+    DualFilter,
+    Codec,
+    SidebandDelay,
+    Phaser,
+    Reducer,
 }
 
 /// Seconds an effect takes to fade in when it is switched on, or out when it is switched off.
@@ -41,6 +60,12 @@ pub struct Effects {
     space: Space,
     dynamic: DynamicLowPass,
     coil: Coil,
+    plate: Plate,
+    dual: DualFilter,
+    codec: Codec,
+    sideband: SidebandDelay,
+    phaser: Phaser,
+    reducer: Reducer,
     /// The effect being run: the chosen one, or the last one while it fades out.
     active: Option<FxKind>,
     /// How much of the effect is heard against the dry sound, 0 to 1.
@@ -59,6 +84,12 @@ impl Effects {
             space: Space::new(rate),
             dynamic: DynamicLowPass::new(rate),
             coil: Coil::new(rate),
+            plate: Plate::new(rate),
+            dual: DualFilter::new(rate),
+            codec: Codec::new(rate),
+            sideband: SidebandDelay::new(rate),
+            phaser: Phaser::new(rate),
+            reducer: Reducer::new(rate),
             active: None,
             wet: 0.0,
             last: ([0.0; 4], 120.0, false),
@@ -96,7 +127,7 @@ impl Effects {
         self.run(k, p, t, s, buf);
         let mut g = self.wet;
         for (w, d) in buf.iter_mut().zip(self.dry.iter()) {
-            g = if target > g { (g + self.step).min(1.0) } else { (g - self.step).max(0.0) };
+            g = if target == 1.0 { (g + self.step).min(1.0) } else { (g - self.step).max(0.0) };
             for c in 0..2 {
                 w[c] = d[c] + g * (w[c] - d[c]);
             }
@@ -115,6 +146,12 @@ impl Effects {
             FxKind::Space => self.space.clear(),
             FxKind::DynamicLowPass => self.dynamic.clear(),
             FxKind::Coil => self.coil.clear(),
+            FxKind::Plate => self.plate.clear(),
+            FxKind::DualFilter => self.dual.clear(),
+            FxKind::Codec => self.codec.clear(),
+            FxKind::SidebandDelay => self.sideband.clear(),
+            FxKind::Phaser => self.phaser.clear(),
+            FxKind::Reducer => self.reducer.clear(),
         }
     }
 
@@ -143,6 +180,30 @@ impl Effects {
             FxKind::Coil => {
                 self.coil.set(params);
                 self.coil.process(buf);
+            }
+            FxKind::Plate => {
+                self.plate.set(params);
+                self.plate.process(buf);
+            }
+            FxKind::DualFilter => {
+                self.dual.set(params);
+                self.dual.process(buf);
+            }
+            FxKind::Codec => {
+                self.codec.set(params);
+                self.codec.process(buf);
+            }
+            FxKind::SidebandDelay => {
+                self.sideband.set(params);
+                self.sideband.process(buf);
+            }
+            FxKind::Phaser => {
+                self.phaser.set(params);
+                self.phaser.process(buf);
+            }
+            FxKind::Reducer => {
+                self.reducer.set(params);
+                self.reducer.process(buf);
             }
         }
     }
