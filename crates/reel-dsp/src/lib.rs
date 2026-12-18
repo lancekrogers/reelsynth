@@ -2,6 +2,7 @@
 
 pub mod analysis;
 mod decimate;
+pub mod dual;
 mod env;
 mod fm;
 pub mod fx;
@@ -23,7 +24,8 @@ pub use fm::{FM_RATIOS, Topology, ratio_from_param as fm_ratio};
 pub use phase::PhaseVoice;
 pub use play::{Play, PlayMode};
 pub use synth::{
-    Event, Kind, MAX_OVERSAMPLE, MAX_VOICES, Params, Synth, VELOCITY_CURVE, note_hz, render, render_with, seconds,
+    Event, Kind, MAX_OVERSAMPLE, MAX_VOICES, Params, Synth, VELOCITY_CURVE, note_hz, render, render_frames,
+    render_with, seconds,
 };
 
 pub type Frame = [f32; 2];

@@ -132,6 +132,11 @@ impl Reverb {
         self.mix_target = p[3].clamp(0.0, 1.0);
     }
 
+    /// Moves the mix to its target at once, for a reverb heard wet only.
+    pub(super) fn settle_mix(&mut self) {
+        self.mix.value = self.mix_target;
+    }
+
     pub fn process(&mut self, buf: &mut [Frame]) {
         let scale = 2.0 / LINES as f32;
         for f in buf.iter_mut() {

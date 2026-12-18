@@ -5,7 +5,7 @@ use reel_core::modulation::{
     TREMOLO_FADE, TREMOLO_PITCH, TREMOLO_SHAPES, Target, VALUE_SHAPES, bipolar, destination, options, state,
 };
 use reel_core::{EffectKind, ModKind, Sound};
-use reel_dsp::fx::{DIVISIONS, cutoff_hz, delay_seconds, reverb_seconds};
+use reel_dsp::fx::{DIVISIONS, cutoff_hz, delay_seconds, gate_hold, reverb_seconds};
 use reel_dsp::lfo::{SYNC_BEATS, free_hz, sync_index};
 
 pub const CLOCKS: [&str; 2] = ["free", "tempo"];
@@ -16,6 +16,7 @@ pub fn effect_names(kind: EffectKind) -> [&'static str; 4] {
         EffectKind::Delay => ["time", "speed", "feedback", "level"],
         EffectKind::Reverb => ["tone", "size", "damping", "mix"],
         EffectKind::LowPassDrive => ["cutoff", "drive", "resonance", "output"],
+        EffectKind::GatedSpace => ["distance", "gate", "color", "mix"],
     }
 }
 
@@ -98,6 +99,16 @@ pub fn text(p: Param, s: &Sound) -> String {
         (Param::Effect(1), EffectKind::Reverb, _) => format!("{} tail", secs(reverb_seconds(e[1]))),
         (Param::Effect(0), EffectKind::LowPassDrive, _) => hz(cutoff_hz(e[0], 44_100.0) as f64),
         (Param::Effect(1), EffectKind::LowPassDrive, _) => format!("+{:.0} dB", e[1] * 30.0),
+        (Param::Effect(0), EffectKind::GatedSpace, _) => secs(reverb_seconds(e[0])),
+        (Param::Effect(1), EffectKind::GatedSpace, _) => match gate_hold(e[1]) {
+            Some(h) => secs(h),
+            None => "open".into(),
+        },
+        (Param::Effect(2), EffectKind::GatedSpace, _) => match e[2] {
+            c if c < 0.48 => format!("dark {:.0}", (0.5 - c) * 200.0),
+            c if c > 0.52 => format!("bright {:.0}", (c - 0.5) * 200.0),
+            _ => "even".into(),
+        },
         (Param::Effect(_), _, _) => format!("{:.0} %", p.get(s) * 100.0),
         (Param::Modulator(0), _, ModKind::Value | ModKind::Tremolo) if options(&s.modulator).tempo => {
             SYNC_BEATS[sync_index(m[0])].1.to_string()
@@ -136,6 +147,12 @@ pub fn describe(p: Param, s: &Sound) -> &'static str {
         (Param::Effect(1), EffectKind::LowPassDrive, _) => "pushes the sound into soft clipping",
         (Param::Effect(2), EffectKind::LowPassDrive, _) => "a peak at the cutoff: a vocal ring",
         (Param::Effect(_), EffectKind::LowPassDrive, _) => "level after the filter",
+        (Param::Effect(0), EffectKind::GatedSpace, _) => "how far away you hear it from: later and longer",
+        (Param::Effect(1), EffectKind::GatedSpace, _) => {
+            "cuts the space off soon after the sound stops; zero leaves it open"
+        }
+        (Param::Effect(2), EffectKind::GatedSpace, _) => "dark or bright space",
+        (Param::Effect(_), EffectKind::GatedSpace, _) => "dry sound against the space",
         (Param::Modulator(0), _, ModKind::Velocity) => "how far a hard key moves the target value",
         (Param::Modulator(0), _, _) => "how fast it moves; SHIFT row: shape, clock, restart",
         (Param::Modulator(1), _, ModKind::Value) => "how far it moves the value; below 0 it moves the other way",

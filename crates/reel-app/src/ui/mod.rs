@@ -6,6 +6,7 @@ mod banner;
 mod device;
 mod direct;
 mod draw;
+mod dual_pictures;
 #[cfg(not(feature = "release"))]
 mod grid;
 mod input;
@@ -21,6 +22,7 @@ mod seq_pictures;
 
 pub use direct::{DirectTouch, MISSES};
 pub use draw::{row_at, row_on_screen};
+pub use dual_pictures::scope_points;
 pub use input::{DIRECT_TOUCH, DRAG_STEP, PanelInput, SLOP, WHEEL_STEP, control_key, hit_name, note_key};
 pub use layout::{Layout, MIN_TARGET, TypeKey};
 pub use learn::button as learn_button;

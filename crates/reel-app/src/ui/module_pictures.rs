@@ -6,7 +6,7 @@ use crate::panel::Hue;
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2};
 use reel_core::modulation::{bipolar, options};
 use reel_core::{EffectKind, ModKind, Sound};
-use reel_dsp::fx::{cutoff_hz, delay_seconds, reverb_seconds};
+use reel_dsp::fx::{cutoff_hz, delay_seconds, gate_hold, reverb_seconds};
 use reel_dsp::lfo::Shape as Wave;
 use std::f32::consts::TAU;
 
@@ -26,6 +26,54 @@ pub fn effect(p: &Painter, r: Rect, s: &Sound, t: f32) {
         EffectKind::Delay => delay(p, r, e, on, t, s.effect.shifted[0] >= 0.5),
         EffectKind::Reverb => reverb(p, r, e, on),
         EffectKind::LowPassDrive => low_pass(p, r, e, on),
+        EffectKind::GatedSpace => space(p, r, e, on),
+    }
+}
+
+/// A listener seen from behind, set into a grid that recedes toward the right: further in as
+/// the distance grows, the grid brighter as the color does, the gate a line where the space is
+/// cut, and the mix a column of lights.
+fn space(p: &Painter, r: Rect, e: [f32; 4], on: bool) {
+    let meter = Rect::from_min_max(pos2(r.right() - 10.0, r.top()), r.max);
+    let room = Rect::from_min_max(r.min, pos2(meter.left() - 8.0, r.bottom()));
+    let vanish = pos2(room.right(), room.center().y);
+    let grid = c(Hue::Violet, on).gamma_multiply(0.35 + 0.65 * e[2]);
+    for k in 0..=6 {
+        let y = room.top() + room.height() * k as f32 / 6.0;
+        line(p, vec![pos2(room.left(), y), vanish], 1.0, grid);
+    }
+    for k in 1..=7 {
+        let f = 1.0 - (1.0 - k as f32 / 8.0).powi(2);
+        let x = room.left() + f * room.width();
+        let squeeze = 0.5 * room.height() * (1.0 - f);
+        line(p, vec![pos2(x, vanish.y - squeeze), pos2(x, vanish.y + squeeze)], 1.0, grid);
+    }
+    if let Some(h) = gate_hold(e[1]) {
+        let x = room.left() + room.width() * (0.15 + 0.8 * h);
+        line(p, vec![pos2(x, room.top()), pos2(x, room.bottom())], 2.0, c(Hue::Green, on));
+    }
+    let d = e[0].clamp(0.0, 1.0);
+    let size = room.height() * (0.42 - 0.24 * d);
+    let base = pos2(room.left() + room.width() * (0.12 + 0.45 * d), room.bottom() - room.height() * 0.08 * (1.0 - d));
+    let head = pos2(base.x, base.y - size * 0.95);
+    let shoulders: Vec<Pos2> = (0..=16)
+        .map(|i| std::f32::consts::PI * i as f32 / 16.0)
+        .map(|a| pos2(base.x - 0.55 * size * a.cos(), base.y - 0.45 * size * a.sin()))
+        .collect();
+    line(p, shoulders, 2.0, c(Hue::Blue, on));
+    p.circle_stroke(head, 0.3 * size, Stroke::new(2.0, c(Hue::Blue, on)));
+    for side in [-1.0, 1.0] {
+        p.circle_filled(pos2(head.x + side * 0.32 * size, head.y), 0.07 * size + 1.0, c(Hue::Orange, on));
+    }
+    let lights = 10;
+    let lit = (e[3].clamp(0.0, 1.0) * lights as f32).round() as usize;
+    let h = meter.height() / lights as f32;
+    for k in 0..lights {
+        let cell = Rect::from_min_max(
+            pos2(meter.left(), meter.bottom() - (k + 1) as f32 * h + 1.0),
+            pos2(meter.right(), meter.bottom() - k as f32 * h - 1.0),
+        );
+        p.rect_filled(cell, 1.0, if k < lit { c(Hue::Orange, on) } else { KEY });
     }
 }
 

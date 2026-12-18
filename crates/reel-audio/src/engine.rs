@@ -20,6 +20,7 @@ pub struct Status {
     late: AtomicU64,
     rate: AtomicU32,
     priority: AtomicU8,
+    scope: crate::scope::Scope,
 }
 
 /// The callback's timing, for a readout.
@@ -94,6 +95,11 @@ impl Status {
         }
     }
 
+    /// The newest output frames, oldest first.
+    pub fn scope(&self, out: &mut [[f32; 2]; crate::scope::SCOPE_FRAMES]) {
+        self.scope.read(out);
+    }
+
     fn note_block(&self, frames: usize, peak: f32, ns: u64) {
         let rate = self.rate.load(Ordering::Relaxed) as u64;
         if rate > 0 && ns * rate > frames as u64 * 1_000_000_000 {
@@ -163,6 +169,7 @@ impl<R: Render> Engine<R> {
             self.render.apply(c);
         }
         self.render.render(out, channels);
+        self.status.scope.write(out, channels);
         let peak = out.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         let peak = if peak.is_finite() { peak } else { f32::MAX };
         let ns = start.elapsed().as_nanos().min(u64::MAX as u128) as u64;

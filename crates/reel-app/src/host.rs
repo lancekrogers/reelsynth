@@ -76,6 +76,10 @@ pub trait Host {
     fn close_midi_out(&mut self);
     /// The open output's mixdown recorder and player, and its levels.
     fn mixdown(&self) -> Option<Rc<MixdownPanel>>;
+    /// The newest output frames, oldest first; silence when no output is open.
+    fn scope(&mut self, out: &mut [Frame; reel_audio::SCOPE_FRAMES]) {
+        out.fill([0.0; 2]);
+    }
     /// How the open output's callbacks keep time.
     fn timing(&self) -> Option<reel_audio::Timing> {
         None
@@ -301,6 +305,13 @@ impl Host for DeviceHost {
 
     fn peak(&mut self) -> f32 {
         self.output.as_ref().map_or(0.0, |o| o.status.take_peak())
+    }
+
+    fn scope(&mut self, out: &mut [Frame; reel_audio::SCOPE_FRAMES]) {
+        match self.output.as_ref() {
+            Some(o) => o.status.scope(out),
+            None => out.fill([0.0; 2]),
+        }
     }
 
     fn tape(&self) -> Option<Rc<LivePanel>> {

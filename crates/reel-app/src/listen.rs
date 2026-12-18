@@ -129,6 +129,7 @@ pub fn render() -> Vec<Listen> {
             EffectKind::Delay => "echoes at the starting time, fading; the tail after the chord",
             EffectKind::Reverb => "a room around the notes and a tail of about two seconds after the chord",
             EffectKind::LowPassDrive => "darker and thicker than the dry file, with grit on the chord",
+            EffectKind::GatedSpace => "a large space a little behind the notes, with a long tail after the chord",
         };
         add(&format!("fx_{}.wav", kind.id()), what, play(&mut Instrument::with_sound(RATE as f32, &s), &notes, 5.0));
     }

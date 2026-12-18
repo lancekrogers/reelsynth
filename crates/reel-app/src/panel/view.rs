@@ -50,6 +50,8 @@ pub struct View {
     pub held: Vec<u8>,
     pub velocity: Option<String>,
     pub level: f32,
+    /// The newest output frames while a stereo engine is shown; empty otherwise.
+    pub scope: Vec<reel_dsp::Frame>,
     pub audio_ok: bool,
     pub sound: Sound,
     pub picture_page: usize,
@@ -152,6 +154,7 @@ impl View {
             held: m.held_notes(),
             velocity: m.last_note.map(|(n, v)| format!("{} vel {:.0}", note_name(n as i32), v * 100.0)),
             level: m.level,
+            scope: if s.engine.stereo() { m.scope.to_vec() } else { Vec::new() },
             audio_ok: m.audio.is_ok(),
             sound: s,
             picture_page: if sounds { page } else { 9 },

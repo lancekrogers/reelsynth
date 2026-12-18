@@ -4,10 +4,12 @@
 mod delay;
 mod drive;
 mod reverb;
+mod space;
 
 pub use delay::{DIVISIONS, Delay, MAX_DELAY, delay_seconds};
 pub use drive::{Drive, cutoff_hz};
 pub use reverb::{Reverb, reverb_seconds};
+pub use space::{Space, gate_hold};
 
 use crate::Frame;
 
@@ -17,6 +19,7 @@ pub enum FxKind {
     Delay,
     Reverb,
     Drive,
+    Space,
 }
 
 /// Seconds an effect takes to fade in when it is switched on, or out when it is switched off.
@@ -29,6 +32,7 @@ pub struct Effects {
     delay: Delay,
     reverb: Reverb,
     drive: Drive,
+    space: Space,
     /// The effect being run: the chosen one, or the last one while it fades out.
     active: Option<FxKind>,
     /// How much of the effect is heard against the dry sound, 0 to 1.
@@ -44,6 +48,7 @@ impl Effects {
             delay: Delay::new(rate),
             reverb: Reverb::new(rate),
             drive: Drive::new(rate),
+            space: Space::new(rate),
             active: None,
             wet: 0.0,
             last: ([0.0; 4], 120.0, false),
@@ -97,6 +102,7 @@ impl Effects {
             FxKind::Delay => self.delay.clear(),
             FxKind::Reverb => self.reverb.clear(),
             FxKind::Drive => self.drive.clear(),
+            FxKind::Space => self.space.clear(),
         }
     }
 
@@ -113,6 +119,10 @@ impl Effects {
             FxKind::Drive => {
                 self.drive.set(params);
                 self.drive.process(buf);
+            }
+            FxKind::Space => {
+                self.space.set(params);
+                self.space.process(buf);
             }
         }
     }

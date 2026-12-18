@@ -67,6 +67,7 @@ pub fn effect_label(kind: EffectKind) -> &'static str {
         EffectKind::Delay => "Delay",
         EffectKind::Reverb => "Reverb",
         EffectKind::LowPassDrive => "Low-pass drive",
+        EffectKind::GatedSpace => "Gated space",
     }
 }
 
@@ -83,6 +84,7 @@ pub fn engine_label(kind: Kind) -> &'static str {
         Kind::Fm => "FM",
         Kind::String => "String",
         Kind::Phase => "Phase",
+        Kind::Dual => "Dual wave",
         Kind::Sampler => "Sampler",
         Kind::Drums => "Drum sampler",
     }

@@ -69,6 +69,12 @@ pub fn demo_settings(kind: Kind) -> Vec<Setting> {
             s("square_closing", [1.0, 0.9, 0.8, 0.0], e(0.005, 0.6, 0.6, 0.3)),
             s("resonant", [0.3, 0.7, 0.5, 0.8], e(0.005, 0.5, 0.5, 0.3)),
         ],
+        Kind::Dual => vec![
+            s("centred_bass", [0.8, 0.0, 0.3, 0.4], e(0.002, 0.3, 0.6, 0.15)),
+            s("wide_pad", [0.2, 0.6, 0.65, 0.1], e(0.3, 0.8, 0.8, 1.2)),
+            s("spread_saw", [0.67, 0.85, 0.75, 0.2], e(0.01, 0.5, 0.7, 0.4)),
+            s("ringing_square", [1.0, 0.25, 0.45, 0.8], e(0.005, 0.5, 0.5, 0.3)),
+        ],
         Kind::Sampler | Kind::Drums => Vec::new(),
     }
 }

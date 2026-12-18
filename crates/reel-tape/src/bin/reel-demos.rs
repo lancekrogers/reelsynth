@@ -139,8 +139,12 @@ fn main() {
     let (ev, len) = demo_events(SR);
     for kind in Kind::MODELLED {
         for (i, s) in settings(kind).iter().enumerate() {
-            let mono = dsp::render(kind, s.params, s.env, &ev, len, SR);
-            write(&dir, &format!("{}_{}_{}.wav", kind.name(), i + 1, s.label), &pan(&mono, 0.0), &mut files);
+            let frames = if kind.stereo() {
+                dsp::render_frames(kind, s.params, s.env, &ev, len, SR)
+            } else {
+                pan(&dsp::render(kind, s.params, s.env, &ev, len, SR), 0.0)
+            };
+            write(&dir, &format!("{}_{}_{}.wav", kind.name(), i + 1, s.label), &frames, &mut files);
             let single = dsp::render(kind, s.params, s.env, &[Event::on(0, 57, 0.8)], seconds(4.0, SR), SR);
             let cent = spectral_centroid(&single[seconds(0.1, SR)..seconds(0.3, SR)]);
             let decay = decay_time(&single, seconds(0.05, SR), 20.0, SRD)

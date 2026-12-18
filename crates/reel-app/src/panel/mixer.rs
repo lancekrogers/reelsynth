@@ -63,7 +63,7 @@ pub fn from_settings(s: &crate::settings::Settings) -> Mix {
     if let Some(v) = s.get("mix.effect").map(tokens)
         && v.len() == 10
     {
-        let kind = EffectKind::ALL[num(v[0], 0.0, 2.0, 1.0) as usize];
+        let kind = EffectKind::ALL[num(v[0], 0.0, (EffectKind::ALL.len() - 1) as f32, 1.0) as usize];
         mix.fx = Module {
             kind,
             on: v[1] == 1.0,
