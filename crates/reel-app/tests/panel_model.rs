@@ -157,16 +157,20 @@ fn every_command_is_in_a_menu_sheet_with_a_way_to_do_it() {
     let tmp = TempDir::new("menu");
     let mut m = model(&tmp);
     let mut seen = Vec::new();
-    for mode in Mode::ALL {
-        press(&mut m, Control::Mode(mode));
-        for (cmd, row) in menu_entries(&m) {
+    let mut look = |m: &Model| {
+        for (cmd, row) in menu_entries(m) {
             if row.heading {
                 continue;
             }
             assert!(!row.detail.is_empty(), "{} has no key, button or touch named", row.label);
             seen.push(cmd);
         }
+    };
+    for mode in Mode::ALL {
+        press(&mut m, Control::Mode(mode));
+        look(&m);
     }
+    look(&with_engine(&TempDir::new("menu-input"), &FakeHost::default(), reel_dsp::Kind::Vocoder).model);
     for cmd in Cmd::all() {
         assert!(seen.contains(&cmd), "{cmd:?} is in no MENU sheet");
     }

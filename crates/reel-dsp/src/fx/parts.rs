@@ -61,7 +61,7 @@ impl Ring {
 
 /// The coefficients of a two-pole state-variable filter.
 #[derive(Clone, Copy, Default)]
-pub(super) struct Cut {
+pub(crate) struct Cut {
     a: [f32; 3],
     k: f32,
 }
@@ -84,7 +84,7 @@ pub(super) fn prewarp(hz: f32, rate: f32) -> f32 {
 }
 
 #[derive(Clone, Copy, Default)]
-pub(super) struct Svf {
+pub(crate) struct Svf {
     state: [f32; 2],
 }
 
@@ -104,6 +104,13 @@ impl Svf {
     #[inline]
     pub fn low(&mut self, cut: &Cut, x: f32) -> f32 {
         self.tick(cut, x).0
+    }
+
+    /// The sound around the cutoff, at its own level there.
+    #[inline]
+    pub fn band(&mut self, cut: &Cut, x: f32) -> f32 {
+        let (low, high) = self.tick(cut, x);
+        x - low - high
     }
 
     #[inline]

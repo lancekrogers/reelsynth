@@ -2,6 +2,7 @@
 //! them only through [`Host`]; the app uses [`DeviceHost`], tests use [`FakeHost`].
 
 use reel_audio::{DeviceEntry, MidiEvent, OutputInfo, OutputOptions, Sender, Senders};
+use reel_core::intake::{IntakeLink, IntakeShared, Live, intake_link};
 use reel_core::mixdown::{MixdownPanel, mixdown_link};
 use reel_core::mixer::MixShared;
 use reel_core::samples::{SampleLink, sample_link};
@@ -57,6 +58,11 @@ pub trait Host {
     /// Opens sound input `id` (never another), reading channels from `first`; returns its rate.
     fn open_input(&mut self, id: &str, first: u16) -> Result<u32, String>;
     fn close_input(&mut self);
+    /// Lets the engines hear the open input (true) or stop hearing it; false when no input or no
+    /// output is open.
+    fn play_input(&mut self, on: bool) -> bool;
+    /// What the open output's input engines report.
+    fn intake(&self) -> Option<Arc<IntakeShared>>;
     /// Frames from the open input since the last call.
     fn read_input(&mut self, out: &mut Vec<Frame>);
     /// Gives the samplers a new recording; false when no output is open or its queue is full.
@@ -147,6 +153,7 @@ pub struct DeviceHost {
     pub last_sound: Option<Command>,
     samples: Option<SampleLink>,
     last_sample: Option<Arc<Sample>>,
+    intake: Option<IntakeLink>,
     input: Option<reel_audio::Input>,
     rate: Option<u32>,
     shared: Option<Arc<SeqShared>>,
@@ -187,21 +194,23 @@ impl Host for DeviceHost {
             &mut |rate| {
                 let (panel, audio, workers) = link(LiveConfig::default());
                 let (samples, feed) = sample_link(rate);
+                let (intake, intake_feed) = intake_link();
                 let (to_midi, from) = rtrb::RingBuffer::new(MIDI_OUT_RING);
                 let mix_shared = MixShared::new();
                 let (mix_panel, mix_audio, mix_worker) = mixdown_link(rate, mix_shared.clone());
                 let machine = Machine::new(rate as f32, audio)
                     .with_machine_number(crate::machine_id::machine())
                     .with_samples(feed)
+                    .with_intake(intake_feed)
                     .with_midi_out(to_midi)
                     .with_mixdown(mix_audio, mix_shared);
-                made = Some((panel, workers, samples, machine.seq_shared(), from, mix_panel, mix_worker));
+                made = Some((panel, workers, samples, intake, machine.seq_shared(), from, mix_panel, mix_worker));
                 machine
             },
             opts,
         )
         .map_err(|e| e.to_string())?;
-        let Some((panel, workers, mut samples, shared, from, mix_panel, mix_worker)) = made else {
+        let Some((panel, workers, mut samples, intake, shared, from, mix_panel, mix_worker)) = made else {
             return Err("the output started without a tape".into());
         };
         self.mixdown_thread = Some(mix_worker.spawn().map_err(|e| format!("starting the mixdown thread: {e}"))?);
@@ -210,6 +219,7 @@ impl Host for DeviceHost {
         self.midi_from = Some(from);
         samples.send(self.last_sample.clone());
         self.samples = Some(samples);
+        self.intake = Some(intake);
         self.rate = Some(output.info.sample_rate);
         self.threads = Some(workers.spawn().map_err(|e| format!("starting the tape threads: {e}"))?);
         self.live = Some(Rc::new(panel));
@@ -234,6 +244,7 @@ impl Host for DeviceHost {
         self.output = None;
         self.threads = None;
         self.samples = None;
+        self.intake = None;
         self.rate = None;
         self.shared = None;
         self.midi_out = None;
@@ -344,7 +355,21 @@ impl Host for DeviceHost {
     }
 
     fn close_input(&mut self) {
+        self.play_input(false);
         self.input = None;
+    }
+
+    fn play_input(&mut self, on: bool) -> bool {
+        let live = match (&mut self.input, on) {
+            (Some(i), true) => i.live.take().map(|frames| Live { frames, rate: i.rate }),
+            _ => None,
+        };
+        let found = live.is_some();
+        self.intake.as_mut().is_some_and(|l| l.send(live)) && found
+    }
+
+    fn intake(&self) -> Option<Arc<IntakeShared>> {
+        self.intake.as_ref().map(|l| l.shared())
     }
 
     fn seq_shared(&self) -> Option<Arc<SeqShared>> {

@@ -28,6 +28,9 @@ pub fn row_for(mode: Mode, page: usize, s: &Sound, slice: usize) -> Row {
     {
         return r;
     }
+    if mode.has_sounds() && page == 1 && s.engine == Kind::InputProcessor {
+        return Row { main: super::intake::tuner_row(), shifted: None };
+    }
     let mut r = row(mode, page);
     if mode.has_sounds() && page == 0 && s.engine.shift_names().is_some() {
         r.shifted = Some([0, 1, 2, 3].map(|i| Slot::Param(Param::EngineShift(i))));
@@ -177,6 +180,7 @@ pub fn off_note(s: &Sound, p: Param) -> &'static str {
 pub fn title(mode: Mode, page: usize, s: &Sound, shift: bool) -> String {
     match (mode, page) {
         (Mode::Synth | Mode::Drum, 0) => format!("{} engine", engine_label(s.engine)),
+        (Mode::Synth | Mode::Drum, 1) if s.engine == Kind::InputProcessor => "Tuner".into(),
         (Mode::Synth | Mode::Drum, 1) if shift => "Play mode".into(),
         (Mode::Synth | Mode::Drum, 1) => "Envelope".into(),
         (Mode::Synth | Mode::Drum, 2) => {

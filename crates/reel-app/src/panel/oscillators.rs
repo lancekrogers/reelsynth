@@ -3,7 +3,7 @@
 use super::params::{Param, seconds};
 use reel_core::Sound;
 use reel_dsp::Kind;
-use reel_dsp::{layers, noisy, shaper, spectral, stack};
+use reel_dsp::{input_proc, layers, noisy, shaper, spectral, stack, vocoder};
 
 const WAVES: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
 const OCTAVES: [&str; 5] = ["-2", "-1", "0", "+1", "+2"];
@@ -30,6 +30,7 @@ const SPECTRAL_WAVES: [&str; 16] = [
     "vowel 32",
     "vowel 64",
 ];
+const BANDS: [&str; 8] = ["4", "6", "8", "12", "16", "20", "24", "32"];
 const ROWS: [&str; 16] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"];
 const ROW_LENGTHS: [&str; 9] =
     ["4 steps", "6 steps", "8 steps", "12 steps", "16 steps", "24 steps", "32 steps", "48 steps", "64 steps"];
@@ -45,6 +46,8 @@ pub(super) fn steps(p: Param, s: &Sound) -> Option<&'static [&'static str]> {
         (Kind::Shaper, 1) => Some(&OCTAVES),
         (Kind::PulsePair, 2) => Some(&INTERVALS),
         (Kind::Spectral, 0) => Some(&SPECTRAL_WAVES),
+        (Kind::Vocoder, 0) => Some(&vocoder::CARRIERS),
+        (Kind::Vocoder, 2) => Some(&BANDS),
         (Kind::Bits, 1) => Some(&ROWS),
         (Kind::Bits, 2) => Some(&ROW_LENGTHS),
         _ => None,
@@ -90,6 +93,15 @@ pub(super) fn text(p: Param, s: &Sound) -> Option<String> {
         (Kind::Shaper, 3) => shaper::crush_bits(v).map_or("off".into(), |b| format!("{b:.1} bits")),
         (Kind::Noisy, 2) if v <= 0.0 => "off".into(),
         (Kind::Noisy, 3) => format!("{:.1} cents", noisy::saw_cents(noisy::SAWS - 1, v) * 2.0),
+        (Kind::InputProcessor, 0) if v <= 0.0 => "off".into(),
+        (Kind::InputProcessor, 0) => format!("{:+.1} dB", 20.0 * input_proc::volume_gain(v).log10() + 0.0),
+        (Kind::InputProcessor, 1 | 3) if v <= 0.0 => "off".into(),
+        (Kind::InputProcessor, 2) => match input_proc::tilt_db(v).round() as i32 {
+            0 => "flat".into(),
+            t if t < 0 => format!("dark {}", -t),
+            t => format!("bright {t}"),
+        },
+        (Kind::Vocoder, 1) => format!("{:+.1} st", vocoder::formant_semitones(v) + 0.0),
         (Kind::Spectral, 3) => spectral::chorus_cents(v).map_or("off".into(), |c| format!("{c:.1} cents")),
         _ => return None,
     };
@@ -133,6 +145,14 @@ pub(super) fn describe(kind: Kind, i: usize) -> &'static str {
         (Kind::Noisy, 1) => "brings up the hum and hiss of a bad ground; the hum stays at one pitch",
         (Kind::Noisy, 2) => "cuts two notches in the sound and moves them up: hollow, then thin",
         (Kind::Noisy, _) => "pulls the four saws apart in pitch",
+        (Kind::InputProcessor, 0) => "how loud the input comes out",
+        (Kind::InputProcessor, 1) => "evens out loud and quiet: squeezes the peaks and lifts the rest",
+        (Kind::InputProcessor, 2) => "darker to the left, brighter to the right, untouched in the middle",
+        (Kind::InputProcessor, _) => "pushes the input until it breaks up: warm, then fuzzy",
+        (Kind::Vocoder, 0) => "the wave the keys play, which the input makes speak",
+        (Kind::Vocoder, 1) => "moves the voice's colour down or up by as much as an octave: giant to mouse",
+        (Kind::Vocoder, 2) => "how many bands follow the input: few are coarse, many are clear",
+        (Kind::Vocoder, _) => "from the input itself, at nothing, to only the keys' wave speaking",
         (_, 0) => "opens the filter, from only the note to everything",
         (_, 1) => "which of this machine's own waves plays; another machine has others",
         (_, 2) => "how many steps of the wave repeat: few are plain, many are rough",

@@ -13,6 +13,7 @@ mod fx_tone_pictures;
 #[cfg(not(feature = "release"))]
 mod grid;
 mod input;
+mod input_pictures;
 mod key_pictures;
 mod layered_pictures;
 mod layout;

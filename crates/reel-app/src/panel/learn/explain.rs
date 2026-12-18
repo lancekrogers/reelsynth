@@ -31,7 +31,9 @@ fn plain(c: Control, mode: Mode) -> &'static str {
         Control::T(0) if sounds => {
             "the engine screen: the four encoders shape the sound's engine; this is where a sound starts"
         }
-        Control::T(1) if sounds => "the envelope: attack, decay, sustain and release, how a note starts and fades",
+        Control::T(1) if sounds => {
+            "the envelope: attack, decay, sustain and release, how a note starts and fades; on the input processor, a tuner"
+        }
         Control::T(2) if sounds => "the effect screen; pressed again it switches the effect on and off",
         Control::T(3) if sounds => "the modulator screen; pressed again it switches the modulator on and off",
         Control::T(_) if mode == Mode::Tape => {
@@ -72,7 +74,9 @@ fn plain(c: Control, mode: Mode) -> &'static str {
         Control::ToEnd => "goes to the end of the last take",
         Control::Undo => "undoes the last tape edit",
         Control::Redo => "does the undone edit again",
-        Control::Sample => "the input: sample a sound into the sampler",
+        Control::Sample => {
+            "the input: sample a sound into the sampler; on the input processor and the vocoder, choose the input, turn it on or off"
+        }
         Control::Tempo => "the tempo screen: BPM on blue, the metronome on orange",
         Control::Seq => "starts and stops the sequencer",
         Control::Output => "the mixdowns: record what you hear, play it, export it",
@@ -109,7 +113,9 @@ fn shifted(c: Control, mode: Mode) -> &'static str {
         Control::Split => "joins the take under the head with the next one",
         Control::ToStart | Control::ToEnd => "the same as without SHIFT",
         Control::Undo | Control::Redo => "the same as without SHIFT",
-        Control::Sample => "loads a WAV file into the sampler",
+        Control::Sample => {
+            "loads a WAV file into the sampler; on the input processor and the vocoder, the input's screen"
+        }
         Control::Tempo => "the same as without SHIFT",
         Control::Seq => "the sequencer list: choose which one plays",
         Control::Output => "the settings: sound output, MIDI, input and more",

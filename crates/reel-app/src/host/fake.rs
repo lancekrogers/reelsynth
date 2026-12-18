@@ -1,5 +1,6 @@
 use super::{DeviceLists, Host, MIDI_OUT_RING, ignored_note, midi_command, on_channel};
 use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Senders};
+use reel_core::intake::{IntakeLink, IntakeShared, Live, intake_link};
 use reel_core::mixdown::{MixdownPanel, MixdownWorker, mixdown_link};
 use reel_core::mixer::MixShared;
 use reel_core::samples::{SampleLink, sample_link};
@@ -46,9 +47,15 @@ pub struct Fake {
     /// What the fake sound input delivers, at `input_rate`, from when it opens.
     pub input_script: Vec<Frame>,
     pub input_rate: u32,
+    /// The input opens but delivers nothing, as while the system asks to allow it.
+    pub input_stalled: bool,
     /// The input open now, and how far into the script it has delivered.
     pub input_open: Option<String>,
-    input_pos: f64,
+    /// Output frames rendered since it opened.
+    input_frames: u64,
+    /// Where the open input's frames go while the engines hear it.
+    to_engines: Option<rtrb::Producer<Frame>>,
+    intake: Option<IntakeLink>,
     input_buf: Vec<Frame>,
     pub inputs_opened: Vec<String>,
     /// What `input_trouble` reports.
@@ -78,9 +85,10 @@ impl FakeHost {
     pub fn render(&self, frames: usize) -> Vec<f32> {
         let mut out = vec![0.0; frames * 2];
         let mut f = self.0.borrow_mut();
-        let Fake { backend, workers, mix_worker, .. } = &mut *f;
-        if let Some(b) = backend.as_mut() {
-            for chunk in out.chunks_mut(256 * 2) {
+        for chunk in out.chunks_mut(256 * 2) {
+            f.input_arrives(chunk.len() / 2);
+            let Fake { backend, workers, mix_worker, .. } = &mut *f;
+            if let Some(b) = backend.as_mut() {
                 if let Some(w) = workers.as_mut() {
                     w.pump();
                 }
@@ -100,17 +108,6 @@ impl FakeHost {
             }
         }
         f.midi_sent.extend(sent);
-        if f.input_open.is_some() {
-            let rate = if f.rate == 0 { 48_000 } else { f.rate };
-            let from = f.input_pos as usize;
-            let input_rate = if f.input_rate == 0 { 48_000 } else { f.input_rate };
-            f.input_pos += frames as f64 * input_rate as f64 / rate as f64;
-            let to = (f.input_pos as usize).min(f.input_script.len());
-            let more: Vec<Frame> = f.input_script.get(from..to).map(<[Frame]>::to_vec).unwrap_or_default();
-            let silent = (f.input_pos as usize).saturating_sub(from.max(to)).min(1 << 20);
-            f.input_buf.extend(more);
-            f.input_buf.extend(std::iter::repeat_n([0.0; 2], silent));
-        }
         out
     }
 
@@ -155,6 +152,27 @@ impl FakeHost {
 }
 
 impl Fake {
+    /// The open input delivers what it heard while the output played `frames` frames.
+    fn input_arrives(&mut self, frames: usize) {
+        if self.input_open.is_none() {
+            return;
+        }
+        let or_default = |r: u32| if r == 0 { 48_000 } else { r } as u64;
+        let at = |n: u64| (n * or_default(self.input_rate) / or_default(self.rate)) as usize;
+        let (from, to) = (at(self.input_frames), at(self.input_frames + frames as u64));
+        self.input_frames += frames as u64;
+        if self.input_stalled {
+            return;
+        }
+        for i in from..to {
+            let x = self.input_script.get(i).copied().unwrap_or([0.0; 2]);
+            self.input_buf.push(x);
+            if let Some(tx) = &mut self.to_engines {
+                let _ = tx.push(x);
+            }
+        }
+    }
+
     fn stop_threads(&mut self) {
         self.threads = None;
         if let Some(t) = self.mix_thread.take() {
@@ -198,11 +216,15 @@ impl Host for FakeHost {
         let (mut samples, feed) = sample_link(rate);
         samples.send(f.last_sample.clone());
         f.samples = Some(samples);
+        let (intake, intake_feed) = intake_link();
+        f.intake = Some(intake);
+        f.to_engines = None;
         let (to_midi, from) = rtrb::RingBuffer::new(MIDI_OUT_RING);
         let mix_shared = MixShared::new();
         let (mix_panel, mix_audio, mix_worker) = mixdown_link(rate, mix_shared.clone());
         let machine = Machine::new(rate as f32, audio)
             .with_samples(feed)
+            .with_intake(intake_feed)
             .with_midi_out(to_midi)
             .with_mixdown(mix_audio, mix_shared);
         f.mixdown = Some(Rc::new(mix_panel));
@@ -243,6 +265,7 @@ impl Host for FakeHost {
         f.backend = None;
         f.senders = None;
         f.samples = None;
+        f.intake = None;
         f.mixdown = None;
         f.stop_threads();
         if let Some(mut m) = f.mix_worker.take() {
@@ -360,13 +383,32 @@ impl Host for FakeHost {
         }
         f.inputs_opened.push(id.to_string());
         f.input_open = Some(id.to_string());
-        f.input_pos = 0.0;
+        f.input_frames = 0;
         f.input_buf.clear();
         Ok(if f.input_rate == 0 { 48_000 } else { f.input_rate })
     }
 
     fn close_input(&mut self) {
+        self.play_input(false);
         self.0.borrow_mut().input_open = None;
+    }
+
+    fn play_input(&mut self, on: bool) -> bool {
+        let mut f = self.0.borrow_mut();
+        f.to_engines = None;
+        let mut sent = None;
+        if on && f.input_open.is_some() {
+            let rate = if f.input_rate == 0 { 48_000 } else { f.input_rate };
+            let (tx, frames) = rtrb::RingBuffer::new(rate as usize * 2);
+            f.to_engines = Some(tx);
+            sent = Some(Live { frames, rate });
+        }
+        let found = sent.is_some();
+        f.intake.as_mut().is_some_and(|l| l.send(sent)) && found
+    }
+
+    fn intake(&self) -> Option<Arc<IntakeShared>> {
+        self.0.borrow().intake.as_ref().map(|l| l.shared())
     }
 
     fn read_input(&mut self, out: &mut Vec<Frame>) {
