@@ -174,7 +174,7 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     }
     head(&mut out, "Play");
     out.push((Cmd::PlayNote, row("Play a note", "tap the keyboard strip, or keys A to K")));
-    out.push((Cmd::SeqChooser, row("Sequencer: note loop or step grid", "SHIFT then SEQ, or Shift+F11")));
+    out.push((Cmd::SeqChooser, row("Sequencer: note loop, grid, arpeggiator, latch", "SHIFT then SEQ, or Shift+F11")));
     out.push((Cmd::Tempo, row("Tempo, tap tempo and metronome", "TEMPO, or F10")));
     out.push((Cmd::Sample, row("Sample a sound into this one", "SAMPLE, or F9")));
     if m.mode != Mode::Tape {

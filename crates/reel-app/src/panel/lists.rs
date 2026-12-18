@@ -246,7 +246,7 @@ pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
         row(m, RowAction::Activate);
     } else if i == 1 && m.mode == super::types::Mode::Tape {
         super::tape_keys::zoom(m);
-    } else if super::sampler::zoom(m, i) {
+    } else if super::sequencer::tap(m, i) || super::sampler::zoom(m, i) {
     } else if i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
         let mut synced = false;
         m.bank_mut().edit(|s| {
@@ -377,7 +377,8 @@ fn confirm(m: &mut Model) {
     let slot = m.bank().selected();
     match what {
         Chooser::Sequencer => {
-            let (kind, _) = super::sequencer::CHOICES[sel.min(1)];
+            let choices = super::sequencer::CHOICES;
+            let (kind, _) = choices[sel.min(choices.len() - 1)];
             super::sequencer::choose(m, kind);
             return;
         }

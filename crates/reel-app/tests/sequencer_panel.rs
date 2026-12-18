@@ -49,7 +49,7 @@ fn notes_go_in_while_shift_is_held_and_octave_keys_add_rests_and_delete() {
     assert!(!m.seq.entering && !m.shift_latched, "a second tap ends it");
 
     m.act(Action::Press(Control::Shift));
-    m.act(Action::Turn { encoder: 0, steps: 2 });
+    m.act(Action::Turn { encoder: 2, steps: 2 });
     m.act(Action::Release(Control::Shift));
     assert_eq!(phrase(m).rotate, 2, "SHIFT and an encoder reach the shifted row");
     press(m, Control::Shift);

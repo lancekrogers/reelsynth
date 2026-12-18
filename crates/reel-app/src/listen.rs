@@ -19,7 +19,7 @@ pub struct Listen {
     pub frames: Vec<Frame>,
 }
 
-fn synth(engine: Kind) -> Sound {
+pub(crate) fn synth(engine: Kind) -> Sound {
     let sounds = Sounds::default();
     let slot = sounds.synth.slots().iter().find(|s| s.sound.engine == engine).expect("a starting sound per engine");
     slot.sound.clone()
@@ -134,6 +134,16 @@ pub fn render() -> Vec<Listen> {
                 "dark between the notes, each one opening bright for a moment as it is struck"
             }
             EffectKind::CoilReverb => "a bouncing, metallic ring after each note, each return a falling chirp",
+            EffectKind::FeedbackPlate => {
+                "a small metallic body around each note, ringing on in a dense, pitched cluster"
+            }
+            EffectKind::DualFilter => "a narrow, ringing band that opens upward on loud notes, a little distorted",
+            EffectKind::VoiceCodec => {
+                "the phrase down a bad telephone line: thin and grainy, with data chirps under the notes"
+            }
+            EffectKind::SidebandDelay => "repeats that climb, each further out of tune than the last",
+            EffectKind::Phaser => "hollow notches sweeping slowly up and down through the notes, left and right apart",
+            EffectKind::BitReducer => "gritty, with false tones that do not follow the notes",
         };
         add(&format!("fx_{}.wav", kind.id()), what, play(&mut Instrument::with_sound(RATE as f32, &s), &notes, 5.0));
     }
@@ -235,7 +245,7 @@ pub fn render() -> Vec<Listen> {
 pub fn write(dir: &Path) -> Result<Vec<String>, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut lines = Vec::new();
-    for l in render() {
+    for l in render().into_iter().chain(crate::listen_seq::render()) {
         let peak = l.frames.iter().fold(0.0f32, |m, f| m.max(f[0].abs()).max(f[1].abs()));
         wav::write(&dir.join(&l.file), &l.frames, RATE).map_err(|e| format!("{}: {e}", l.file))?;
         lines.push(format!("{}  ({:.1} s, peak {:.2}): {}", l.file, l.frames.len() as f64 / RATE as f64, peak, l.what));

@@ -13,16 +13,28 @@ pub enum EffectKind {
     GatedSpace,
     DynamicLowPass,
     CoilReverb,
+    FeedbackPlate,
+    DualFilter,
+    VoiceCodec,
+    SidebandDelay,
+    Phaser,
+    BitReducer,
 }
 
 impl EffectKind {
-    pub const ALL: [EffectKind; 6] = [
+    pub const ALL: [EffectKind; 12] = [
         EffectKind::Delay,
         EffectKind::Reverb,
         EffectKind::LowPassDrive,
         EffectKind::GatedSpace,
         EffectKind::DynamicLowPass,
         EffectKind::CoilReverb,
+        EffectKind::FeedbackPlate,
+        EffectKind::DualFilter,
+        EffectKind::VoiceCodec,
+        EffectKind::SidebandDelay,
+        EffectKind::Phaser,
+        EffectKind::BitReducer,
     ];
 
     pub fn fx(self) -> reel_dsp::fx::FxKind {
@@ -33,6 +45,12 @@ impl EffectKind {
             EffectKind::GatedSpace => reel_dsp::fx::FxKind::Space,
             EffectKind::DynamicLowPass => reel_dsp::fx::FxKind::DynamicLowPass,
             EffectKind::CoilReverb => reel_dsp::fx::FxKind::Coil,
+            EffectKind::FeedbackPlate => reel_dsp::fx::FxKind::Plate,
+            EffectKind::DualFilter => reel_dsp::fx::FxKind::DualFilter,
+            EffectKind::VoiceCodec => reel_dsp::fx::FxKind::Codec,
+            EffectKind::SidebandDelay => reel_dsp::fx::FxKind::SidebandDelay,
+            EffectKind::Phaser => reel_dsp::fx::FxKind::Phaser,
+            EffectKind::BitReducer => reel_dsp::fx::FxKind::Reducer,
         }
     }
 
@@ -45,6 +63,12 @@ impl EffectKind {
             EffectKind::GatedSpace => "gated-space",
             EffectKind::DynamicLowPass => "dynamic-low-pass",
             EffectKind::CoilReverb => "coil-reverb",
+            EffectKind::FeedbackPlate => "feedback-plate",
+            EffectKind::DualFilter => "dual-filter",
+            EffectKind::VoiceCodec => "voice-codec",
+            EffectKind::SidebandDelay => "sideband-delay",
+            EffectKind::Phaser => "phaser",
+            EffectKind::BitReducer => "bit-reducer",
         }
     }
 }
@@ -102,6 +126,12 @@ impl Starting for EffectKind {
             EffectKind::GatedSpace => ([0.6, 0.0, 0.5, 0.4], [0.0; 4]),
             EffectKind::DynamicLowPass => ([0.4, 0.6, 0.4, 0.4], [0.0; 4]),
             EffectKind::CoilReverb => ([0.55, 0.5, 0.45, 0.35], [0.0; 4]),
+            EffectKind::FeedbackPlate => ([0.45, 0.6, 0.55, 0.4], [0.0; 4]),
+            EffectKind::DualFilter => ([0.35, 0.35, 0.45, 0.45], [0.0; 4]),
+            EffectKind::VoiceCodec => ([0.5, 0.45, 0.75, 0.3], [0.0; 4]),
+            EffectKind::SidebandDelay => ([0.3, 0.65, 0.55, 0.85], [0.0; 4]),
+            EffectKind::Phaser => ([0.5, 0.5, 0.4, 0.45], [0.0; 4]),
+            EffectKind::BitReducer => ([0.65, 0.34, 0.625, 0.7], [0.0; 4]),
         }
     }
 }

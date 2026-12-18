@@ -29,6 +29,12 @@ pub fn effect(p: &Painter, r: Rect, s: &Sound, t: f32) {
         EffectKind::GatedSpace => space(p, r, e, on),
         EffectKind::DynamicLowPass => super::fx_pictures::dynamic(p, r, e, on),
         EffectKind::CoilReverb => super::fx_pictures::coil(p, r, e, on),
+        EffectKind::FeedbackPlate => super::fx_space_pictures::plate(p, r, e, on),
+        EffectKind::DualFilter => super::fx_tone_pictures::dual_filter(p, r, e, on),
+        EffectKind::VoiceCodec => super::fx_tone_pictures::codec(p, r, e, on),
+        EffectKind::SidebandDelay => super::fx_space_pictures::sideband(p, r, e, on),
+        EffectKind::Phaser => super::fx_space_pictures::phaser(p, r, e, on, t),
+        EffectKind::BitReducer => super::fx_tone_pictures::reducer(p, r, e, on),
     }
 }
 

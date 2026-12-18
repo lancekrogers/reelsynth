@@ -62,7 +62,7 @@ fn run_a_sequencer_and_record_it_to_tape() {
     w.step("press-seq", "SEQ", Press::Control(Control::Seq));
     assert!(
         w.shows("Note loop: up to 128 notes"),
-        "the first SEQ shows the two kinds: {} / {:?}",
+        "the first SEQ shows the kinds: {} / {:?}",
         w.p.model.status,
         w.p.model.overlay
     );
@@ -83,7 +83,7 @@ fn run_a_sequencer_and_record_it_to_tape() {
     w.step("end-entry", "SHIFT", Press::Control(Control::Shift));
     let p = reel_app::panel::sequencer::phrase(&w.p.model).to_owned();
     assert_eq!(&p.notes[..p.count as usize], &[60, 62, 64, 67, 255, 69, 67, 64]);
-    assert!(w.coach().contains("Press a key to play it from that key"), "{}", w.coach());
+    assert!(w.coach().contains("Press a key to play it"), "{}", w.coach());
 
     notes_sent(&w);
     w.step("hold-c4", "Press a key", Press::Events(vec![computer_key(Key::A, true)]));
@@ -102,6 +102,37 @@ fn run_a_sequencer_and_record_it_to_tape() {
     w.step("let-go", "", Press::Events(release));
     pull(&mut w, 0.2);
     assert!(notes_sent(&w).is_empty(), "let go without hold, it stops");
+
+    let seq = |w: &Walk| *reel_app::panel::sequencer::phrase(&w.p.model);
+    w.step("stopped", "", Press::Events(vec![]));
+    let blue = w.layout.encoders[0].center();
+    w.step("by-hand", "the blue encoder to step by hand", Press::Events(click(blue)));
+    assert!(seq(&w).manual && w.coach().contains("each key plays the next note"), "{}", w.coach());
+    for i in 0..3 {
+        w.step(&format!("by-hand-{i}"), "each key plays the next note", Press::Events(click(key_at(&w, 0))));
+        pull(&mut w, 0.3);
+    }
+    assert_eq!(notes_sent(&w), [60, 62, 64], "a note a key, however long between them");
+    w.step("tempo-again", "press the blue encoder for the tempo", Press::Events(click(blue)));
+    assert!(!seq(&w).manual);
+    pull(&mut w, 0.1);
+    w.step("ready-again", "", Press::Events(vec![]));
+    w.step("loop-shift", "SHIFT: rotate, direction", Press::Control(Control::Shift));
+    w.step("rotate", "rotate", Press::Encoder(2, 3));
+    w.step("direction", "direction", Press::Encoder(3, 1));
+    w.step("loop-shift-back", "SHIFT again goes back", Press::Control(Control::Shift));
+    w.step("play-turned", "Press a key", Press::Events(vec![computer_key(Key::A, true)]));
+    pull(&mut w, 0.55);
+    w.step("let-go-turned", "", Press::Events(vec![computer_key(Key::A, false)]));
+    let turned = notes_sent(&w);
+    assert_eq!(turned[..4], [67, 64, 62, 60], "backwards from three before the end: {turned:?}");
+    pull(&mut w, 0.2);
+    w.step("stopped-again", "", Press::Events(vec![]));
+    w.step("loop-shift-2", "SHIFT: rotate, direction", Press::Control(Control::Shift));
+    w.step("unrotate", "rotate", Press::Encoder(2, -3));
+    w.step("forward", "direction", Press::Encoder(3, -1));
+    w.step("loop-shift-back-2", "SHIFT again goes back", Press::Control(Control::Shift));
+    notes_sent(&w);
 
     w.step("tempo", "TEMPO", Press::Control(Control::Tempo));
     w.step("tempo-down", "turn the blue encoder", Press::Encoder(0, -20));
@@ -124,12 +155,12 @@ fn run_a_sequencer_and_record_it_to_tape() {
     w.step("show-seq", "SEQ", Press::Control(Control::Seq));
     w.step("swing", "swing", Press::Encoder(1, 5));
     assert!((reel_app::panel::sequencer::phrase(&w.p.model).swing - 0.2).abs() < 1e-6);
-    w.step("hold-on", "hold", Press::Encoder(0, 1));
+    w.step("hold-on", "hold", Press::Encoder(3, 1));
     assert!(reel_app::panel::sequencer::phrase(&w.p.model).hold);
 
     w.step("menu-for-grid", "MENU", Press::Control(Control::Menu));
-    scroll_until(&mut w, "Sequencer: note loop or step grid");
-    w.step("grid-chooser", "Sequencer", Press::Row("Sequencer: note loop or step grid"));
+    scroll_until(&mut w, "Sequencer: note loop, grid, arpeggiator, latch");
+    w.step("grid-chooser", "Sequencer", Press::Row("Sequencer: note loop, grid, arpeggiator, latch"));
     w.step("highlight-grid", "Step grid", Press::Row("Step grid"));
     w.step("choose-grid", "Step grid", Press::Row("Step grid"));
     assert_eq!(reel_app::panel::sequencer::phrase(&w.p.model).kind, SeqKind::Steps);
@@ -140,7 +171,23 @@ fn run_a_sequencer_and_record_it_to_tape() {
     }
     let steps = reel_app::panel::sequencer::phrase(&w.p.model).steps;
     assert!([0, 4, 8, 12].iter().all(|s| steps[*s][0] == 64), "{steps:?}");
-    w.step("grid-hold", "hold", Press::Encoder(0, 1));
+    let set = |w: &Walk| (0..16).filter(|s| seq(w).steps[*s][0] != 255).collect::<Vec<usize>>();
+    w.step("grid-shift", "SHIFT erases and moves them", Press::Control(Control::Shift));
+    w.step("later", "move notes", Press::Encoder(1, 1));
+    assert_eq!(set(&w), [1, 5, 9, 13], "every note a step later");
+    w.step("earlier", "move notes", Press::Encoder(1, -1));
+    w.step("play-mode", "play mode", Press::Encoder(3, 1));
+    assert!(w.shows("reverse"), "{}", w.p.model.status);
+    w.step("play-mode-back", "play mode", Press::Encoder(3, -1));
+    w.step("erase", "erase", Press::Encoder(0, 1));
+    assert_eq!(set(&w), [0, 4, 8], "the step at the cursor is empty");
+    w.step("section", "section", Press::Encoder(2, 4));
+    assert!(w.shows("from step 5"), "{}", w.p.model.status);
+    w.step("section-back", "section", Press::Encoder(2, -4));
+    w.step("grid-shift-back", "SHIFT again goes back", Press::Control(Control::Shift));
+    let at = reel_app::ui::grid_step(&w.layout, 12).expect("the grid is drawn").center();
+    w.step("step-13-again", "Tap", Press::Events(click(at)));
+    w.step("grid-hold", "hold", Press::Encoder(3, 1));
     w.step("play-grid", "press a key", Press::Events(click(key_at(&w, 0))));
     pull(&mut w, 0.3);
     w.step("grid-playing", "", Press::Events(vec![]));

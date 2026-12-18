@@ -70,6 +70,12 @@ pub fn effect_label(kind: EffectKind) -> &'static str {
         EffectKind::GatedSpace => "Gated space",
         EffectKind::DynamicLowPass => "Dynamic low-pass",
         EffectKind::CoilReverb => "Coil reverb",
+        EffectKind::FeedbackPlate => "Feedback plate",
+        EffectKind::DualFilter => "Dual filter",
+        EffectKind::VoiceCodec => "Voice codec",
+        EffectKind::SidebandDelay => "Sideband delay",
+        EffectKind::Phaser => "Phaser",
+        EffectKind::BitReducer => "Bit reducer",
     }
 }
 
