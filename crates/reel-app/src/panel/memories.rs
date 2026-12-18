@@ -338,6 +338,7 @@ fn end(m: &mut Model, i: usize) {
     let k = &mut m.memories.kept[i];
     (k.pressed, k.latched) = (None, false);
     send_all(m);
+    m.tape.flash = None;
     m.status = format!("Memory {} let go: the settings are as they were", i + 1);
 }
 

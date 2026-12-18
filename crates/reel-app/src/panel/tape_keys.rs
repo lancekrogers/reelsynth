@@ -215,7 +215,7 @@ fn arm_for(m: &mut Model, still: bool, heard: bool) {
     m.tape.live.armed = Some((t, false));
     let start = if m.tape.count_in { "after a count-in of four clicks" } else { "at once" };
     let over = overdub_note(m, t);
-    let what = if heard { "resampling everything heard" } else { "recording" };
+    let what = if heard { "resampling" } else { "recording" };
     m.status = format!("Track {} armed: PLAY starts {what} {start}{over}{quiet}", t + 1);
 }
 

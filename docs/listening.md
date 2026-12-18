@@ -4,7 +4,7 @@ These files are for judging the sound by ear. Nothing in the test suite can make
 
 ```sh
 just demos <dir>     # each engine at its starting sounds, the tape at each speed, style and edit
-just listen <dir>    # each effect, each modulator, both samplers, the drums, the input engines, the sequencers and a mixdown
+just listen <dir>    # each effect, each modulator, both samplers, the drums, the input engines, the sequencers, the tape keys and a mixdown
 ```
 
 Both render offline and open no device. Every file comes from the code the app plays through.
@@ -92,6 +92,14 @@ Their input is made up in code: a voice of five vowels, and plucked notes.
 | `seq_drawn_hills.wav` | Two hills, a level stretch that holds its note, and a run down; from 8 s four times as fast | |
 | `seq_bounce_four_notes.wav` | Four notes tumbling, harder hits louder. Is it musical, or only a rattle? From 10 s they fall out | |
 | `seq_bounce_still.wav` | Four notes bouncing quicker and softer until they rest, like a dropped ball | |
+
+### Tape keys
+
+| File | Listen for | Verdict |
+| --- | --- | --- |
+| `tape_chop.wav` | Eight bars; the last two beats of every second bar repeat: eighths, sixteenths, thirty-seconds, then quarters. Repeats in time, no clicks at the joins, and the tape back on the beat after each | |
+| `tape_memories_blended.wav` | The tape, memory 1 (half speed, melody down), the tape, memory 2 (a little faster, less bass), both at once halfway between, and back. Does halfway sound like the middle? | |
+| `tape_merge_drop.wav` | Two bars on four tracks, then the same bars merged onto one: the two must sound alike | |
 
 ### Mixdown
 

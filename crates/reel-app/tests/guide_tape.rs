@@ -277,6 +277,7 @@ fn tape_keys_7_and_8_memorize_encoders_turned_while_held() {
         g.turn_drag(2, steps);
         g.press(Control::Sound(key));
         assert_eq!(g.app.panel.model.tape.speed, 1.0, "{}", g.status());
+        assert!(g.view().banner.is_none(), "no value that is no longer heard stays up");
     }
     let at = g.control(Control::Sound(6));
     g.mouse_down(at);

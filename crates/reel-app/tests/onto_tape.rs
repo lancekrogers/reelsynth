@@ -124,7 +124,7 @@ fn everything_heard_goes_onto_a_track_in_place_of_what_was_there() {
     b.press(Control::Stop);
     b.note(false);
     b.settle();
-    assert!(b.m.status.contains("everything heard"), "{}", b.m.status);
+    assert!(b.m.status.contains("Resampled"), "{}", b.m.status);
     assert!(b.m.tape.undo_name().unwrap().ends_with("resample onto track 4"));
     let start = b.takes(3)[0].0;
     let volume = b.m.mixer.mix.volume;

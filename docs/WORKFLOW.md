@@ -38,9 +38,11 @@ is the same press; what the app adds sits beside it and moves no key.
 | Sampling | the input key (microphone) | the same; SHIFT then it lists WAV files (on the hardware it opens the input screen, as here on the vocoder and the input processor) |
 | Help | the help key; with another key, help on that key; SHIFT then help opens the built-in guide | the help key, and with help on any press says what that control does and does nothing; SHIFT then help opens MENU, as does the square key beside the volume knob |
 | Lessons | none | offered once on the first launch; MENU, first row; F12. Back, Skip step and Quit beside the top line (Page Up, Page Down) |
-| Jump between beat markers | SHIFT with << or >> | not here: SHIFT with << or >> moves the loop |
-| Tape grid resolution | SHIFT then STOP | not here |
-| Merge drop | SHIFT then DROP | not here (later) |
+| Jump between beat markers | SHIFT with << or >> | the same with the loop off; with it on they move the loop by its length |
+| Tape grid resolution | SHIFT then STOP | the same; also MENU |
+| Merge drop | SHIFT then DROP | the same; also MENU |
+| Chop, memories | keys 6, 7 and 8 in tape and mixer mode | the same, held or tapped; SHIFT with 6 steps the chop's length, with 7 or 8 clears the memory |
+| Mixdown sides | T3 in the mixdowns; T1 plays, T2 completes, T4 records | the same; also the rows of the list |
 | Volume | the volume knob | the volume knob, or [ and ]; mixdowns are made before it |
 
 ## 0. The lessons
@@ -248,6 +250,24 @@ Proven: every file is read back with an independent WAV reader.
 - Each track matches its tape track exactly.
 - Nothing is written outside the chosen folder.
 - An existing file is never replaced.
+
+## Chop, remember, merge, resample and keep a sound on tape
+
+Test: `walk_tape_tricks.rs` `chop_remember_merge_resample_and_keep_a_sound_on_tape`. Pictures:
+`walk-tape-tricks`.
+
+1. Record a take on track 1 and one on track 2. Go to the start and press PLAY.
+2. Tap key 6: the tape repeats in time. Tap it again: it plays on.
+3. Tap key 7 and turn the gray encoder down: the tape slows and memory 1 keeps the speed. Tap
+   key 7 again: the speed is what it was.
+4. MENU, then "Beat markers": the lines on the tape come closer. "On to the next beat marker"
+   moves the head to one.
+5. MENU, then "Lift the takes under the head on all tracks", then "Drop all that is lifted
+   merged": the two takes are one, on one track.
+6. Pick track 4. MENU, then "Resample everything heard", then PLAY, and STOP: the track holds
+   what was heard.
+7. In SYNTH press LIFT, then in TAPE press DROP: the sound is kept on the tape.
+8. Press the output key. T3 turns to mixdown 2 (side B), T4 records, T2 completes, T1 plays.
 
 ## 9. Quit and come back
 

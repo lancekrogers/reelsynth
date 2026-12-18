@@ -436,7 +436,7 @@ fn note(m: &mut Model, n: WriterNote) {
                 let at = if e == EDGE_END { "end" } else { "start" };
                 format!("Track {t} recorded {len}; recording stopped at the {at} of the tape")
             } else if replaced {
-                format!("Track {t} now holds {len} of everything heard, from {}", clock(start as f64))
+                format!("Resampled {len} onto track {t} at {}", clock(start as f64))
             } else {
                 format!("Track {t} recorded {len} at {}", clock(start as f64))
             };

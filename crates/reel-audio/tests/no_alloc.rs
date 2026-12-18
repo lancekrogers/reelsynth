@@ -510,6 +510,64 @@ fn the_mixer_master_and_mixdown_allocate_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The tape chopped at every length over a running click, speed and mix changed as a held memory
+/// does, and the sum recorded back onto a track.
+#[test]
+fn chop_memories_and_recording_the_sum_allocate_nothing() {
+    use reel_core::mixer::Mix;
+    use reel_core::seq::SeqCmd;
+    let dir = std::env::temp_dir().join(format!("reelsynth-test-chopalloc-{}", std::process::id()));
+    let mut tape = Tape::create(&dir.join("tape-1"), "chop").unwrap();
+    let x: Vec<[f32; 2]> = (0..200_000).map(|i| [(i as f32 * 0.03).sin() * 0.3; 2]).collect();
+    tape.record(0, 0.0, &x, |_| 1.0, reel_tape::WriteModel::Resampled);
+    let (panel, audio, mut workers) = link(LiveConfig::default());
+    panel.set_tape(tape.shared_store(), tape.snapshot(), tape.capacity, tape.folder().map(|p| p.to_path_buf()));
+    let (mut tx, mut backend) = NullBackend::new(Machine::new(48_000.0, audio), 2, 48_000);
+    let mut out = vec![0.0f32; 333 * 2];
+    let mut total = 0;
+    let mut heard = 0.0f32;
+    let mut pull = |backend: &mut NullBackend<Machine>, n: usize| {
+        for _ in 0..n {
+            workers.pump();
+            let ((), a) = counted(|| backend.pull_into(&mut out));
+            total += a;
+            heard = out.iter().fold(heard, |m, x| m.max(x.abs()));
+        }
+        while workers.pump() {}
+    };
+    let tempo = SeqCmd::Tempo { bpm: 133.0, follows_tape: false, midi_clock: false, metronome: 0.5 };
+    tx.ui.send(Command::Seq(tempo));
+    pull(&mut backend, 4);
+    tx.ui.send(Command::Tape(TapeCmd::Play { reverse: false }));
+    for beats in [1.0, 0.5, 0.25, 0.125] {
+        tx.ui.send(Command::Tape(TapeCmd::ChopNote(beats)));
+        tx.ui.send(Command::Tape(TapeCmd::Chop(true)));
+        pull(&mut backend, 60);
+        tx.ui.send(Command::Tape(TapeCmd::Speed(0.5 + beats)));
+        tx.ui.send(Command::Mix(Mix::default()));
+        pull(&mut backend, 10);
+        tx.ui.send(Command::Tape(TapeCmd::Chop(false)));
+        tx.ui.send(Command::Tape(TapeCmd::Speed(1.0)));
+    }
+    tx.ui.send(Command::Tape(TapeCmd::Stop));
+    pull(&mut backend, 60);
+    tx.ui.send(Command::Tape(TapeCmd::Locate(0.0)));
+    tx.ui.send(Command::Tape(TapeCmd::CountIn { beats: 0, bpm: 120.0 }));
+    tx.ui.send(Command::Tape(TapeCmd::Heard(true)));
+    tx.ui.send(Command::Tape(TapeCmd::Arm { track: 2, still: false }));
+    tx.ui.send(Command::Tape(TapeCmd::Play { reverse: false }));
+    pull(&mut backend, 100);
+    tx.ui.send(Command::Tape(TapeCmd::Stop));
+    pull(&mut backend, 200);
+    let notes = panel.notes();
+    let took = notes.iter().any(|n| matches!(n, WriterNote::Committed { track: 2, start: 0, replaced: true, .. }));
+    assert!(took, "{notes:?}");
+    assert!(heard > 0.01, "{heard}");
+    assert_eq!(total, 0, "allocations in the callback while chopping and recording the sum");
+    drop(backend);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The input engines with a live input that arrives, runs dry, and is taken away and handed
 /// back, at rates that differ from the output's.
 #[test]
