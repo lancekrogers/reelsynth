@@ -234,10 +234,8 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         (Control::Stop, if t.stop_latched { Light::Armed } else { Light::Off }),
     ];
     let tape_mode = m.mode == Mode::Tape;
-    let slices =
-        m.mode.has_sounds() && m.page() == 0 && (m.sound().engine == reel_dsp::Kind::Drums || m.sound().engine.keyed());
     for c in [Control::Lift, Control::Drop, Control::Split] {
-        v.push((c, if tape_mode || slices && c != Control::Split { Light::Off } else { Light::Dim }));
+        v.push((c, if tape_mode || m.mode.has_sounds() && c != Control::Split { Light::Off } else { Light::Dim }));
     }
     v.push((Control::Sample, if m.intake.screen { Light::Armed } else { on(m.sampling.is_some() || m.intake.on) }));
     v.push((Control::Tempo, on(m.tempo.screen)));

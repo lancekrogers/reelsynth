@@ -4,7 +4,7 @@
 mod bench;
 mod common;
 use bench::*;
-use reel_app::panel::{Action, Cmd, Control, Mode, View, mixdown, run_cmd};
+use reel_app::panel::{Action, Cmd, Control, Light, Mode, View, mixdown, run_cmd};
 use reel_core::preset::to_text;
 use reel_dsp::{Frame, Kind};
 use reel_tape::RATE;
@@ -344,4 +344,18 @@ fn the_last_thing_lifted_is_what_drops_on_a_drum_sampler() {
     assert!(b.m.status.starts_with("Slice of"), "{}", b.m.status);
     b.press(Control::Drop);
     assert!(b.m.status.starts_with("Slice dropped"), "{}", b.m.status);
+}
+
+#[test]
+fn lift_and_drop_look_usable_wherever_they_work() {
+    let mut b = tape_bench("ot-lights");
+    for (mode, split) in [(Mode::Synth, Light::Dim), (Mode::Drum, Light::Dim), (Mode::Tape, Light::Off)] {
+        b.press(Control::Mode(mode));
+        for page in 0..4 {
+            b.press(Control::T(page));
+            let v = View::of(&b.m);
+            assert_eq!((v.light(Control::Lift), v.light(Control::Drop)), (Light::Off, Light::Off), "{mode:?} {page}");
+            assert_eq!(v.light(Control::Split), split, "{mode:?} {page}");
+        }
+    }
 }

@@ -102,6 +102,9 @@ pub(super) fn display_name(v: &View) -> String {
 /// A screen's title without the word for its page, for when it shares its row. The master effect
 /// says either that it is the master or that it is off.
 fn short_title(t: &str) -> String {
+    if let Some(track) = t.strip_prefix("Tape, t") {
+        return format!("T{track}");
+    }
     if let Some(effect) = t.strip_prefix("Master ") {
         return if effect.ends_with(" (off)") {
             effect[..1].to_uppercase() + &effect[1..]
@@ -145,7 +148,9 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     }
     if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
         let top = Rect::from_min_max(pic.min, pos2(pic.right(), l.lanes().top() - 2.0));
-        pen.text(head, &t.counter, l.unit, TEXT, Align2::CENTER_CENTER, 1);
+        let end = if v.audio_ok { head.right() } else { head.right() - l.unit * 4.0 - 4.0 };
+        let counter = Rect::from_min_max(head.min, pos2(end, head.bottom()));
+        pen.text(counter, &t.counter, l.unit, TEXT, Align2::RIGHT_CENTER, 1);
         pictures::reels(pen.painter, top, t, v.time as f32);
         pictures::lanes(pen.painter, l.lanes(), t);
     } else if pic.height() > 20.0 {
