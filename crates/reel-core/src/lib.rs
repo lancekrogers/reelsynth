@@ -20,7 +20,7 @@ pub use machine::Machine;
 pub use preset::{FORMAT_VERSION, PresetError, Presets, Unreadable};
 pub use slots::{Bank, SLOTS, Slot, Sounds};
 pub use sound::{
-    EffectKind, MAX_TIME, ModKind, Module, NAME_LIMIT, Sound, Starting, clean_name, default_params, engine_from_id,
-    engine_id,
+    EffectKind, HIT_ENV, MAX_TIME, ModKind, Module, NAME_LIMIT, Sound, Starting, clean_name, default_params,
+    engine_from_id, engine_id,
 };
 pub use stamp::Stamp;

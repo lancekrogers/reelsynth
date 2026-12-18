@@ -1,7 +1,8 @@
-use reel_dsp::analysis::{cents, max_step, peak_freq};
+use reel_dsp::analysis::{cents, db, max_step, peak_freq};
 use reel_dsp::sample::Sample;
 use reel_dsp::sampler::{
-    DrumSampler, DrumSlice, FadeEnd, MAX_SLICE_LEVEL, ROOT, Region, SAMPLER_GAIN, SliceMode, SynthSampler,
+    DrumSampler, DrumSlice, FadeEnd, MAX_SLICE_LEVEL, ROOT, Region, SAMPLER_GAIN, SliceMode, SynthSampler, shape_hit,
+    shaper_ms,
 };
 use reel_dsp::{Env, Frame, Play, PlayMode, note_hz, wav};
 
@@ -396,4 +397,66 @@ fn slices_do_not_depend_on_the_block_length() {
     for block in [1, 64, 333] {
         assert!(render(block) == one, "in blocks of {block}");
     }
+}
+
+/// A steady tone that falls by `fall` nepers a second, through the shaper, at `rate`.
+fn shaped(p: [f32; 4], fall: f32, rate: f32) -> Vec<f32> {
+    let mut x: Vec<Frame> = (0..(0.5 * rate) as usize)
+        .map(|i| [(-fall * i as f32 / rate).exp() * if i % 2 == 0 { 0.5 } else { -0.5 }; 2])
+        .collect();
+    shape_hit(p, rate, &mut x);
+    left(&x)
+}
+
+#[test]
+fn each_value_of_the_hit_shaper_moves_its_own_part_of_a_hit_by_its_decibels() {
+    let rate = SR;
+    let at = |x: &[f32], ms: f32| db(x[(ms * rate / 1000.0) as usize].abs() as f64);
+    let plain = shaped([0.5; 4], 5.0, rate);
+    let moved = |p: [f32; 4], ms: f32| at(&shaped(p, 5.0, rate), ms) - at(&plain, ms);
+    for v in [0.0f32, 0.25, 0.75, 1.0] {
+        let want = (v as f64 - 0.5) * 24.0;
+        let start = moved([v, 0.5, 0.5, 0.0], 0.0);
+        assert!((start - want).abs() < 0.2, "attack {v} moves the start {start:.2} dB, not {want}");
+        assert!(moved([v, 0.5, 0.5, 0.0], 200.0).abs() < 1.0, "and leaves the tail");
+        let tail = moved([0.5, 0.5, v, 0.0], 200.0);
+        assert!((tail - want).abs() < 1.0, "release {v} moves the tail {tail:.2} dB, not {want}");
+        assert!(moved([0.5, 0.5, v, 0.0], 0.0).abs() < 0.2, "and leaves the start");
+        for ms in [0.0, 50.0, 200.0] {
+            let all = moved([0.5, v, 0.5, 0.5], ms);
+            assert!((all - want).abs() < 1e-3, "gain {v} at {ms} ms: {all:.3} dB");
+        }
+    }
+    // How long the raised start takes to come half way back, in decibels.
+    let half = |v: f32| {
+        let x = shaped([1.0, 0.5, 0.5, v], 0.0, rate);
+        let n = x.iter().position(|a| db(a.abs() as f64 / 0.5) < 6.0).unwrap();
+        n as f32 * 1000.0 / rate
+    };
+    let (short, long) = (half(0.0), half(1.0));
+    assert!((long / short / 25.0 - 1.0).abs() < 0.05, "{short:.2} ms to {long:.2} ms over the timing's range");
+    assert!((short / shaper_ms(0.0) - 2.77).abs() < 0.1, "{short}");
+}
+
+#[test]
+fn the_hit_shaper_does_the_same_at_every_rate_and_in_every_block() {
+    let p = [0.9, 0.6, 0.2, 0.7];
+    let (a, b) = (shaped(p, 5.0, 44_100.0), shaped(p, 5.0, 96_000.0));
+    for ms in [0.0f32, 2.0, 10.0, 40.0, 150.0, 400.0] {
+        let at = |x: &[f32], rate: f32| db(x[(ms * rate / 1000.0).round() as usize].abs() as f64);
+        let apart = at(&a, 44_100.0) - at(&b, 96_000.0);
+        assert!(apart.abs() < 0.1, "{ms} ms: {apart:.3} dB apart");
+    }
+    let sample = sine(200.0, 1.0);
+    let play = |block: usize| {
+        let mut d = drums(&[(0, DrumSlice { start: 0.0, end: 1.0, ..DrumSlice::default() })]);
+        d.set_shaper(p);
+        d.note_on(60, 1.0, sample.len());
+        let mut out = vec![[0.0; 2]; 9_000];
+        let mut scratch = vec![[0.0; 2]; 1024];
+        out.chunks_mut(block).for_each(|o| d.render(&sample, o, &mut scratch));
+        out
+    };
+    let whole = play(1000);
+    assert!([1, 7, 64, 333].iter().all(|b| play(*b) == whole));
 }
