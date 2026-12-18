@@ -1,6 +1,6 @@
 use reel_audio::{NullBackend, write_converted};
 use reel_core::{Command, EffectKind, Instrument, Machine, ModKind, Module, Sounds, Voice};
-use reel_dsp::{Play, PlayMode};
+use reel_dsp::{Kind, Play, PlayMode};
 use reel_tape::live::{LiveConfig, link};
 use reel_tape::{Tape, TapeCmd, WriterNote};
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -54,7 +54,8 @@ fn sound_cmd(s: &reel_core::Sound) -> Command {
 #[test]
 fn the_callback_allocates_nothing_across_notes_params_sound_and_engine_changes() {
     let sounds = Sounds::default();
-    let all: Vec<_> = sounds.synth.slots().iter().chain(sounds.drum.slots()).map(|s| s.sound.clone()).collect();
+    let mut all: Vec<_> = sounds.synth.slots().iter().chain(sounds.drum.slots()).map(|s| s.sound.clone()).collect();
+    all.extend(Kind::MODELLED.map(|k| all[0].with_engine(k)));
     for rate in [44_100u32, 48_000] {
         let (mut tx, mut backend) = NullBackend::new(Instrument::new(rate as f32), 2, rate);
         let mut out = vec![0.0f32; 512 * 2];
@@ -69,6 +70,7 @@ fn the_callback_allocates_nothing_across_notes_params_sound_and_engine_changes()
                     tx.aux.send(Command::Bend(j as f32 / 6.0 - 0.5));
                     backend.pull_into(&mut out);
                     s.params[0] = (s.params[0] + 0.13) % 1.0;
+                    s.engine_shifted = s.engine_shifted.map(|v| (v + 0.17) % 1.0);
                     s.env.attack = 0.01 * j as f32;
                     s.play = Play { mode: PlayMode::ALL[(k + j as usize) % 4], ..s.play };
                     tx.ui.send(sound_cmd_of(&s));
@@ -216,7 +218,6 @@ fn recording_the_keys_into_the_tape_allocates_nothing_in_the_callback() {
 
 #[test]
 fn samplers_allocate_nothing_when_played_sliced_swapped_or_tapped() {
-    use reel_dsp::Kind;
     use reel_dsp::sample::Sample;
     use reel_dsp::sampler::{DrumSlice, SliceMode};
     use std::sync::Arc;

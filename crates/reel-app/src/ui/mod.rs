@@ -14,6 +14,7 @@ mod fx_tone_pictures;
 mod grid;
 mod input;
 mod key_pictures;
+mod layered_pictures;
 mod layout;
 mod learn;
 mod mix_pictures;

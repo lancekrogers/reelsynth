@@ -239,8 +239,9 @@ pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
     false
 }
 
-/// Pressing an encoder confirms a chooser or uses the highlighted row of a list.
-pub fn encoder_press(m: &mut Model, i: usize) {
+/// Pressing an encoder confirms a chooser or uses the highlighted row of a list; on an engine's
+/// screen it names the value the encoder turns, with a latched SHIFT left on.
+pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
     } else if i == 1 && m.mode == super::types::Mode::Tape {
@@ -261,9 +262,11 @@ pub fn encoder_press(m: &mut Model, i: usize) {
         m.send_sound();
         m.changed();
     } else if i < 4 && m.mode.has_sounds() && m.page() == 0 && !m.sound().engine.samples() {
-        let p = super::params::Param::Engine(i);
-        let (s, what) = (m.sound(), super::screens::describe(p, m.sound()));
-        m.status = format!("{}: {}; {what}", p.name(s), p.text(s));
+        m.shift_latched = shift && !m.shift_held;
+        if let super::screens::Slot::Param(p) = m.encoder_slot(i) {
+            let (s, what) = (m.sound(), super::screens::describe(p, m.sound()));
+            m.status = format!("{}: {}; {what}", p.name(s), p.text(s));
+        }
     } else {
         m.status = format!(
             "Pressing the {} encoder confirms a choice in a list; there is nothing to confirm here",

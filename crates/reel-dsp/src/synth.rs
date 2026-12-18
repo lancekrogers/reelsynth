@@ -1,5 +1,6 @@
 use crate::decimate::Decimator;
 use crate::env::{Adsr, Env, Stage};
+use crate::layers::second_value;
 use crate::osc::Osc;
 use crate::play::{Play, PlayMode};
 
@@ -28,12 +29,14 @@ pub enum Kind {
     PulsePair,
     Spectral,
     Bits,
+    Layers,
+    Noisy,
     Sampler,
     Drums,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 11] = [
+    pub const ALL: [Kind; 13] = [
         Kind::Fm,
         Kind::String,
         Kind::Phase,
@@ -43,11 +46,13 @@ impl Kind {
         Kind::PulsePair,
         Kind::Spectral,
         Kind::Bits,
+        Kind::Layers,
+        Kind::Noisy,
         Kind::Sampler,
         Kind::Drums,
     ];
     /// The engines that make their sound from a model, not from a recording.
-    pub const MODELLED: [Kind; 9] = [
+    pub const MODELLED: [Kind; 11] = [
         Kind::Fm,
         Kind::String,
         Kind::Phase,
@@ -57,6 +62,8 @@ impl Kind {
         Kind::PulsePair,
         Kind::Spectral,
         Kind::Bits,
+        Kind::Layers,
+        Kind::Noisy,
     ];
 
     pub fn name(self) -> &'static str {
@@ -70,6 +77,8 @@ impl Kind {
             Kind::PulsePair => "pulse-pair",
             Kind::Spectral => "spectral-wave",
             Kind::Bits => "bit-pattern",
+            Kind::Layers => "two-layer",
+            Kind::Noisy => "noisy-saws",
             Kind::Sampler => "sampler",
             Kind::Drums => "drum-sampler",
         }
@@ -90,17 +99,38 @@ impl Kind {
             Kind::PulsePair => ["filter", "amplitude", "second pulse", "modulation"],
             Kind::Spectral => ["wave", "filter", "phase", "chorus"],
             Kind::Bits => ["filter", "wave number", "wave modifier", "noise"],
+            Kind::Layers => ["crossfade", "waveform 1", "envelope 1", "cross mod"],
+            Kind::Noisy => ["modulation", "ground noise", "phase filter", "detune"],
             Kind::Sampler => ["start", "loop in", "loop out", "end"],
             Kind::Drums => ["attack", "gain", "release", "timing"],
         }
     }
 
-    /// Internal rate as a multiple of the output rate. FM, Phase and the wave shaper reach far
-    /// above Nyquist on high notes; the String loop is band-limited by its own filters.
+    /// The names of the values the SHIFT row turns, for an engine that has one.
+    pub fn shift_names(self) -> Option<[&'static str; 4]> {
+        match self {
+            Kind::Layers => Some(["frequency 2", "waveform 2", "envelope 2", "cutoff"]),
+            Kind::Sampler => Some(["direction", "fine tune", "loop fade", "gain"]),
+            _ => None,
+        }
+    }
+
+    /// What the SHIFT row starts at. Engines without one keep the sampler's, as their sound
+    /// files always have.
+    pub fn starting_shifted(self) -> Params {
+        match self {
+            Kind::Layers => [second_value(8.0), 0.7, 0.4, 0.7],
+            _ => [0.0, 0.5, 0.0, 0.5],
+        }
+    }
+
+    /// Internal rate as a multiple of the output rate. FM, Phase, the wave shaper and the two
+    /// layers' cross modulation reach far above Nyquist on high notes; the String loop is
+    /// band-limited by its own filters.
     pub fn default_oversample(self) -> usize {
         match self {
-            Kind::Fm | Kind::Phase | Kind::Shaper => 4,
-            Kind::Dual | Kind::Stack | Kind::PulsePair | Kind::Spectral | Kind::Bits => 2,
+            Kind::Fm | Kind::Phase | Kind::Shaper | Kind::Layers => 4,
+            Kind::Dual | Kind::Stack | Kind::PulsePair | Kind::Spectral | Kind::Bits | Kind::Noisy => 2,
             Kind::String | Kind::Sampler | Kind::Drums => 1,
         }
     }
@@ -112,6 +142,20 @@ impl Kind {
 }
 
 pub type Params = [f32; 4];
+
+/// An engine's values to start a synth with: its four, and its SHIFT row's, or none for where
+/// that row starts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Values {
+    pub params: Params,
+    pub shifted: Option<Params>,
+}
+
+impl From<Params> for Values {
+    fn from(params: Params) -> Self {
+        Values { params, shifted: None }
+    }
+}
 
 struct Slot {
     osc: Osc,
@@ -194,6 +238,8 @@ impl Slot {
 pub struct Synth {
     kind: Kind,
     pub params: Params,
+    /// The engine's SHIFT row, where it has one.
+    pub shifted: Params,
     pub env: Env,
     pub sr: f32,
     slots: Vec<Slot>,
@@ -216,16 +262,18 @@ pub fn note_hz(note: f32) -> f32 {
 }
 
 impl Synth {
-    pub fn new(kind: Kind, params: Params, env: Env, sr: f32) -> Self {
+    pub fn new(kind: Kind, params: impl Into<Values>, env: Env, sr: f32) -> Self {
         Self::with_oversample(kind, params, env, sr, kind.default_oversample())
     }
 
-    pub fn with_oversample(kind: Kind, params: Params, env: Env, sr: f32, factor: usize) -> Self {
+    pub fn with_oversample(kind: Kind, params: impl Into<Values>, env: Env, sr: f32, factor: usize) -> Self {
+        let Values { params, shifted } = params.into();
         let factor = factor.clamp(1, MAX_OVERSAMPLE);
         let rate = sr * factor as f32;
         Synth {
             kind,
             params,
+            shifted: shifted.unwrap_or(kind.starting_shifted()),
             env,
             sr,
             slots: (0..MAX_VOICES).map(|_| Slot::idle(kind, env, rate)).collect(),
@@ -346,7 +394,7 @@ impl Synth {
 
     fn poly_on(&mut self, note: u8, velocity: f32) {
         self.clock += 1;
-        let p = self.params;
+        let (p, shifted) = (self.params, self.shifted);
         let sr = self.internal_rate();
         let slots = &self.slots;
         self.order.retain(|&i| slots[i].env.stage != Stage::Idle);
@@ -359,7 +407,7 @@ impl Synth {
         };
         let clock = self.clock;
         let s = &mut self.slots[i];
-        s.osc.start(note, &p, sr, clock);
+        s.osc.start(note, &p, &shifted, sr, clock);
         s.env = Adsr::new(self.env, sr);
         s.env.gate_on();
         s.note = note;
@@ -426,7 +474,8 @@ impl Synth {
     /// when `retrigger` is set.
     fn move_to(&mut self, note: u8, velocity: f32, retrigger: bool) {
         self.clock += 1;
-        let (p, sr, env, clock) = (self.params, self.internal_rate(), self.env, self.clock);
+        let (p, shifted) = (self.params, self.shifted);
+        let (sr, env, clock) = (self.internal_rate(), self.env, self.clock);
         let n = self.voices();
         let frames = (self.play.portamento * self.sr) as f64;
         let bend = self.bend as f64 * self.play.bend_range as f64 + self.pitch_offset;
@@ -441,7 +490,7 @@ impl Synth {
             let seed = clock ^ ((k as u64) << 32);
             if !s.sounding() {
                 let f = note as f64;
-                s.osc.start(note, &p, sr, seed);
+                s.osc.start(note, &p, &shifted, sr, seed);
                 if n > 1 {
                     s.osc.offset(phase);
                 }
@@ -503,7 +552,7 @@ impl Synth {
             let side_scratch = &mut self.side_scratch[..n];
             scratch.fill(0.0);
             side_scratch.fill(0.0);
-            let p = self.params;
+            let (p, shifted) = (self.params, self.shifted);
             let bend = self.bend as f64 * self.play.bend_range as f64 + self.pitch_offset;
             for &i in &self.order {
                 let s = &mut self.slots[i];
@@ -513,7 +562,7 @@ impl Synth {
                 s.advance(chunk.len());
                 s.apply_pitch(bend);
                 for (o, so) in scratch.iter_mut().zip(side_scratch.iter_mut()) {
-                    let (x, y) = s.osc.tick(&p);
+                    let (x, y) = s.osc.tick(&p, &shifted);
                     let g = s.env.step() * s.gain;
                     *o += x * g;
                     *so += y * g;
@@ -562,14 +611,14 @@ impl Event {
 }
 
 /// Renders note events offline at the engine's default oversampling.
-pub fn render(kind: Kind, params: Params, env: Env, events: &[Event], frames: usize, sr: f32) -> Vec<f32> {
+pub fn render(kind: Kind, params: impl Into<Values>, env: Env, events: &[Event], frames: usize, sr: f32) -> Vec<f32> {
     render_with(kind, params, env, events, frames, sr, kind.default_oversample())
 }
 
 /// Renders note events offline. The decimator's delay is removed, so sound starts at its event.
 pub fn render_with(
     kind: Kind,
-    params: Params,
+    params: impl Into<Values>,
     env: Env,
     events: &[Event],
     frames: usize,
@@ -605,7 +654,7 @@ pub fn render_with(
 /// it on the right.
 pub fn render_frames(
     kind: Kind,
-    params: Params,
+    params: impl Into<Values>,
     env: Env,
     events: &[Event],
     frames: usize,

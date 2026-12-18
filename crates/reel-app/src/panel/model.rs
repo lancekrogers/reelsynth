@@ -331,7 +331,7 @@ impl Model {
             Control::Encoder(super::types::VOLUME) => {
                 self.status = format!("Volume {:.0}: turn the knob; 80 is as mixed", self.mixer.mix.volume)
             }
-            Control::Encoder(i) => lists::encoder_press(self, i),
+            Control::Encoder(i) => lists::encoder_press(self, i, shift),
             Control::Menu => lists::toggle_menu(self),
             Control::Back => lists::back(self),
             Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}

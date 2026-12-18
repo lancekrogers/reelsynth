@@ -50,6 +50,11 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
             Kind::PulsePair => super::oscillator_pictures::pulse_pair(p, r, &s.params, t),
             Kind::Spectral => super::oscillator_pictures::spectral(p, r, &s.params, t),
             Kind::Bits => super::oscillator_pictures::bits(p, r, &s.params, v.machine, t),
+            Kind::Layers => {
+                let shifted = v.shift != Light::Off;
+                super::layered_pictures::layers(p, r, &s.params, &s.engine_shifted, shifted, t, unit)
+            }
+            Kind::Noisy => super::layered_pictures::noisy(p, r, &s.params, t),
             Kind::Sampler | Kind::Drums => {}
         },
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),

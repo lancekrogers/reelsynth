@@ -17,7 +17,7 @@ pub enum Param {
     Modulator(usize),
     /// The modulator's SHIFT row: shape, clock, restart.
     ModShift(usize),
-    /// The synth sampler's SHIFT row: direction, fine tune, loop fade, gain.
+    /// The engine's SHIFT row, where it has one.
     EngineShift(usize),
     /// A value of drum slice `.1`: pitch, in, out, play mode, then the SHIFT row direction, in
     /// fine, out fine, level.
@@ -98,6 +98,8 @@ pub fn engine_label(kind: Kind) -> &'static str {
         Kind::PulsePair => "Pulse pair",
         Kind::Spectral => "Spectral wave",
         Kind::Bits => "Bit pattern",
+        Kind::Layers => "Two-layer",
+        Kind::Noisy => "Noisy saws",
         Kind::Sampler => "Sampler",
         Kind::Drums => "Drum sampler",
     }
@@ -118,7 +120,7 @@ impl Param {
             Param::Effect(i) => effect_names(s.effect.kind)[i],
             Param::Modulator(i) => modulator_names(s.modulator.kind)[i],
             Param::ModShift(i) => super::modules::modulator_shift_names(s.modulator.kind).map_or("-", |n| n[i.min(2)]),
-            Param::EngineShift(i) => super::sampler::SHIFT_NAMES[i.min(3)],
+            Param::EngineShift(i) => s.engine.shift_names().map_or("-", |n| n[i.min(3)]),
             Param::Slice(f, _) => super::sampler::SLICE_NAMES[f.min(7)],
         }
     }
@@ -126,6 +128,9 @@ impl Param {
     fn scale(self, s: &Sound) -> Scale {
         if let Some(names) = super::oscillators::steps(self, s) {
             return Scale::Steps(names);
+        }
+        if let Some(n) = super::oscillators::count(self, s) {
+            return Scale::Count(n);
         }
         match self {
             Param::Engine(1) if s.engine == Kind::Fm => Scale::Steps(&RATIOS),
@@ -300,7 +305,7 @@ pub(super) fn centre(i: usize, n: usize) -> f32 {
     (i as f32 + 0.5) / n as f32
 }
 
-fn seconds(v: f32) -> String {
+pub(super) fn seconds(v: f32) -> String {
     if v < 1.0 { format!("{:.0} ms", v * 1000.0) } else { format!("{v:.2} s") }
 }
 

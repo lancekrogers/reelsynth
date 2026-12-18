@@ -4,7 +4,7 @@
 use super::paint::{DIM, TEXT, hue};
 use super::pictures::{dashed, line};
 use crate::panel::Hue;
-use egui::{Align2, FontId, Painter, Pos2, Rect, Stroke, pos2, vec2};
+use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, pos2, vec2};
 use reel_dsp::pulse_pair::{pulse_interval, pulse_widths};
 use reel_dsp::shaper::{Beside, OCTAVES, beside, crush, crush_bits, fold, fold_gain, octave};
 use reel_dsp::spectral::{chorus_cents, spectral_cutoff, spectral_wave, spectrum, steps};
@@ -16,14 +16,14 @@ use std::f64::consts::TAU;
 type Params = [f32; 4];
 
 /// Points of `f` over 0 to 1 across `r`, where 1 is the top and -1 the bottom.
-fn curve(r: Rect, n: usize, f: impl Fn(f64) -> f64) -> Vec<Pos2> {
+pub(super) fn curve(r: Rect, n: usize, f: impl Fn(f64) -> f64) -> Vec<Pos2> {
     (0..=n)
         .map(|i| i as f64 / n as f64)
         .map(|x| pos2(r.left() + x as f32 * r.width(), r.center().y - 0.5 * r.height() * f(x) as f32))
         .collect()
 }
 
-fn split_left(r: Rect, share: f32, gap: f32) -> (Rect, Rect) {
+pub(super) fn split_left(r: Rect, share: f32, gap: f32) -> (Rect, Rect) {
     let x = r.left() + r.width() * share;
     (
         Rect::from_min_max(r.min, pos2(x - gap / 2.0, r.bottom())),
@@ -32,7 +32,7 @@ fn split_left(r: Rect, share: f32, gap: f32) -> (Rect, Rect) {
 }
 
 /// Room for a wave and its filter: side by side in a wide picture, else the filter below.
-fn wave_and_filter(r: Rect) -> (Rect, Rect) {
+pub(super) fn wave_and_filter(r: Rect) -> (Rect, Rect) {
     if r.width() > 2.2 * r.height() {
         split_left(r, 0.7, 12.0)
     } else {
@@ -42,7 +42,7 @@ fn wave_and_filter(r: Rect) -> (Rect, Rect) {
 }
 
 /// The low-pass's response to a note at the left edge, over eight octaves, with its corner.
-fn filter(p: &Painter, r: Rect, v: f32) {
+pub(super) fn filter(p: &Painter, r: Rect, v: f32, col: Color32) {
     const NOTE: f64 = 70.0;
     let cut = follow_hz(v, NOTE) / NOTE;
     let x = |h: f64| r.left() + r.width() * (h.log2() / 8.0).clamp(0.0, 1.0) as f32;
@@ -52,8 +52,8 @@ fn filter(p: &Painter, r: Rect, v: f32) {
     };
     let pts: Vec<Pos2> = (0..=80).map(|i| 2f64.powf(i as f64 / 10.0)).map(|h| pos2(x(h), y(h))).collect();
     line(p, vec![r.left_bottom(), r.right_bottom()], 1.0, DIM.gamma_multiply(0.5));
-    line(p, pts, 2.0, hue(Hue::Blue));
-    p.circle_filled(pos2(x(cut), y(cut)), 3.5, hue(Hue::Blue));
+    line(p, pts, 2.0, col);
+    p.circle_filled(pos2(x(cut), y(cut)), 3.5, col);
 }
 
 /// The waves side by side in pitch, the note's own pitch in the middle and the whole width a
@@ -208,7 +208,7 @@ pub(super) fn pulse_pair(p: &Painter, r: Rect, params: &Params, t: f32) {
             line(p, vec![pos2(meter, low), pos2(meter, lit)], 3.0, hue(Hue::Green));
         }
     }
-    filter(p, response, params[0]);
+    filter(p, response, params[0], hue(Hue::Blue));
 }
 
 /// The harmonics the wave is made of, the filter over them and what the phase takes away,
@@ -288,5 +288,5 @@ pub(super) fn bits(p: &Painter, r: Rect, params: &Params, machine: u64, t: f32) 
         let tall = if i % 4 == 0 { 6.0 } else { 3.0 };
         line(p, vec![pos2(x, row.bottom()), pos2(x, row.bottom() - tall)], 1.0, hue(Hue::Violet));
     }
-    filter(p, response, params[0]);
+    filter(p, response, params[0], hue(Hue::Blue));
 }
