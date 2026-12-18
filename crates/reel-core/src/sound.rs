@@ -182,7 +182,8 @@ impl Sound {
         s
     }
 
-    /// Replaces the engine and its values, SHIFT row included, keeping envelope, effect, modulator and play mode.
+    /// Replaces the engine and its values, SHIFT row included, keeping envelope, effect, modulator
+    /// and play mode.
     pub fn with_engine(&self, engine: Kind) -> Sound {
         Sound { engine, params: default_params(engine), engine_shifted: engine.starting_shifted(), ..self.clone() }
     }

@@ -1,5 +1,4 @@
-//! How the oscillator engines' values are stepped, shown
-//! and explained.
+//! How the oscillator engines' values are stepped, shown and explained.
 
 use super::params::{Param, seconds};
 use reel_core::Sound;
