@@ -37,6 +37,21 @@ fn menu(w: &mut Walk, row: &'static str) {
     w.step("menu-row", row, Press::Row(row));
 }
 
+/// Opens the mixdowns with the output key, or from MENU in the look that has no such key.
+fn mixdowns(w: &mut Walk) {
+    if w.on_panel(Control::Output) {
+        w.step("mixdowns", "", Press::Control(Control::Output));
+    } else {
+        menu(w, "Mixdowns: record");
+    }
+}
+
+/// A T key on the open list, or the list's row where the list lies over the T keys.
+fn side(w: &mut Walk, name: &str, hint: &str, t: usize, row: &'static str) {
+    let key = w.on_panel(Control::Output);
+    w.step(name, hint, if key { Press::Control(Control::T(t)) } else { Press::Row(row) });
+}
+
 #[test]
 fn chop_remember_merge_resample_and_keep_a_sound_on_tape() {
     let mut w = Walk::new("walk-tape-tricks", FakeHost::with(lists()));
@@ -107,14 +122,14 @@ fn chop_remember_merge_resample_and_keep_a_sound_on_tape() {
     w.step("drop-sound", "", Press::Control(Control::Drop));
     assert!(w.p.model.status.starts_with("Dropped the sound"), "{}", w.p.model.status);
 
-    w.step("mixdowns", "", Press::Control(Control::Output));
-    w.step("side-b", "side A", Press::Control(Control::T(2)));
-    w.step("record-b", "side B", Press::Control(Control::T(3)));
+    mixdowns(&mut w);
+    side(&mut w, "side-b", "side A", 2, "Use mixdown 2 instead");
+    side(&mut w, "record-b", "side B", 3, "Record mixdown 2");
     pull(&mut w, &mut t, 0.5);
-    w.step("mixdowns-again", "", Press::Control(Control::Output));
-    w.step("complete", "T2", Press::Control(Control::T(1)));
+    mixdowns(&mut w);
+    side(&mut w, "complete", "T2", 1, "Stop recording mixdown 2");
     pull(&mut w, &mut t, 0.3);
-    w.step("play-b", "T1", Press::Control(Control::T(0)));
+    side(&mut w, "play-b", "T1", 0, "Play mixdown 2");
     assert!(w.p.model.mixdown.playing, "{}", w.p.model.status);
     w.finish();
 }

@@ -268,6 +268,7 @@ Test: `walk_tape_tricks.rs` `chop_remember_merge_resample_and_keep_a_sound_on_ta
    what was heard.
 7. In SYNTH press LIFT, then in TAPE press DROP: the sound is kept on the tape.
 8. Press the output key. T3 turns to mixdown 2 (side B), T4 records, T2 completes, T1 plays.
+   In the studio look open the list from MENU and tap its rows.
 
 ## 9. Quit and come back
 
