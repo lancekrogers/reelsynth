@@ -7,6 +7,7 @@ mod device;
 mod direct;
 mod draw;
 mod dual_pictures;
+mod fx_pictures;
 #[cfg(not(feature = "release"))]
 mod grid;
 mod input;

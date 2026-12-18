@@ -4,7 +4,7 @@ use reel_app::listen;
 fn the_listening_set_sounds_stays_under_full_scale_and_renders_the_same_twice() {
     let a = listen::render();
     let b = listen::render();
-    assert_eq!(a.len(), 12);
+    assert_eq!(a.len(), 14);
     for (x, y) in a.iter().zip(&b) {
         let peak = x.frames.iter().fold(0.0f32, |m, f| m.max(f[0].abs()).max(f[1].abs()));
         assert!(peak > 0.02, "{} is silent", x.file);

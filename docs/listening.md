@@ -20,6 +20,9 @@ Both render offline and open no device. Every file comes from the code the app p
 | `fx_delay.wav` | Echoes at the starting time, fading, and the tail after the chord | |
 | `fx_reverb.wav` | A room around the notes, and a tail of about two seconds after the chord | |
 | `fx_low-pass-drive.wav` | Darker and thicker than the dry file, with grit on the chord | |
+| `fx_gated-space.wav` | A large space a little behind the notes, with a long tail after the chord | |
+| `fx_dynamic-low-pass.wav` | Dark between the notes, each one opening bright for a moment as it is struck | |
+| `fx_coil-reverb.wav` | A bouncing, metallic ring after each note, each return a falling chirp | |
 | `mod_value.wav` | The engine value it is set to move, swept slowly and evenly | |
 | `mod_tremolo.wav` | The level pulsing steadily on every note | |
 | `mod_velocity.wav` | Each note played soft, then hard. The hard one moves its value further | |

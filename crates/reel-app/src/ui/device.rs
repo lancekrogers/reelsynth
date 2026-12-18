@@ -366,7 +366,7 @@ fn encoder(pen: &mut Pen, l: &Layout, r: Rect, v: &View, i: usize) {
     let a = a0 + (a1 - a0) * e.position.clamp(0.0, 1.0);
     line(p, vec![c + vec2(a.cos(), a.sin()) * ring * 0.4, c + vec2(a.cos(), a.sin()) * ring * 0.56], 2.0, INK);
     let text =
-        Rect::from_min_max(pos2(r.left() + s * 0.06, r.bottom() - text_h - s * 0.03), r.max - vec2(s * 0.06, s * 0.03));
+        Rect::from_min_max(pos2(r.left() + s * 0.02, r.bottom() - text_h - s * 0.03), r.max - vec2(s * 0.02, s * 0.03));
     let label = if e.value.is_empty() { e.name.clone() } else { format!("{} {}", e.name, e.value) };
     pen.text(text, &label, (u * 0.8).max(10.0), if e.dead { FAINT } else { INK }, Align2::CENTER_CENTER, 2);
 }

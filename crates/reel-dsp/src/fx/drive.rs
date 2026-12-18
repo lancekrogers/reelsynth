@@ -71,7 +71,7 @@ impl Drive {
 /// Unchanged up to full scale, then bent smoothly toward twice full scale, so a ringing filter
 /// with no drive cannot run away.
 #[inline]
-fn knee(x: f32) -> f32 {
+pub(super) fn knee(x: f32) -> f32 {
     let a = x.abs();
     if a <= 1.0 { x } else { x.signum() * (1.0 + (a - 1.0).tanh()) }
 }
