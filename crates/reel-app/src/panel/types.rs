@@ -304,6 +304,10 @@ pub enum Chooser {
     Sound {
         slot: usize,
     },
+    /// A drum kit for slot `slot`, by engine.
+    Kit {
+        slot: usize,
+    },
     Effect,
     Modulator,
     Sequencer,

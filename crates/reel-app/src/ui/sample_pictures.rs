@@ -2,7 +2,7 @@
 //! sampling.
 
 use super::paint::{ARMED, DIM, KEY, TEXT, WARN, hue};
-use crate::panel::WaveView;
+use crate::panel::{Hue, WaveView};
 use egui::epaint::{Mesh, Shape};
 use egui::{Align2, Color32, FontId, Painter, Rect, Stroke, pos2, vec2};
 
@@ -43,6 +43,11 @@ pub fn draw(p: &Painter, r: Rect, w: &WaveView, unit: f32) {
             let h = v.sqrt() * wave.height() * 0.48;
             p.line_segment([pos2(px, mid - h.max(0.5)), pos2(px, mid + h.max(0.5))], Stroke::new(1.5, col));
         }
+    }
+    let points = w.level.windows(2).filter_map(|s| cut(s[0], s[1], w.window));
+    for (a, b) in points {
+        let y = |level: f32| mid - level.sqrt() * wave.height() * 0.48;
+        p.line_segment([pos2(x(a.0), y(a.1)), pos2(x(b.0), y(b.1))], Stroke::new(2.0, hue(Hue::Violet)));
     }
     let flag = (wave.height() / 6.0).clamp(6.0, 12.0);
     for (i, (f, h)) in w.markers.iter().enumerate() {
@@ -86,6 +91,13 @@ pub fn draw(p: &Painter, r: Rect, w: &WaveView, unit: f32) {
             p.line_segment([pos2(m.left() - 4.0, ty), pos2(m.right() + 4.0, ty)], Stroke::new(2.0, TEXT));
         }
     }
+}
+
+/// The part of a line from `a` to `b` inside the window.
+fn cut(a: (f32, f32), b: (f32, f32), window: (f32, f32)) -> Option<((f32, f32), (f32, f32))> {
+    let (from, to) = (a.0.max(window.0), b.0.min(window.1));
+    let at = |x: f32| (x, if b.0 > a.0 { a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0) } else { b.1 });
+    (to >= from).then(|| (at(from), at(to)))
 }
 
 /// The recording as one filled shape, mirrored about the middle: a strip of triangles from the

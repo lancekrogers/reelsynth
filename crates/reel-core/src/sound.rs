@@ -1,4 +1,5 @@
 use reel_dsp::sampler::{DrumSlice, SLICES};
+use reel_dsp::two_tone::{Tones, first_kit};
 use reel_dsp::{Env, Kind, Params, Play, Synth, Values};
 
 pub const NAME_LIMIT: usize = 40;
@@ -186,6 +187,8 @@ pub struct Sound {
     pub sample: Option<String>,
     /// The drum sampler's slices, one per key.
     pub slices: [DrumSlice; SLICES],
+    /// The sound of every key, for an engine that keeps one for each.
+    pub tones: Tones,
     /// Lines of a sound file this version does not understand, written back unchanged.
     pub extra: Vec<String>,
 }
@@ -203,6 +206,7 @@ impl Sound {
             play: Play::default(),
             sample: None,
             slices: [DrumSlice::default(); SLICES],
+            tones: first_kit(),
             extra: Vec::new(),
         }
     }
@@ -220,11 +224,21 @@ impl Sound {
         })
     }
 
+    /// The commands that give the instrument the sound's own value for every key, where its
+    /// engine has one.
+    pub fn key_commands(&self) -> impl Iterator<Item = crate::Command> + '_ {
+        let slices = self.slices.iter().enumerate().map(|(i, s)| crate::Command::Slice(i as u8, *s));
+        let tones = self.tones.iter().enumerate().map(|(i, t)| crate::Command::Tone(i as u8, *t));
+        let (drums, keyed) = (self.engine == Kind::Drums, self.engine.keyed());
+        slices.filter(move |_| drums).chain(tones.filter(move |_| keyed))
+    }
+
     /// A voice pool playing this sound at `sr`.
     pub fn synth(&self, sr: f32) -> Synth {
         let values = Values { params: self.params, shifted: Some(self.engine_shifted) };
         let mut s = Synth::new(self.engine, values, self.env, sr);
         s.set_play(self.play);
+        self.tones.iter().enumerate().filter(|_| self.engine.keyed()).for_each(|(i, t)| s.set_tone(i, *t));
         s
     }
 
@@ -243,9 +257,11 @@ impl Sound {
         s.name = clean_name(&s.name).unwrap_or_else(|| "untitled".into());
         let all = s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params);
         let shifted = s.effect.shifted.iter_mut().chain(&mut s.modulator.shifted).chain(&mut s.engine_shifted);
-        for v in all.chain(shifted) {
+        let tones = s.tones.iter_mut().flat_map(|t| t.main.iter_mut().chain(&mut t.shifted));
+        for v in all.chain(shifted).chain(tones) {
             *v = unit(*v);
         }
+        s.slices = s.slices.map(DrumSlice::clamped);
         s.env = Env {
             attack: time(s.env.attack),
             decay: time(s.env.decay),
@@ -276,6 +292,15 @@ impl Sound {
             let loop_in = start + (1.0 - start) * 0.5 * rng.unit();
             let loop_out = loop_in + (1.0 - loop_in) * (0.3 + 0.7 * rng.unit());
             s.params = [start, loop_in, loop_out, loop_out.max(1.0 - 0.3 * rng.unit())];
+        } else if s.engine.keyed() {
+            s.params = self.params;
+            for t in &mut s.tones {
+                t.main = std::array::from_fn(|_| rng.unit());
+                t.shifted = std::array::from_fn(|_| rng.unit());
+                // No key is left silent or shut behind the filter.
+                t.main[2] = 0.1 + 0.9 * t.main[2];
+                t.shifted[3] = 0.4 + 0.6 * t.shifted[3];
+            }
         } else if s.engine.shift_names().is_some() {
             s.engine_shifted = std::array::from_fn(|_| rng.unit());
         }
@@ -301,6 +326,7 @@ pub fn default_params(engine: Kind) -> Params {
         Kind::Drums => [0.5, 0.5, 0.5, 0.5],
         Kind::InputProcessor => [reel_dsp::input_proc::UNITY_VOLUME, 0.3, 0.5, 0.0],
         Kind::Vocoder => [0.1, 0.5, 0.7, 1.0],
+        Kind::TwoTone => first_kit()[0].main,
     }
 }
 

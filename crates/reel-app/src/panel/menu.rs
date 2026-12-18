@@ -1,6 +1,6 @@
 use super::lists::{self, ListRow};
 use super::model::Model;
-use super::types::{Action, Chooser, Control, Mode, Source};
+use super::types::{Action, Control, Mode, Source};
 
 /// Everything the panel can do, as the MENU sheet lists it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -328,7 +328,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::ModulatorToggle => toggle(m, 3),
         Cmd::SoundChooser => {
             let slot = m.bank().selected();
-            lists::open_chooser(m, Chooser::Sound { slot });
+            lists::open_sounds(m, slot);
         }
         Cmd::Save => {
             let i = m.bank().selected();

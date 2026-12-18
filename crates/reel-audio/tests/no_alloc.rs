@@ -288,6 +288,9 @@ fn samplers_allocate_nothing_when_played_sliced_swapped_or_tapped() {
                     end: 0.1 * j as f32 + 0.2,
                     mode: SliceMode::ALL[j as usize % 3],
                     reverse: j % 2 == 1,
+                    pan: 0.3 * j as f32 - 0.8,
+                    fade: 0.2 * j as f32,
+                    stacked: j % 3 == 0,
                     ..DrumSlice::default()
                 };
                 tx.ui.send(Command::Slice(j, slice));
@@ -316,6 +319,39 @@ fn samplers_allocate_nothing_when_played_sliced_swapped_or_tapped() {
     let mut tapped = Vec::new();
     samples.read_tap(&mut tapped);
     assert!(!tapped.is_empty(), "the output reaches the resampling tap");
+}
+
+#[test]
+fn a_kit_of_sounds_allocates_nothing_when_played_turned_moved_or_swapped() {
+    use reel_dsp::two_tone::KITS;
+    let (mut tx, mut backend) = NullBackend::new(Instrument::new(48_000.0), 2, 48_000);
+    let mut out = vec![0.0f32; 700 * 2];
+    let mut voice = Sounds::default().synth.slot(0).sound.clone_params();
+    voice.engine = Kind::TwoTone;
+    let kits = KITS.map(|(_, kit)| kit());
+    let (peak, n) = counted(|| {
+        let mut peak = 0.0f32;
+        for (k, kind) in ModKind::ALL.into_iter().enumerate() {
+            voice.modulator = Module { on: true, ..Module::off(kind) };
+            tx.ui.send(sound_cmd_of(&voice));
+            for key in 0..24u8 {
+                let mut t = kits[k % kits.len()][key as usize];
+                tx.ui.send(Command::Tone(key, t));
+                tx.ui.send(Command::NoteOn { note: 60 + key, velocity: 0.9 });
+                tx.aux.send(Command::Controller { number: 1 + key % 4, value: key * 5 });
+                backend.pull_into(&mut out);
+                t.main[key as usize % 4] = 0.7;
+                tx.ui.send(Command::Tone(key, t));
+                tx.aux.send(Command::Bend(0.5));
+                backend.pull_into(&mut out);
+                tx.ui.send(Command::NoteOff { note: 60 + key });
+                peak = out.iter().fold(peak, |p, x| p.max(x.abs()));
+            }
+        }
+        peak
+    });
+    assert_eq!(n, 0, "allocations in the callback");
+    assert!(peak > 0.01 && peak < 1.0, "{peak}");
 }
 
 #[test]

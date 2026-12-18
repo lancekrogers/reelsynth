@@ -217,6 +217,7 @@ pub fn apply_output(m: &mut Model) {
     super::mixdown::output_changing(m);
     m.audio = m.host.open_output(&opts);
     m.sent_slices = [None; reel_dsp::sampler::SLICES];
+    m.sent_tones = [None; reel_dsp::sampler::SLICES];
     m.samples.clear();
     m.sent_sample = None;
     if m.audio.is_ok() {

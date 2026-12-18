@@ -81,6 +81,32 @@ fn playing_every_engine_allocates_nothing() {
 }
 
 #[test]
+fn a_sound_per_key_allocates_nothing_when_played_or_turned() {
+    for (name, kit) in reel_dsp::two_tone::KITS {
+        let env = reel_dsp::Env { attack: 0.0, decay: 0.1, sustain: 1.0, release: 0.5 };
+        let tones = kit();
+        let mut synth = Synth::new(Kind::TwoTone, tones[0].main, env, SR);
+        tones.iter().enumerate().for_each(|(k, t)| synth.set_tone(k, *t));
+        let mut out = vec![0.0f32; 256];
+        let (peak, n) = counted(|| {
+            let mut peak = 0.0f32;
+            for k in 0..48u8 {
+                synth.note_on(40 + k, 0.8);
+                synth.render(&mut out);
+                peak = out.iter().fold(peak, |m, x| m.max(x.abs()));
+                synth.set_tone(k as usize % 24, tones[(k as usize + 5) % 24]);
+                synth.move_tones(|main| main.map(|v| 0.9 * v));
+                synth.render(&mut out);
+                synth.note_off(40 + k);
+            }
+            peak
+        });
+        assert_eq!(n, 0, "{name}: allocations while playing");
+        assert!(peak > 0.001 && peak < 1.0, "{name}: {peak}");
+    }
+}
+
+#[test]
 fn every_play_mode_with_glide_and_bend_allocates_nothing() {
     for kind in Kind::MODELLED {
         let s = &demo_settings(kind)[0];

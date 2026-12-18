@@ -67,6 +67,8 @@ pub struct View {
     pub typing: bool,
     pub naming: Option<super::naming::Naming>,
     pub wave: Option<super::wave::WaveView>,
+    /// The key whose sound is edited, where every key has one, and its name.
+    pub key: Option<(usize, String)>,
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
     pub input: Option<super::intake::InputView>,
@@ -99,7 +101,7 @@ impl View {
         let encoders = match screen {
             Some(e) => e,
             None if m.mode == Mode::Tape => tape::encoders(m, shift),
-            None => screens::encoders(m.mode, page, &s, shift, m.slice),
+            None => screens::encoders(m.mode, page, &s, shift, m.editing()),
         };
         let list = lists::rows(m).map(|(title, rows)| ListView {
             title: super::learn::coach(m).unwrap_or(title),
@@ -108,6 +110,7 @@ impl View {
             menu: matches!(m.overlay, Some(Overlay::Menu { .. })),
         });
         let sounds = m.mode.has_sounds();
+        let s_keyed = s.engine.keyed();
         View {
             volume: m.mixer.mix.volume / reel_dsp::mix::MAX_LEVEL,
             tape_combo: m.tape.combo,
@@ -181,6 +184,7 @@ impl View {
             typing: m.naming.is_some(),
             naming: m.naming.clone(),
             wave: super::wave::of(m),
+            key: (sounds && s_keyed).then(|| (m.slice, super::sampler::key_name(m, m.slice))),
             seq: super::sequencer::view(m),
             tempo: super::tempo::view(m),
             input: super::intake::view(m),
@@ -227,7 +231,8 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         (Control::Stop, if t.stop_latched { Light::Armed } else { Light::Off }),
     ];
     let tape_mode = m.mode == Mode::Tape;
-    let slices = m.mode.has_sounds() && m.page() == 0 && m.sound().engine == reel_dsp::Kind::Drums;
+    let slices =
+        m.mode.has_sounds() && m.page() == 0 && (m.sound().engine == reel_dsp::Kind::Drums || m.sound().engine.keyed());
     for c in [Control::Lift, Control::Drop, Control::Split] {
         v.push((c, if tape_mode || slices && c != Control::Split { Light::Off } else { Light::Dim }));
     }

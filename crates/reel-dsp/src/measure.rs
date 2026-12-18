@@ -132,6 +132,6 @@ pub fn demo_settings(kind: Kind) -> Vec<Setting> {
             s("hollow_drift", [0.15, 0.1, 0.35, 0.5], e(0.1, 0.8, 0.8, 1.0)),
             s("bad_earth", [0.5, 0.65, 0.55, 0.6], e(0.02, 0.6, 0.7, 0.8)),
         ],
-        Kind::Sampler | Kind::Drums | Kind::InputProcessor | Kind::Vocoder => Vec::new(),
+        Kind::Sampler | Kind::Drums | Kind::InputProcessor | Kind::Vocoder | Kind::TwoTone => Vec::new(),
     }
 }

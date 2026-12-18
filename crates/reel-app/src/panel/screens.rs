@@ -1,4 +1,5 @@
 use super::params::{Param, effect_label, engine_label, modulator_label};
+use super::sampler::Editing;
 use super::types::{Hue, Mode};
 use reel_core::Sound;
 use reel_dsp::Kind;
@@ -22,11 +23,14 @@ pub struct Row {
 
 /// The encoders of `mode`'s page for sound `s`: the engine's and the modulator's
 /// SHIFT rows depend on their kind.
-pub fn row_for(mode: Mode, page: usize, s: &Sound, slice: usize) -> Row {
+pub fn row_for(mode: Mode, page: usize, s: &Sound, editing: Editing) -> Row {
     if mode.has_sounds()
-        && let Some(r) = super::sampler::row(s, page, slice)
+        && let Some(r) = super::sampler::row(s, page, editing)
     {
         return r;
+    }
+    if mode.has_sounds() && page == 0 && s.engine.keyed() {
+        return super::two_tone::row(editing);
     }
     if mode.has_sounds() && page == 1 && s.engine == Kind::InputProcessor {
         return Row { main: super::intake::tuner_row(), shifted: None };
@@ -90,8 +94,8 @@ fn slot_text(slot: &Slot, s: &Sound) -> (String, String, f32, bool) {
 }
 
 /// The encoders of `mode`'s page as drawn, with SHIFT active or not.
-pub fn encoders(mode: Mode, page: usize, s: &Sound, shift: bool, slice: usize) -> [Encoder; 4] {
-    let r = row_for(mode, page, s, slice);
+pub fn encoders(mode: Mode, page: usize, s: &Sound, shift: bool, editing: Editing) -> [Encoder; 4] {
+    let r = row_for(mode, page, s, editing);
     std::array::from_fn(|i| {
         let active = match (&r.shifted, shift) {
             (Some(sh), true) => &sh[i],
@@ -159,6 +163,7 @@ pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
         Param::Modulator(_) | Param::ModShift(_) | Param::ModFine => super::modulators::describe(p, s),
         Param::EngineShift(i) if !s.engine.samples() => super::oscillators::describe_shifted(s.engine, i),
         Param::EngineShift(_) | Param::Slice(..) => super::sampler::describe(p, s),
+        Param::Tone(f, _) => super::two_tone::describe(f),
     }
 }
 

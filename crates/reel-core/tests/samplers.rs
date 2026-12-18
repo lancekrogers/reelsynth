@@ -3,7 +3,7 @@ use reel_core::samples::sample_link;
 use reel_core::{Command, Instrument, Render, Sound};
 use reel_dsp::analysis::rms;
 use reel_dsp::sample::Sample;
-use reel_dsp::sampler::{DrumSlice, SliceMode};
+use reel_dsp::sampler::{DrumSlice, FadeEnd, SliceMode};
 use reel_dsp::{Env, Kind};
 use std::sync::Arc;
 
@@ -30,7 +30,15 @@ fn sampler(kind: Kind) -> Sound {
 fn sampler_and_drum_kit_sounds_round_trip_through_their_files() {
     let mut s = sampler(Kind::Drums);
     s.slices[0] = DrumSlice { start: 0.0, end: 0.25, ..DrumSlice::default() };
-    s.slices[5] = DrumSlice { start: 0.5, end: 0.625, semis: -3.0, mode: SliceMode::Loop, reverse: true, level: 0.75 };
+    s.slices[5] = DrumSlice {
+        start: 0.5,
+        end: 0.625,
+        semis: -3.0,
+        mode: SliceMode::Loop,
+        reverse: true,
+        level: 0.75,
+        ..DrumSlice::default()
+    };
     s.slices[23] = DrumSlice { start: 0.9, end: 0.9, mode: SliceMode::ToEnd, ..DrumSlice::default() };
     let back = parse(&to_text(&s)).unwrap();
     assert_eq!(back, s);
@@ -116,4 +124,63 @@ fn a_released_sampler_note_rings_on_after_the_sound_changes_engine() {
     i.apply(fm.command());
     i.render(&mut out, 2);
     assert!(rms(&out[4_000..]) > 0.01, "the release goes on with the sampler's own points");
+}
+
+/// A drum kit as it was written before slices had a pan, a fade, channels or a boost.
+const OLD_KIT: &str = "reelsynth sound
+version 1
+name Old kit
+engine drum-sampler
+params 0.5 0.5 0.5 0.5
+envelope 0.002 0.2 0.8 0.1
+effect delay off 0.6 0 0.45 0.5
+modulator value off 0.45 0.8 0 0
+effect-shifted 0 0 0 0
+modulator-shifted 0 0 0 0
+engine-shifted 0 0.5 0 0.5
+play poly 0 2 1 12
+sample take.wav
+slice 0 0 0.25 0 once forward 1
+slice 5 0.5 0.625 -3 loop reverse 0.75
+end
+";
+
+#[test]
+fn a_kit_from_before_is_read_at_rest_and_written_back_word_for_word() {
+    let s = parse(OLD_KIT).unwrap();
+    let old = DrumSlice {
+        start: 0.5,
+        end: 0.625,
+        semis: -3.0,
+        mode: SliceMode::Loop,
+        reverse: true,
+        level: 0.75,
+        ..DrumSlice::default()
+    };
+    assert_eq!(s.slices[5], old);
+    assert_eq!(to_text(&s), OLD_KIT);
+}
+
+#[test]
+fn a_slice_s_mix_is_its_own_line_and_the_old_line_stays_readable_by_older_versions() {
+    let mut s = parse(OLD_KIT).unwrap();
+    s.slices[0] =
+        DrumSlice { pan: -0.5, fade: 0.25, fade_end: FadeEnd::Attack, stacked: true, level: 2.0, ..s.slices[0] };
+    s.slices[5].semis = -2.75;
+    let text = to_text(&s);
+    assert_eq!(parse(&text).unwrap(), s);
+    assert!(text.contains("slice 0 0 0.25 0 once forward 1\n"), "{text}");
+    assert!(text.contains("slice-mix 0 -0.5 0.25 attack stacked 2\n"), "{text}");
+    assert_eq!(text.matches("slice-mix").count(), 1, "a slice at rest says nothing more");
+    for (bad, why) in [
+        ("slice-mix 0 2 0.25 attack stacked 2", "outside"),
+        ("slice-mix 0 0 0 middle stacked 2", "neither attack nor release"),
+        ("slice-mix 0 0 0 attack mono 2", "neither stereo nor stacked"),
+        ("slice-mix 0 0 0 attack stacked 9", "outside"),
+        ("slice-mix 3 0 0 attack stacked 1", "no points"),
+        ("slice-mix 24 0 0 attack stacked 1", "not a slice number"),
+    ] {
+        let (_, reason) = parse(&text.replace("slice-mix 0 -0.5 0.25 attack stacked 2", bad)).unwrap_err();
+        assert!(reason.contains(why), "{bad}: {reason}");
+    }
 }

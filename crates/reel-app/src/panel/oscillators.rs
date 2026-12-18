@@ -40,6 +40,9 @@ pub(super) fn steps(p: Param, s: &Sound) -> Option<&'static [&'static str]> {
     if matches!((s.engine, p), (Kind::Layers, Param::Engine(1) | Param::EngineShift(1))) {
         return Some(&layers::LAYER_WAVES);
     }
+    if let Param::Tone(f, _) = p {
+        return super::two_tone::steps(f);
+    }
     let Param::Engine(i) = p else { return None };
     match (s.engine, i) {
         (Kind::Stack, 0) => Some(&WAVES),
@@ -56,6 +59,9 @@ pub(super) fn steps(p: Param, s: &Sound) -> Option<&'static [&'static str]> {
 
 /// How many steps a value takes whose names are made as they are shown.
 pub(super) fn count(p: Param, s: &Sound) -> Option<usize> {
+    if let Param::Tone(f, _) = p {
+        return super::two_tone::count(f);
+    }
     (s.engine == Kind::Layers && p == Param::EngineShift(0)).then_some(layers::PITCHES)
 }
 
@@ -75,6 +81,7 @@ fn interval(v: f32) -> String {
 /// A value in the unit it is heard in, where it has one.
 pub(super) fn text(p: Param, s: &Sound) -> Option<String> {
     match (s.engine, p) {
+        (_, Param::Tone(f, _)) => return super::two_tone::text(f, p.get(s)),
         (Kind::Layers, Param::Engine(2) | Param::EngineShift(2)) => return Some(contour(p.get(s))),
         (Kind::Layers, Param::EngineShift(0)) => return Some(interval(p.get(s))),
         _ => {}

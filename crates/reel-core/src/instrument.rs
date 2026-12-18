@@ -5,6 +5,7 @@ use reel_dsp::fx::Effects;
 use reel_dsp::input_proc::InputProcessor;
 use reel_dsp::sample::Sample;
 use reel_dsp::sampler::{DrumSampler, DrumSlice, SLICES, SynthSampler};
+use reel_dsp::two_tone::{Tone, first_kit};
 use reel_dsp::vocoder::Vocoder;
 use reel_dsp::{Env, Frame, Kind, Params, Play, PlayMode, Synth};
 use std::sync::Arc;
@@ -54,6 +55,8 @@ pub enum Command {
     Tempo(f64),
     /// One slice of the drum sampler.
     Slice(u8, DrumSlice),
+    /// The sound of one key, for an engine that keeps one for each.
+    Tone(u8, Tone),
     /// For the sequencers and the clock; the instrument itself ignores it.
     Seq(crate::seq::SeqCmd),
     /// Plays the whole recording once from its start (true), or stops it (false).
@@ -146,7 +149,10 @@ impl Instrument {
 
     pub fn new(rate: f32) -> Self {
         let env = Env { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.3 };
-        let synths = Kind::VOICED.map(|k| Synth::new(k, crate::sound::default_params(k), env, rate));
+        let mut synths = Kind::VOICED.map(|k| Synth::new(k, crate::sound::default_params(k), env, rate));
+        for (key, tone) in first_kit().into_iter().enumerate() {
+            synths[index(Kind::TwoTone)].set_tone(key, tone);
+        }
         let voice = Voice {
             engine: Kind::Fm,
             params: crate::sound::default_params(Kind::Fm),
@@ -194,10 +200,11 @@ impl Instrument {
         }
     }
 
-    /// An instrument already playing `sound`.
+    /// An instrument already playing `sound`, its keys' slices and sounds included.
     pub fn with_sound(rate: f32, sound: &crate::Sound) -> Self {
         let mut i = Instrument::new(rate);
         i.apply(sound.command());
+        sound.key_commands().for_each(|c| i.apply(c));
         i
     }
 
@@ -328,6 +335,7 @@ impl Instrument {
         let moves_env = moves_env(&v.modulator);
         let mut at = 0;
         while at < frames {
+            let fresh = self.applied.is_none();
             let (a, left) =
                 self.applied.unwrap_or_else(|| (self.modulation.values(&v.modulator, &base, self.tempo), MOD_BLOCK));
             let n = (frames - at).min(left);
@@ -367,6 +375,10 @@ impl Instrument {
                     s.set_env_live(a.env);
                 }
                 s.set_pitch_offset(a.pitch);
+            }
+            if fresh && v.engine.keyed() {
+                let m = &mut self.modulation;
+                s.move_tones(|params| m.values(&v.modulator, &Base { params, ..base }, self.tempo).params);
             }
             s.set_velocity_curve(a.velocity_curve);
             let sum = &mut self.sum[..n];
@@ -493,6 +505,12 @@ impl Render for Instrument {
                 if let Some(slot) = self.drums.slices.get_mut(i as usize) {
                     *slot = s;
                 }
+            }
+            Command::Tone(i, t) => {
+                if self.voice.engine.keyed() {
+                    self.applied = None;
+                }
+                self.synths[index(Kind::TwoTone)].set_tone(i as usize, t)
             }
             Command::Tempo(bpm) => {
                 if bpm.is_finite() {

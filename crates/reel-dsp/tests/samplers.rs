@@ -1,6 +1,8 @@
 use reel_dsp::analysis::{cents, max_step, peak_freq};
 use reel_dsp::sample::Sample;
-use reel_dsp::sampler::{DrumSampler, DrumSlice, ROOT, Region, SAMPLER_GAIN, SliceMode, SynthSampler};
+use reel_dsp::sampler::{
+    DrumSampler, DrumSlice, FadeEnd, MAX_SLICE_LEVEL, ROOT, Region, SAMPLER_GAIN, SliceMode, SynthSampler,
+};
 use reel_dsp::{Env, Frame, Play, PlayMode, note_hz, wav};
 
 const SR: f32 = 44_100.0;
@@ -299,4 +301,99 @@ fn a_float_wav_with_infinities_and_nan_reads_as_silence_there() {
     let got = reel_dsp::wav::read(&std::fs::read(&path).unwrap()).unwrap().frames;
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(got, vec![[0.5, -0.5], [0.0, 0.0], [0.0, 4.0], [0.25, 0.25]]);
+}
+
+/// A recording with a steady left of 0.5 and right of 0.25.
+fn steady(frames: usize) -> Sample {
+    Sample::new(vec![[0.5, 0.25]; frames], SR)
+}
+
+fn whole() -> DrumSlice {
+    DrumSlice { start: 0.0, end: 1.0, ..DrumSlice::default() }
+}
+
+fn played(slice: DrumSlice, sample: &Sample, frames: usize) -> Vec<Frame> {
+    let mut d = drums(&[(0, slice)]);
+    d.note_on(60, 1.0, sample.len());
+    run(&mut d, sample, frames)
+}
+
+#[test]
+fn a_slice_pans_fades_and_turns_up_by_its_own_values_only() {
+    let sample = steady(1_000);
+    let at = |s: DrumSlice| played(s, &sample, 1_000)[500];
+    for (pan, want) in [(-1.0, [0.5, 0.0]), (-0.5, [0.5, 0.125]), (0.0, [0.5, 0.25]), (0.5, [0.25, 0.25])] {
+        assert_eq!(at(DrumSlice { pan, ..whole() }), want, "pan {pan}");
+    }
+    let loud = at(DrumSlice { level: MAX_SLICE_LEVEL, ..whole() });
+    assert!((reel_dsp::analysis::db(loud[0] as f64 / 0.5) - 12.0).abs() < 0.01, "{loud:?}");
+
+    let mut d = drums(&[(0, DrumSlice { pan: 1.0, level: 0.5, fade: 1.0, ..whole() }), (1, whole())]);
+    d.note_on(61, 1.0, sample.len());
+    assert_eq!(run(&mut d, &sample, 1_000), sample.frames, "another key's slice is left exactly as it is");
+}
+
+#[test]
+fn a_fade_takes_its_share_of_the_slice_at_the_end_it_is_set_to() {
+    for frames in [1_000usize, 2_000] {
+        let sample = steady(frames);
+        let level = |s: DrumSlice, share: f64| played(s, &sample, frames)[(share * frames as f64) as usize][0] / 0.5;
+        for reverse in [false, true] {
+            let out = DrumSlice { fade: 0.5, reverse, ..whole() };
+            let rise = DrumSlice { fade_end: FadeEnd::Attack, ..out };
+            for (share, falls, rises) in [(0.0, 1.0, 0.0), (0.25, 1.0, 0.5), (0.5, 1.0, 1.0), (0.75, 0.5, 1.0)] {
+                assert!((level(out, share) - falls).abs() < 0.003, "{frames} frames, release, at {share}");
+                assert!((level(rise, share) - rises).abs() < 0.003, "{frames} frames, attack, at {share}");
+            }
+        }
+        let last = played(DrumSlice { fade: 0.5, ..whole() }, &sample, frames)[frames - 1][0];
+        assert!(last < 0.005, "it ends at nothing: {last}");
+    }
+}
+
+#[test]
+fn stacked_channels_play_together_in_the_middle_and_pan_as_one() {
+    let frames: Vec<Frame> =
+        (0..2_000).map(|i| [(i as f32 * 0.1).sin() * 0.8, (i as f32 * 0.37).sin() * 0.6]).collect();
+    let sample = Sample::new(frames.clone(), SR);
+    let stacked = DrumSlice { stacked: true, ..whole() };
+    for (x, f) in played(stacked, &sample, 2_000).iter().zip(&frames) {
+        assert_eq!(*x, [0.5 * (f[0] + f[1]); 2]);
+    }
+    let right = played(DrumSlice { pan: 1.0, ..stacked }, &sample, 2_000);
+    assert!(right.iter().all(|x| x[0] == 0.0) && right[1_000][1] != 0.0);
+    let mono = Sample::new(vec![[0.3; 2]; 500], SR);
+    assert_eq!(played(stacked, &mono, 500), mono.frames, "a mono recording is no louder or softer stacked");
+}
+
+#[test]
+fn slices_do_not_depend_on_the_block_length() {
+    let sample = ramp(9_000);
+    let kit: Vec<(usize, DrumSlice)> = (0..6)
+        .map(|i| {
+            let x = i as f32;
+            let s = DrumSlice {
+                start: 0.1 * x,
+                end: 0.1 * x + 0.3,
+                semis: 1.5 * x - 3.0,
+                mode: SliceMode::ALL[i % 3],
+                reverse: i % 2 == 1,
+                level: 0.5 + 0.2 * x,
+                pan: 0.3 * x - 0.8,
+                fade: 0.15 * x,
+                fade_end: if i > 2 { FadeEnd::Attack } else { FadeEnd::Release },
+                stacked: i % 3 == 1,
+            };
+            (i, s)
+        })
+        .collect();
+    let render = |block: usize| {
+        let mut d = drums(&kit);
+        (0..6).for_each(|k| d.note_on(60 + k, 0.8, sample.len()));
+        (0..5_000usize.div_ceil(block)).flat_map(|_| run(&mut d, &sample, block)).take(5_000).collect::<Vec<_>>()
+    };
+    let one = render(5_000);
+    for block in [1, 64, 333] {
+        assert!(render(block) == one, "in blocks of {block}");
+    }
 }

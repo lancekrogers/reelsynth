@@ -103,7 +103,7 @@ const CHOOSE: &[Step] = &[
     s(
         "Press SHIFT, then key 3: the list of sounds for key 3 opens",
         &[Control::Shift, Control::Sound(2)],
-        |m, _| matches!(m.overlay, Some(Overlay::Choose { what: Chooser::Sound { .. }, .. })),
+        |m, _| matches!(m.overlay, Some(Overlay::Choose { what: Chooser::Sound { .. } | Chooser::Kit { .. }, .. })),
         "The sound list",
     ),
     s(
