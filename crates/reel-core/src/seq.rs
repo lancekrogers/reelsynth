@@ -1,135 +1,36 @@
-//! The sequencers, run in the audio callback: a note loop that repeats the notes entered and a
-//! sixteen-step grid. Both step on sixteenth notes of the tempo and are transposed by the key
-//! that plays them.
+//! The sequencers, run in the audio callback: a note loop that repeats the notes entered, a
+//! sixteen-step grid, an arpeggiator of the keys held and a note latch. The first two are
+//! transposed by the key that plays them; every note lands on its frame of the tempo.
 
 use crate::instrument::Command;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU64, Ordering};
 
-pub const MAX_NOTES: usize = 128;
-pub const STEPS: usize = 16;
-/// Notes one step of the grid can hold.
-pub const CHORD: usize = 4;
-/// A rest in the note loop, or an empty place in a step.
-pub const REST: u8 = 255;
-/// The key that plays a sequence as it was entered.
-pub const ROOT: u8 = 60;
+mod keys;
+mod phrase;
+
+pub use phrase::*;
+
 /// Steps per beat: sixteenth notes.
 pub const STEPS_PER_BEAT: f64 = 4.0;
 /// MIDI clock pulses per step (24 per beat).
 pub const PULSES_PER_STEP: f64 = 6.0;
-/// How long a note sounds, in steps.
+/// How long a note of the note loop and the grid sounds, in steps.
 const GATE: f64 = 0.5;
-/// The note loop's triggers: on how many of how many steps it moves to its next note.
-pub const TRIGGERS: [(u32, u32); 8] = [(1, 1), (1, 2), (3, 4), (2, 3), (3, 8), (5, 8), (1, 4), (5, 16)];
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SeqKind {
-    #[default]
-    NoteLoop,
-    Steps,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Direction {
-    #[default]
-    Forward,
-    Reverse,
-    /// Forward then back again (the step grid).
-    Cycle,
-    /// Any next note (the note loop).
-    Random,
-}
-
-impl Direction {
-    pub const ALL: [Direction; 4] = [Direction::Forward, Direction::Reverse, Direction::Cycle, Direction::Random];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Direction::Forward => "forward",
-            Direction::Reverse => "reverse",
-            Direction::Cycle => "back and forth",
-            Direction::Random => "random",
-        }
-    }
-}
-
-/// What a sequencer plays and how.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Phrase {
-    pub kind: SeqKind,
-    pub notes: [u8; MAX_NOTES],
-    pub count: u8,
-    pub steps: [[u8; CHORD]; STEPS],
-    pub length: u8,
-    /// 0 to 1: how late every second sixteenth comes, up to half a step.
-    pub swing: f32,
-    /// Index into `TRIGGERS`.
-    pub trigger: u8,
-    pub rotate: u8,
-    pub direction: Direction,
-    /// Keeps playing after the key is let go.
-    pub hold: bool,
-    /// The other kind's swing and hold, put back when it is chosen again.
-    pub kept: (f32, bool),
-}
-
-impl Default for Phrase {
-    fn default() -> Phrase {
-        Phrase {
-            kind: SeqKind::NoteLoop,
-            notes: [REST; MAX_NOTES],
-            count: 0,
-            steps: [[REST; CHORD]; STEPS],
-            length: STEPS as u8,
-            swing: 0.0,
-            trigger: 0,
-            rotate: 0,
-            direction: Direction::Forward,
-            hold: false,
-            kept: (0.0, false),
-        }
-    }
-}
-
-impl Phrase {
-    /// Whether there is anything to play.
-    pub fn has_notes(&self) -> bool {
-        match self.kind {
-            SeqKind::NoteLoop => self.notes[..self.count as usize].iter().any(|n| *n != REST),
-            SeqKind::Steps => self.steps[..self.length as usize].iter().any(|s| s.iter().any(|n| *n != REST)),
-        }
-    }
-
-    /// The same sequence playing as `kind`: each kind keeps its own swing and hold.
-    pub fn with_kind(mut self, kind: SeqKind) -> Phrase {
-        if kind != self.kind {
-            let now = (self.swing, self.hold);
-            (self.swing, self.hold) = self.kept;
-            self.kept = now;
-            self.kind = kind;
-        }
-        self
-    }
-
-    /// Whether the trigger lets step `s` move the note loop on.
-    pub fn triggers(&self, s: u64) -> bool {
-        let (k, n) = TRIGGERS[self.trigger as usize % TRIGGERS.len()];
-        let i = (s + self.rotate as u64) % n as u64;
-        (i * k as u64) % (n as u64) < k as u64
-    }
-}
 
 /// What the panel reads back from the callback.
 #[derive(Debug, Default)]
 pub struct SeqShared {
-    /// The note or step playing, or -1.
+    /// The note or step playing (the note itself for the arpeggiator), or -1.
     pub at: AtomicI32,
     pub playing: AtomicBool,
     /// The tempo in use, as `f64` bits (it follows MIDI clock and the tape when asked to).
     pub bpm: AtomicU64,
     /// Beats counted since the clock started, for the metronome light.
     pub beats: AtomicU64,
+    /// The keys the arpeggiator plays from, or the notes latched, in the order they came.
+    pub keys: [AtomicU8; ARP_KEYS],
+    pub keys_n: AtomicU8,
 }
 
 impl SeqShared {
@@ -147,11 +48,19 @@ impl SeqShared {
     pub fn at(&self) -> Option<usize> {
         usize::try_from(self.at.load(Ordering::Relaxed)).ok()
     }
+
+    /// The keys the arpeggiator or the latch holds.
+    pub fn keys(&self) -> Vec<u8> {
+        let n = (self.keys_n.load(Ordering::Relaxed) as usize).min(ARP_KEYS);
+        self.keys[..n].iter().map(|k| k.load(Ordering::Relaxed)).collect()
+    }
 }
 
 const MAX_SOUNDING: usize = 16;
 
-/// A command to the sequencer or the clock.
+/// A command to the sequencer or the clock. The phrase goes by value: a box would be freed in
+/// the audio callback.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SeqCmd {
     Phrase(Phrase),
@@ -162,6 +71,8 @@ pub enum SeqCmd {
     /// Plays from the start, transposed by this key, until stopped.
     Start(u8),
     Stop,
+    /// Lets go of every latched note.
+    Clear,
     Tempo {
         bpm: f64,
         follows_tape: bool,
@@ -187,10 +98,15 @@ pub struct Sequencer {
     held: [u8; 8],
     held_n: usize,
     root: u8,
+    velocity: f32,
     /// Steps since it started, with the fraction of the one under way.
     phase: f64,
     /// The next step to start, counted from 0.
     next: u64,
+    /// Where step `base_step` falls, unswung: steps are timed from here so a new note value
+    /// takes over from the next step.
+    base_phase: f64,
+    base_step: u64,
     index: usize,
     backwards: bool,
     sounding: [(u8, f64); MAX_SOUNDING],
@@ -203,6 +119,15 @@ pub struct Sequencer {
     stop_pending: bool,
     /// Where a MIDI stop left it, for a MIDI continue.
     paused: Option<Paused>,
+    /// The arpeggiator's keys, in the order they went down.
+    keys: [u8; ARP_KEYS],
+    keys_n: usize,
+    /// Notes into the arpeggio played so far, and whether a single pass is over.
+    pos: usize,
+    once_done: bool,
+    /// The latch's keys and the notes they sound.
+    pinned: [(u8, u8); LATCHED],
+    pinned_n: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -211,8 +136,11 @@ struct Paused {
     root: u8,
     phase: f64,
     next: u64,
+    base_phase: f64,
+    base_step: u64,
     index: usize,
     backwards: bool,
+    pos: usize,
 }
 
 impl Default for Sequencer {
@@ -232,8 +160,11 @@ impl Sequencer {
             held: [0; 8],
             held_n: 0,
             root: ROOT,
+            velocity: 1.0,
             phase: 0.0,
             next: 0,
+            base_phase: 0.0,
+            base_step: 0,
             index: 0,
             backwards: false,
             sounding: [(0, 0.0); MAX_SOUNDING],
@@ -243,6 +174,12 @@ impl Sequencer {
             clocked: false,
             stop_pending: false,
             paused: None,
+            keys: [0; ARP_KEYS],
+            keys_n: 0,
+            pos: 0,
+            once_done: false,
+            pinned: [(0, 0); LATCHED],
+            pinned_n: 0,
         }
     }
 
@@ -252,17 +189,21 @@ impl Sequencer {
 
     /// Started on MIDI clock and waiting for the clock that plays its first note.
     pub fn waiting(&self) -> bool {
-        self.playing && self.clocked && self.next == 0
+        self.playing && self.clocked && self.next == 0 && !self.untimed()
     }
 
     pub fn set_clocked(&mut self, on: bool) {
         self.clocked = on;
     }
 
-    /// Ends a stop left pending by the last key let go.
+    /// At the start of a block: ends a stop left pending by the last key let go, and plays the
+    /// arpeggio's first note, from every key pressed since the last block.
     pub fn settle(&mut self, out: &mut impl FnMut(Command)) {
         if std::mem::take(&mut self.stop_pending) {
             self.stop(out);
+        }
+        if self.playing && self.phrase.kind == SeqKind::Arp && self.next == 0 && !self.clocked && !self.untimed() {
+            self.advance(0.0, out);
         }
     }
 
@@ -274,18 +215,32 @@ impl Sequencer {
         &self.phrase
     }
 
-    /// Whether keys go to the sequencer rather than straight to the sound.
-    pub fn takes_keys(&self) -> bool {
-        self.armed && !self.entry && self.phrase.has_notes()
+    /// Whether key `note` goes to the sequencer rather than straight to the sound.
+    pub fn takes(&self, note: u8) -> bool {
+        self.armed
+            && !self.entry
+            && self.phrase.ready()
+            && (self.phrase.kind != SeqKind::Latch || note >= self.phrase.latch.split)
     }
 
     pub fn set_phrase(&mut self, p: Phrase, out: &mut impl FnMut(Command)) {
-        let kind_changed = p.kind != self.phrase.kind;
-        self.phrase = p;
-        if kind_changed || !p.has_notes() {
+        let old = self.phrase;
+        if p.kind != old.kind || !p.ready() || p.manual != old.manual {
+            self.phrase = p;
             self.stop(out);
+            return;
         }
-        if !p.hold && !self.latched && self.held_n == 0 && self.playing {
+        if self.playing && p.step_len() != old.step_len() {
+            self.base_phase += (self.next - self.base_step) as f64 * old.step_len();
+            self.base_step = self.next;
+        }
+        self.phrase = p;
+        match p.kind {
+            SeqKind::Latch => self.relatch(old.latch, out),
+            SeqKind::Arp if p.arp.trigger != old.arp.trigger => self.once_done = false,
+            _ => {}
+        }
+        if !p.holds() && !self.latched && self.held_n == 0 && self.playing {
             self.stop(out);
         }
     }
@@ -304,7 +259,7 @@ impl Sequencer {
 
     /// Starts from the first note, transposed by `root`, and keeps playing until stopped.
     pub fn start_latched(&mut self, root: u8, out: &mut impl FnMut(Command)) {
-        if !self.phrase.has_notes() {
+        if !self.phrase.has_notes() || self.phrase.manual {
             return;
         }
         self.root = root;
@@ -313,17 +268,26 @@ impl Sequencer {
     }
 
     fn begin(&mut self, out: &mut impl FnMut(Command)) {
+        self.reset(out);
+        if !self.clocked {
+            self.fire(out);
+        }
+    }
+
+    /// Playing from the first step, nothing sounding yet.
+    fn reset(&mut self, out: &mut impl FnMut(Command)) {
         self.paused = None;
         self.release_all(out);
         self.playing = true;
         self.phase = 0.0;
         self.next = 0;
+        self.base_phase = 0.0;
+        self.base_step = 0;
         self.backwards = false;
         self.index = self.first_index();
+        self.pos = 0;
+        self.once_done = false;
         self.stop_pending = false;
-        if !self.clocked {
-            self.fire(out);
-        }
     }
 
     fn first_index(&self) -> usize {
@@ -339,6 +303,17 @@ impl Sequencer {
         match self.phrase.kind {
             SeqKind::NoteLoop => self.phrase.count as usize,
             SeqKind::Steps => self.phrase.length.clamp(1, STEPS as u8) as usize,
+            SeqKind::Arp | SeqKind::Latch => 0,
+        }
+    }
+
+    /// Nothing moves with the tempo: keys play each note.
+    fn untimed(&self) -> bool {
+        match self.phrase.kind {
+            SeqKind::NoteLoop => self.phrase.manual,
+            SeqKind::Arp => self.phrase.arp.trigger == ArpTrigger::KeySteps || self.once_done,
+            SeqKind::Latch => true,
+            SeqKind::Steps => false,
         }
     }
 
@@ -348,6 +323,9 @@ impl Sequencer {
         self.stop_pending = false;
         self.latched = false;
         self.release_all(out);
+        self.unpin_all(out);
+        self.keys_n = 0;
+        self.publish_keys();
         if let Some(s) = &self.shared {
             s.at.store(-1, Ordering::Relaxed);
             s.playing.store(false, Ordering::Relaxed);
@@ -368,7 +346,7 @@ impl Sequencer {
 
     /// Stops, remembering where, so `resume` goes on from the next step.
     pub fn pause(&mut self, out: &mut impl FnMut(Command)) {
-        if !self.playing {
+        if !self.playing || self.phrase.kind == SeqKind::Latch {
             return;
         }
         let at = Paused {
@@ -376,25 +354,34 @@ impl Sequencer {
             root: self.root,
             phase: self.phase,
             next: self.next,
+            base_phase: self.base_phase,
+            base_step: self.base_step,
             index: self.index,
             backwards: self.backwards,
+            pos: self.pos,
         };
+        let keys = (self.keys, self.keys_n);
         self.stop(out);
+        (self.keys, self.keys_n) = keys;
+        self.publish_keys();
         self.paused = Some(at);
     }
 
     /// Goes on from where `pause` left it; false when nothing was paused.
     pub fn resume(&mut self) -> bool {
         let Some(p) = self.paused.take() else { return false };
-        if !self.phrase.has_notes() {
+        if !self.phrase.ready() || self.phrase.kind == SeqKind::Arp && self.keys_n == 0 {
             return false;
         }
         self.latched = p.latched;
         self.root = p.root;
         self.phase = p.phase;
         self.next = p.next;
+        self.base_phase = p.base_phase;
+        self.base_step = p.base_step;
         self.index = p.index.min(self.len().saturating_sub(1));
         self.backwards = p.backwards;
+        self.pos = p.pos;
         self.playing = true;
         self.stop_pending = false;
         true
@@ -402,39 +389,27 @@ impl Sequencer {
 
     /// Plays again from the first note if playing.
     pub fn restart(&mut self, out: &mut impl FnMut(Command)) {
-        if self.playing {
+        if self.playing && !self.untimed() {
             self.begin(out);
         }
     }
 
-    /// A key pressed or let go while the sequencer takes the keys.
-    pub fn key(&mut self, note: u8, down: bool, out: &mut impl FnMut(Command)) {
-        if down {
-            if self.held_n < self.held.len() && !self.held[..self.held_n].contains(&note) {
-                self.held[self.held_n] = note;
-                self.held_n += 1;
-            }
-            self.root = note;
-            self.stop_pending = false;
-            if !self.playing {
-                self.begin(out);
-            }
-            return;
+    /// When step `step` starts, in steps since the start; never for a sequencer the keys step.
+    fn onset(&self, step: u64) -> f64 {
+        if self.untimed() {
+            return f64::INFINITY;
         }
-        if let Some(i) = self.held[..self.held_n].iter().position(|n| *n == note) {
-            self.held.copy_within(i + 1..self.held_n, i);
-            self.held_n -= 1;
-        }
-        if self.held_n > 0 {
-            self.root = self.held[self.held_n - 1];
-        } else if self.playing && !self.latched && !self.phrase.hold {
-            self.stop_pending = true;
-        }
+        let swing = if step % 2 == 1 { 0.5 * self.phrase.swing_now().clamp(0.0, 1.0) as f64 } else { 0.0 };
+        self.base_phase + ((step - self.base_step) as f64 + swing) * self.phrase.step_len()
     }
 
-    fn onset(&self, step: u64) -> f64 {
-        let swing = if step % 2 == 1 { 0.5 * self.phrase.swing.clamp(0.0, 1.0) as f64 } else { 0.0 };
-        step as f64 + swing
+    /// How long a note sounds, in steps.
+    fn gate(&self) -> f64 {
+        match self.phrase.kind {
+            SeqKind::Arp => self.phrase.arp.gate.clamp(1, MAX_GATE) as f64 / PULSES_PER_STEP,
+            SeqKind::NoteLoop if self.phrase.manual => f64::INFINITY,
+            _ => GATE * self.phrase.step_len(),
+        }
     }
 
     /// Steps until the next note starts or ends.
@@ -484,15 +459,19 @@ impl Sequencer {
         }
     }
 
+    /// Plays a stored note, transposed by the key that plays the sequence.
     fn play(&mut self, note: u8, out: &mut impl FnMut(Command)) {
         if note == REST {
             return;
         }
         let n = note as i32 + self.root as i32 - ROOT as i32;
-        if !(0..=127).contains(&n) {
-            return;
+        if (0..=127).contains(&n) {
+            self.sound(n as u8, 1.0, out);
         }
-        let note = n as u8;
+    }
+
+    /// Starts `note`, ending it first if it is sounding, for the sequencer's gate.
+    fn sound(&mut self, note: u8, velocity: f32, out: &mut impl FnMut(Command)) {
         if let Some(i) = self.sounding[..self.sounding_n].iter().position(|s| s.0 == note) {
             out(Command::NoteOff { note });
             self.sounding[i] = self.sounding[self.sounding_n - 1];
@@ -501,52 +480,62 @@ impl Sequencer {
         if self.sounding_n == MAX_SOUNDING {
             return;
         }
-        out(Command::NoteOn { note, velocity: 1.0 });
-        self.sounding[self.sounding_n] = (note, self.phase + GATE);
+        out(Command::NoteOn { note, velocity });
+        self.sounding[self.sounding_n] = (note, self.phase + self.gate());
         self.sounding_n += 1;
     }
 
     fn fire(&mut self, out: &mut impl FnMut(Command)) {
         let step = self.next;
         self.next += 1;
+        if self.phrase.kind == SeqKind::Arp {
+            self.fire_arp(step, out);
+            return;
+        }
         let len = self.len();
         if len == 0 {
             return;
         }
         let at = match self.phrase.kind {
             SeqKind::NoteLoop => {
-                if !self.phrase.triggers(step) {
+                if !self.phrase.manual && !self.phrase.triggers(step) {
                     return;
                 }
                 let at = self.index.min(len - 1);
                 self.play(self.phrase.notes[at], out);
                 at
             }
-            SeqKind::Steps => {
+            _ => {
                 let at = self.index.min(len - 1);
-                for n in self.phrase.steps[at] {
+                for n in self.phrase.step(at) {
                     self.play(n, out);
                 }
-                at
+                (self.phrase.start as usize + at) % STEPS
             }
         };
+        self.show(at as i32);
+        self.index = self.step_on(self.index.min(len - 1), len);
+    }
+
+    fn show(&self, at: i32) {
         if let Some(s) = &self.shared {
-            s.at.store(at as i32, Ordering::Relaxed);
+            s.at.store(at, Ordering::Relaxed);
             s.playing.store(true, Ordering::Relaxed);
         }
-        self.index = self.step_on(at, len);
+    }
+
+    fn random(&mut self) -> u32 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        self.rng
     }
 
     fn step_on(&mut self, at: usize, len: usize) -> usize {
         match self.phrase.direction {
             Direction::Forward => (at + 1) % len,
             Direction::Reverse => (at + len - 1) % len,
-            Direction::Random => {
-                self.rng ^= self.rng << 13;
-                self.rng ^= self.rng >> 17;
-                self.rng ^= self.rng << 5;
-                self.rng as usize % len
-            }
+            Direction::Random => self.random() as usize % len,
             Direction::Cycle if len == 1 => 0,
             Direction::Cycle => {
                 if self.backwards && at == 0 {

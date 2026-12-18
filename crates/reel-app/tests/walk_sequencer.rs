@@ -62,7 +62,7 @@ fn run_a_sequencer_and_record_it_to_tape() {
     w.step("press-seq", "SEQ", Press::Control(Control::Seq));
     assert!(
         w.shows("Note loop: up to 128 notes"),
-        "the first SEQ shows the two kinds: {} / {:?}",
+        "the first SEQ shows the kinds: {} / {:?}",
         w.p.model.status,
         w.p.model.overlay
     );
@@ -124,12 +124,12 @@ fn run_a_sequencer_and_record_it_to_tape() {
     w.step("show-seq", "SEQ", Press::Control(Control::Seq));
     w.step("swing", "swing", Press::Encoder(1, 5));
     assert!((reel_app::panel::sequencer::phrase(&w.p.model).swing - 0.2).abs() < 1e-6);
-    w.step("hold-on", "hold", Press::Encoder(0, 1));
+    w.step("hold-on", "hold", Press::Encoder(3, 1));
     assert!(reel_app::panel::sequencer::phrase(&w.p.model).hold);
 
     w.step("menu-for-grid", "MENU", Press::Control(Control::Menu));
-    scroll_until(&mut w, "Sequencer: note loop or step grid");
-    w.step("grid-chooser", "Sequencer", Press::Row("Sequencer: note loop or step grid"));
+    scroll_until(&mut w, "Sequencer: note loop, grid, arpeggiator, latch");
+    w.step("grid-chooser", "Sequencer", Press::Row("Sequencer: note loop, grid, arpeggiator, latch"));
     w.step("highlight-grid", "Step grid", Press::Row("Step grid"));
     w.step("choose-grid", "Step grid", Press::Row("Step grid"));
     assert_eq!(reel_app::panel::sequencer::phrase(&w.p.model).kind, SeqKind::Steps);
@@ -140,7 +140,7 @@ fn run_a_sequencer_and_record_it_to_tape() {
     }
     let steps = reel_app::panel::sequencer::phrase(&w.p.model).steps;
     assert!([0, 4, 8, 12].iter().all(|s| steps[*s][0] == 64), "{steps:?}");
-    w.step("grid-hold", "hold", Press::Encoder(0, 1));
+    w.step("grid-hold", "hold", Press::Encoder(3, 1));
     w.step("play-grid", "press a key", Press::Events(click(key_at(&w, 0))));
     pull(&mut w, 0.3);
     w.step("grid-playing", "", Press::Events(vec![]));

@@ -4,7 +4,7 @@
 use super::paint::{ARMED, DIM, KEY, TEXT, hue};
 use crate::panel::{Hue, SeqView, TempoView};
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
-use reel_core::seq::{STEPS, SeqKind};
+use reel_core::seq::{NOTE_VALUES, STEPS, SeqKind, TRIGGERS};
 
 const COLUMNS: usize = 8;
 /// Notes of the note loop shown at once.
@@ -34,8 +34,14 @@ pub fn cell_at(r: Rect, p: Pos2) -> Option<usize> {
 }
 
 pub fn draw(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
+    if s.phrase.hold && s.phrase.kind.stores_notes() {
+        let y = r.top() + 2.0;
+        p.line_segment([pos2(r.left() + 6.0, y), pos2(r.right() - 6.0, y)], Stroke::new(2.5, hue(Hue::Orange)));
+    }
     match s.kind {
         Some(SeqKind::Steps) => grid(p, r, s, unit),
+        Some(SeqKind::Arp) => super::key_pictures::arpeggiator(p, r, s, unit),
+        Some(SeqKind::Latch) => super::key_pictures::latch(p, r, s, unit),
         _ => notes(p, r, s, unit),
     }
 }
@@ -50,17 +56,30 @@ fn cell(p: &Painter, c: Rect, text: &str, fill: Color32, edge: Color32, unit: f3
 }
 
 fn grid(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
+    let start = s.phrase.start as usize;
     for (i, c) in cells(r, STEPS).enumerate() {
-        let used = i < s.length;
+        let used = (i + STEPS - start) % STEPS < s.length;
         let set = s.cells.get(i).is_some_and(|t| !t.is_empty());
         let fill = match (s.at == Some(i), set) {
-            (true, _) => hue(Hue::Blue).gamma_multiply(0.55),
-            (false, true) => hue(Hue::Green).gamma_multiply(0.35),
+            (true, _) => TEXT.gamma_multiply(0.45),
+            (false, true) => hue(Hue::Green).gamma_multiply(if used { 0.35 } else { 0.12 }),
             (false, false) => KEY.gamma_multiply(if used { 0.6 } else { 0.2 }),
         };
-        let edge = if s.cursor == Some(i) { ARMED } else { DIM.gamma_multiply(if used { 0.8 } else { 0.3 }) };
+        let edge = DIM.gamma_multiply(if used { 0.8 } else { 0.3 });
         let text = s.cells.get(i).map(String::as_str).unwrap_or("");
         cell(p, c, text, fill, edge, unit);
+        if s.cursor == Some(i) {
+            p.rect_stroke(c, 4.0, Stroke::new(2.5, hue(Hue::Blue)), StrokeKind::Inside);
+        }
+        if used {
+            let y = c.bottom() - 2.0;
+            let (l, r) = (c.left() + 4.0, c.right() - 4.0);
+            let mark = hue(Hue::Violet);
+            p.line_segment([pos2(l, y), pos2(r, y)], Stroke::new(1.5, mark.gamma_multiply(0.7)));
+            if i == start {
+                p.circle_filled(pos2(l, y - 3.0), 3.0, mark);
+            }
+        }
         if i % 4 == 0 {
             let at = pos2(c.left() + 3.0, c.top() + 2.0);
             p.text(at, Align2::LEFT_TOP, (i + 1).to_string(), FontId::proportional(unit * 0.6), DIM);
@@ -81,7 +100,7 @@ fn notes(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
         let text = &s.cells[i];
         let rest = text == "-";
         let fill = if s.at == Some(i) {
-            hue(Hue::Blue).gamma_multiply(0.55)
+            TEXT.gamma_multiply(0.45)
         } else if rest {
             KEY.gamma_multiply(0.25)
         } else {
@@ -90,7 +109,32 @@ fn notes(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
         cell(p, c, if rest { "rest" } else { text }, fill, DIM.gamma_multiply(0.8), unit);
     }
     let count = format!("{} notes{}", s.cells.len(), if s.cells.len() > SHOWN { ", shown in sixteens" } else { "" });
-    p.text(pos2(r.left() + 6.0, r.bottom() - 2.0), Align2::LEFT_BOTTOM, count, FontId::proportional(unit * 0.7), DIM);
+    let small = FontId::proportional(unit * 0.7);
+    let base = r.bottom() - 2.0;
+    let left = p.text(pos2(r.left() + 6.0, base), Align2::LEFT_BOTTOM, count, small.clone(), DIM);
+    let value = if s.phrase.manual { "by hand" } else { NOTE_VALUES[s.phrase.value as usize % NOTE_VALUES.len()].0 };
+    let right = p.text(pos2(r.right() - 6.0, base), Align2::RIGHT_BOTTOM, value, small, hue(Hue::Blue));
+    if !s.phrase.manual {
+        rhythm(p, Rect::from_min_max(left.right_top(), right.left_bottom()).shrink2(vec2(unit, 0.0)), s);
+    }
+}
+
+/// The trigger's rhythm: a filled dot on each step that moves to the next note.
+fn rhythm(p: &Painter, r: Rect, s: &SeqView) {
+    let n = TRIGGERS[s.phrase.trigger as usize % TRIGGERS.len()].1.max(4);
+    let gap = (r.width() / n as f32).min(10.0);
+    if gap < 4.0 {
+        return;
+    }
+    for i in 0..n {
+        let at = pos2(r.center().x + (i as f32 - (n - 1) as f32 / 2.0) * gap, r.center().y);
+        let mark = hue(Hue::Violet);
+        if s.phrase.triggers(i as u64) {
+            p.circle_filled(at, gap * 0.28, mark);
+        } else {
+            p.circle_stroke(at, gap * 0.28, Stroke::new(1.0, mark.gamma_multiply(0.6)));
+        }
+    }
 }
 
 pub fn tempo(p: &Painter, r: Rect, t: &TempoView, unit: f32) {

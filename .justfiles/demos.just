@@ -4,6 +4,6 @@
 demos dir:
     cargo run --release -q -p reel-tape --bin reel-demos -- "{{dir}}"
 
-# Render each effect, modulator, both samplers and a mixdown into `dir`, with what to listen for
+# Render each effect, modulator, both samplers, the sequencers and a mixdown into `dir`, with what to listen for
 listen dir:
     cargo run --release -q -p reel-app --bin reel-bench -- listen "{{dir}}"
