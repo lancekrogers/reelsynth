@@ -8,6 +8,7 @@ use reel_app::panel::Source;
 use reel_app::panel::sequencer::drawing::{Drawing, POINTS};
 use reel_app::panel::sequencer::{choose, encoders, from_text, grid_tap, phrase, to_text};
 use reel_app::panel::{Action, Control, Model};
+use reel_audio::MidiEvent;
 use reel_core::Command;
 use reel_core::seq::{
     Arp, ArpOrder, ArpTrigger, Direction, Gaps, LINE_LOW, Latch, Line, PairMode, Pairs, Phrase, REST, SeqCmd, SeqKind,
@@ -374,6 +375,16 @@ fn the_drawing_screen_draws_moves_erases_wipes_and_starts() {
         assert!(!m.shift_latched, "SHIFT was used");
         assert_eq!(m.seq.drawings[0].y, 19, "SHIFT and G4 put the cursor at G4");
         assert!(!sent(&host).iter().any(|c| matches!(c, Command::NoteOn { .. })), "without a sound");
+        m.act(Action::Press(Control::Shift));
+        host.midi_in(MidiEvent::NoteOn { channel: 0, note: 60, velocity: 100 });
+        m.act(Action::Tick(m.now + 0.1));
+        host.midi_in(MidiEvent::NoteOff { channel: 0, note: 60 });
+        m.act(Action::Tick(m.now + 0.1));
+        assert_eq!(m.seq.drawings[0].y, 19, "a MIDI key has sounded already: it only plays");
+        m.act(Action::Release(Control::Shift));
+        if m.shift_latched {
+            press(m, Control::Shift);
+        }
         shifted(m, 0, 3);
         assert_eq!(m.seq.drawings[0].points.len(), 13, "to the right it erases nothing");
         shifted(m, 0, -1);

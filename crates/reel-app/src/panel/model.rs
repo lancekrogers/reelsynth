@@ -726,7 +726,7 @@ impl Model {
             MidiEvent::NoteOff { note, .. } if self.seq.entering => super::sequencer::entered(self, note),
             MidiEvent::NoteOn { note, velocity, .. } => {
                 super::record::note(self);
-                super::sequencer::key(self, note);
+                super::sequencer::played(self, note);
                 self.played = true;
                 self.last_note = Some((note, velocity as f32 / 127.0));
                 self.status = match &self.audio {

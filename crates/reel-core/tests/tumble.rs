@@ -124,16 +124,16 @@ fn a_heavier_ball_lands_sooner_and_one_without_weight_floats() {
 #[test]
 fn bounciness_keeps_a_still_container_going_longer_and_louder() {
     let hits = |bounce| one(|t| (t.speed, t.bounce) = (0, bounce), 16);
-    let (dull, lively, endless) = (hits(0), hits(60), hits(100));
+    let (dull, lively, lasting) = (hits(0), hits(60), hits(100));
     assert!(
-        dull.len() < lively.len() && lively.len() < endless.len(),
+        dull.len() < lively.len() && lively.len() < lasting.len(),
         "{} {} {}",
         dull.len(),
         lively.len(),
-        endless.len()
+        lasting.len()
     );
     assert!(dull.last().unwrap().0 < 4.0, "a dull ball comes to rest: {:?}", dull.last());
-    assert!(endless.last().unwrap().0 > 28.0, "at 100 it goes on: {:?}", endless.last());
+    assert!(lasting.last().unwrap().0 > 28.0, "at 100 it goes on: {:?}", lasting.last());
     assert!(lively[1].1 < lively[0].1, "each softer than the last: {lively:?}");
 }
 

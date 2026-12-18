@@ -234,19 +234,26 @@ fn new_line(m: &Model) -> String {
     rows::line_for(&m.seq, phrase(m), &m.seq.drawings[slot(m)], m.shift() && m.seq.screen)
 }
 
-/// A key about to play: with SHIFT it may start entering notes, or set the drawing cursor's
-/// height, and then it does not sound (true). A white key chooses the paired loop shown.
+/// A panel key about to play: with SHIFT it may start entering notes, or set the drawing
+/// cursor's height, and then it does not sound (true).
 pub fn key(m: &mut Model, note: u8) -> bool {
+    played(m, note);
+    !m.seq.entering && m.seq.on && m.overlay.is_none() && rows::height_key(m, note)
+}
+
+/// A key played here or over MIDI: with SHIFT it may start entering notes, and a white key
+/// chooses the paired loop shown. A MIDI key sounds before the panel hears of it, so it never
+/// sets the drawing cursor.
+pub fn played(m: &mut Model, note: u8) {
     let shift = m.shift();
     if start_entry(m, shift) || !m.seq.on || m.overlay.is_some() {
-        return false;
+        return;
     }
     if phrase(m).kind == SeqKind::Pairs && loop_of(note).is_some() {
         m.seq.loop_key = note;
         let length = phrase(m).pairs.loops[selected_loop(&m.seq)].length.max(1) as usize;
         m.seq.loop_cursor = m.seq.loop_cursor.min(length - 1);
     }
-    rows::height_key(m, note)
 }
 
 fn capital(s: &str) -> String {
