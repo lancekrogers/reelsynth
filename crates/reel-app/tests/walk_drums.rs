@@ -115,6 +115,7 @@ fn pan_fade_stack_and_tune_one_hit_of_a_recorded_kit() {
 
     w.step("shift", "SHIFT", Press::Control(Control::Shift));
     let at = encoder(&w, 1);
+    assert!(w.coach().contains("1-8 list kits"), "{}", w.coach());
     w.step("stack", "pan", Press::Events(at));
     assert!(w.p.model.sound().slices[1].stacked, "{}", w.p.model.status);
     let x = hold(&mut w, "stacked", "", 1);

@@ -31,7 +31,7 @@ pub fn steps(field: usize) -> Option<&'static [&'static str]> {
 
 /// How many steps a value takes whose names are made as they are shown.
 pub fn count(field: usize) -> Option<usize> {
-    (field % 4 == 0).then_some(TONE_PITCHES)
+    field.is_multiple_of(4).then_some(TONE_PITCHES)
 }
 
 fn hertz(hz: f64) -> String {

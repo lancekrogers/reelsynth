@@ -185,6 +185,10 @@ pub fn folder(m: &Model) -> Option<PathBuf> {
     m.dirs.as_ref().map(|d| d.data.join("samples"))
 }
 
+fn why(e: std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::NotFound { "it is missing".into() } else { e.to_string() }
+}
+
 /// The recording of the sound playing, loading it from its file the first time.
 pub fn current(m: &mut Model) -> Option<Arc<Sample>> {
     let name = m.sound().sample.clone()?;
@@ -192,7 +196,7 @@ pub fn current(m: &mut Model) -> Option<Arc<Sample>> {
         return Some(s.clone());
     }
     let path = folder(m)?.join(&name);
-    let data = match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| reel_dsp::wav::read(&b)) {
+    let data = match std::fs::read(&path).map_err(why).and_then(|b| reel_dsp::wav::read(&b)) {
         Ok(d) if !d.frames.is_empty() => d,
         Ok(_) => {
             m.unreadable = Some((name, "it holds no sound".into()));

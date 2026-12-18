@@ -4,7 +4,7 @@
 mod common;
 use common::*;
 use reel_app::host::FakeHost;
-use reel_app::panel::{Action, Control, Mode, Skin, Source, View, coach_line};
+use reel_app::panel::{Action, Control, Mode, Source, View, coach_line};
 use reel_app::ui::Panel;
 use reel_core::Command;
 use reel_dsp::Kind;
@@ -264,17 +264,13 @@ fn a_tap_on_the_pitch_tunes_in_cents_that_coarse_turns_keep() {
 
 #[test]
 fn every_drum_screen_fits_at_every_size_in_both_looks() {
-    let looks: &[(&str, Skin)] = if cfg!(feature = "release") {
-        &[("studio", Skin::Studio)]
-    } else {
-        &[("device", Skin::Device), ("studio", Skin::Studio)]
-    };
-    for (look, skin) in looks {
+    let looks: &[&str] = if cfg!(feature = "release") { &["studio"] } else { &["device", "studio"] };
+    for look in looks {
         for engine in ["tone", "slice"] {
             let tmp = TempDir::new("drum-sizes");
             let host = FakeHost::with(lists());
             let mut p = if engine == "tone" { with_engine(&tmp, &host, Kind::TwoTone) } else { drum_kit(&tmp, &host) };
-            p.model.settings.set("panel.skin", (*skin == Skin::Studio).then_some("studio"));
+            p.model.settings.set("panel.skin", (*look == "studio").then_some("studio"));
             hit(&mut p, 2);
             let rows = if engine == "tone" { [FIRST, SECOND] } else { [SLICE, SLICE_SHIFT] };
             for (shift, want) in [false, true].into_iter().zip(rows) {

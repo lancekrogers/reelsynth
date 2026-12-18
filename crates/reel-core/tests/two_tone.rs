@@ -93,7 +93,7 @@ fn turning_one_key_changes_that_key_alone_even_while_it_sounds() {
 }
 
 #[test]
-fn a_controller_of_the_engine_s_pitch_moves_each_key_from_its_own() {
+fn a_controller_sets_the_pitch_of_whichever_key_plays_once_it_moves() {
     let s = moved(ModKind::MidiControllers, [pick(0, 4); 4], [ENGINE; 4]);
     for (note, own) in [(60, 57.0), (61, 69.0)] {
         assert!(off(&hit(&s, note, &[]), own).abs() < 0.1, "it waits until it has moved");

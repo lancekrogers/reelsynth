@@ -236,6 +236,89 @@ fn a_file_that_cannot_be_read_is_listed_by_name_and_loads_nothing() {
     assert!(tmp.dirs().sounds().join("half a kit.sound").is_file());
 }
 
+/// Plays the first key for a fifth of a second.
+fn heard(m: &mut Model, host: &FakeHost) -> f64 {
+    let source = reel_app::panel::Source::Mouse;
+    m.act(Action::KeyDown { key: 0, source, position: None });
+    let x = host.render(9_600);
+    m.act(Action::KeyUp { source });
+    host.render(48_000);
+    reel_dsp::analysis::rms(&x)
+}
+
+#[test]
+fn a_kit_without_its_recording_is_silent_and_never_plays_the_one_before() {
+    let tmp = TempDir::new("kits-swap");
+    let host = FakeHost::with(lists());
+    let presets = Presets::open(&tmp.dirs().sounds()).unwrap();
+    for (name, sample) in [("good kit", "good.wav"), ("lost kit", "gone.wav"), ("bent kit", "bent.wav")] {
+        presets.save_new(&drum_kit(name, sample)).unwrap();
+    }
+    let mut p = open(&tmp, &host);
+    let m = &mut p.model;
+    let folder = m.dirs.as_ref().unwrap().data.join("samples");
+    std::fs::create_dir_all(&folder).unwrap();
+    let tone: Vec<[f32; 2]> = (0..48_000).map(|i| [0.5 * (i as f32 * 0.05).sin(); 2]).collect();
+    reel_dsp::wav::write_float(&folder.join("good.wav"), &tone, 48_000).unwrap();
+    std::fs::write(folder.join("bent.wav"), b"RIFF0000WAVEjunk").unwrap();
+    for bad in ["lost kit", "bent kit"] {
+        for (slot, name) in [(1, "good kit"), (2, bad)] {
+            browse(m, slot);
+            engine(m, "Drum sampler");
+            highlight(m, name);
+            press(m, Control::Sound(slot));
+            assert_eq!(m.sound().name, name, "{}", m.status);
+            let level = heard(m, &host);
+            assert_eq!(
+                (level > 0.05, host.sample().is_some()),
+                (name == "good kit", name == "good kit"),
+                "{name}: {level}"
+            );
+        }
+        assert!(m.sound().sample.is_some(), "{bad} still names its recording");
+    }
+}
+
+#[test]
+fn what_the_browser_says_about_bad_files_fits_at_every_size() {
+    let tmp = TempDir::new("kits-fit");
+    let host = FakeHost::with(lists());
+    let long = "2026-12-18-10-42-07-utc.wav";
+    Presets::open(&tmp.dirs().sounds()).unwrap().save_new(&drum_kit("a kit with a long name", long)).unwrap();
+    for (file, text) in [
+        ("half a kit.sound", "reelsynth sound\nversion 1\nname x\n"),
+        ("from a newer version of it.sound", "reelsynth sound\nversion 99\nname x\nend\n"),
+        ("not a sound at all.sound", "something else entirely\n"),
+    ] {
+        std::fs::write(tmp.dirs().sounds().join(file), text).unwrap();
+    }
+    let mut p = open(&tmp, &host);
+    let check = |p: &mut reel_app::ui::Panel, name: &str| {
+        for (size_name, size) in SIZES {
+            let name = format!("{name}-{size_name}");
+            let (texts, _) = shot(p, size, vec![], png_dir("kits").as_deref(), &name);
+            assert_fits(&texts, &name);
+        }
+    };
+    browse(&mut p.model, 0);
+    check(&mut p, "opened");
+    engine(&mut p.model, "Drum sampler");
+    check(&mut p, "missing-recording");
+    engine(&mut p.model, "Files that cannot be read");
+    check(&mut p, "unreadable");
+    for (i, file) in ["half a kit.sound", "from a newer version of it.sound"].into_iter().enumerate() {
+        highlight(&mut p.model, file);
+        press(&mut p.model, Control::Sound(0));
+        assert!(p.model.status.contains(file), "{}", p.model.status);
+        check(&mut p, &format!("unreadable-pressed-{i}"));
+    }
+    engine(&mut p.model, "Drum sampler");
+    highlight(&mut p.model, "a kit with a long name");
+    press(&mut p.model, Control::Sound(0));
+    assert!(p.model.status.contains(long), "{}", p.model.status);
+    check(&mut p, "loaded-without-recording");
+}
+
 #[test]
 fn the_synth_bank_keeps_its_list_of_sounds() {
     let tmp = TempDir::new("kits-synth");

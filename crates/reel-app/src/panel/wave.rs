@@ -87,7 +87,8 @@ pub fn of(m: &Model) -> Option<WaveView> {
     }
     let sample = s.sample.as_ref().and_then(|n| m.samples.get(n));
     let Some(sample) = sample.filter(|x| !x.is_empty()) else {
-        return Some(WaveView { empty: "No recording yet".into(), ..WaveView::default() });
+        let empty = if s.sample.is_some() { "Cannot be read" } else { "No recording yet" };
+        return Some(WaveView { empty: empty.into(), ..WaveView::default() });
     };
     let len = sample.len();
     let (markers, shade, others, label) = if s.engine == Kind::Drums {

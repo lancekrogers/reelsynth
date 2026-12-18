@@ -173,7 +173,10 @@ fn engine(m: &mut Model, d: i32, round: bool) {
     m.kits.at = if round { to.rem_euclid(n.max(1)) } else { to.clamp(0, n - 1) } as usize;
     highlight(m, slot);
     let Some(g) = m.kits.groups.get(m.kits.at) else { return };
-    m.status = format!("{}: {} to choose from", g.name(), g.kits.len());
+    m.status = match g.engine {
+        Some(_) => format!("{}: {} to choose from", g.name(), g.kits.len()),
+        None => "These saved files cannot be read: each says why, and none is changed".into(),
+    };
 }
 
 /// A list action on the browser: true when it was open and took it.
@@ -232,8 +235,7 @@ pub(super) fn confirm(m: &mut Model) {
     let kit = m.kits.groups.get(m.kits.at).and_then(|g| g.kits.get(sel.wrapping_sub(ABOVE)));
     let Some(kit) = kit.cloned() else { return };
     let Some(sound) = kit.sound else {
-        let why = kit.trouble.unwrap_or_default();
-        m.status = format!("{} cannot be read ({why}); nothing was loaded and the file is as it was", kit.label);
+        m.status = format!("{} cannot be read: nothing was loaded, and the file is as it was", kit.label);
         return;
     };
     let key = slot + 1;
@@ -251,8 +253,8 @@ pub(super) fn confirm(m: &mut Model) {
     m.zoom = None;
     m.status = format!("Loaded {} into key {key}", kit.label);
     m.send_sound();
-    if let Some((name, why)) = m.unreadable.clone().filter(|(n, _)| recording.as_ref() == Some(n)) {
-        m.status = format!("Loaded {} into key {key}, but its recording {name} cannot be read: {why}", kit.label);
+    if let Some((name, _)) = m.unreadable.clone().filter(|(n, _)| recording.as_ref() == Some(n)) {
+        m.status = format!("Loaded {} into key {key}; its recording {name} cannot be read", kit.label);
     }
     m.changed();
 }

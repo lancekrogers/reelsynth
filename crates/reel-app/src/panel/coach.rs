@@ -51,7 +51,7 @@ pub fn line(m: &Model) -> String {
             return "SHIFT on: encoders set play mode; T1 swaps the engine; SHIFT ends".into();
         }
         if m.mode.has_sounds() && m.page() == 0 && m.sound().engine == reel_dsp::Kind::Drums {
-            return "SHIFT on: encoders turn the second row; tap pan to stack, fade to flip it; SHIFT ends".into();
+            return "SHIFT on: encoders turn the second row, tap pan or fade to switch it; 1-8 list kits, SAMPLE a file".into();
         }
         if m.mode.has_sounds() && m.page() == 0 && m.sound().engine.shift_names().is_some() {
             return "SHIFT on: encoders turn the second row; T1 swaps the engine; SHIFT ends".into();

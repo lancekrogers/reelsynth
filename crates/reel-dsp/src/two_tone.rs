@@ -255,8 +255,11 @@ impl ToneVoice {
     }
 }
 
-/// The kits a drum kit of this engine can start from: a name, and the sound of every key.
-pub const KITS: [(&str, fn() -> Tones); 3] = [("First kit", first_kit), ("Low kit", low_kit), ("Tin kit", tin_kit)];
+/// A kit's name, and the sound of every key.
+pub type Kit = (&'static str, fn() -> Tones);
+
+/// The kits a drum kit of this engine can start from.
+pub const KITS: [Kit; 3] = [("First kit", first_kit), ("Low kit", low_kit), ("Tin kit", tin_kit)];
 
 /// One oscillator of a key written out: MIDI note, wave and envelope value.
 type Part = (f64, usize, f32);

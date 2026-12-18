@@ -95,6 +95,9 @@ fn shifted(c: Control, mode: Mode) -> &'static str {
         Control::T(3) if sounds => "the modulator list: blue picks, T4 uses it",
         Control::T(_) if mode == Mode::Tape => "nothing in tape mode",
         Control::T(_) => "mutes or unmutes this track",
+        Control::Sound(_) if mode == Mode::Drum => {
+            "the kits for this key: the first encoder picks the engine, the second the kit, the key again loads it"
+        }
         Control::Sound(_) if sounds => "the list of sounds for this key: blue picks, the key again loads it",
         Control::Sound(_) => "the same as without SHIFT",
         Control::Shift => "releases SHIFT",
