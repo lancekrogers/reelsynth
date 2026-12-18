@@ -1,3 +1,4 @@
+use crate::chop::{Beat, Chop};
 use crate::deck::Deck;
 use crate::interp::Interp;
 use crate::live::{COUNT_IN, EDGE_END, EDGE_START, FromAudio, LiveAudio, NONE, PLAYING, Rec, STOPPED, ToAudio};
@@ -73,6 +74,13 @@ pub enum TapeCmd {
     Break(bool),
     /// Plays the other way while on.
     Reverse(bool),
+    /// Repeats a short stretch of what the tape plays, in time, while the tape runs on.
+    Chop(bool),
+    /// How long that stretch is, in beats.
+    ChopNote(f64),
+    /// What the next recording takes: everything heard, in place of what is on the track, or
+    /// the keys, added to it.
+    Heard(bool),
     /// Beats counted in before recording (0 for none) at `bpm`.
     CountIn {
         beats: u8,
@@ -189,6 +197,15 @@ pub struct Transport {
     tape: Vec<Frame>,
     held: Held,
     peak: f32,
+    chop: Chop,
+    chop_note: f64,
+    /// Tape frames to a beat, and whether beats lie on the tape's lines.
+    beat: (f64, bool),
+    heard: bool,
+    /// The recording under way takes everything heard.
+    taking_heard: bool,
+    /// Frames of this block such a recording still has to take.
+    owed: usize,
 }
 
 impl Transport {
@@ -237,6 +254,12 @@ impl Transport {
             tape: vec![[0.0; 2]; MAX_FRAMES],
             held: Held { q: [Rec::End; 8], len: 0, lost: 0 },
             peak: 0.0,
+            chop: Chop::new(rate),
+            chop_note: 0.25,
+            beat: (0.5 * RATE as f64, true),
+            heard: false,
+            taking_heard: false,
+            owed: 0,
         }
     }
 
@@ -298,9 +321,31 @@ impl Transport {
         }
     }
 
+    /// The tempo: tape frames to a beat, and whether the tape's beat lines are in time with it.
+    pub fn set_beat(&mut self, frames: f64, on_lines: bool) {
+        self.beat = (frames, on_lines);
+    }
+
+    /// Frames of sound a chop's stretch lasts at the speed set.
+    fn chop_every(&self) -> f64 {
+        self.beat.0 * self.chop_note / (self.speed * self.ratio)
+    }
+
+    /// Where the head is between the beat lines the chop counts by, the way the tape runs.
+    fn chop_beat(&self) -> Beat {
+        let every = self.chop_every();
+        let at = self.head / (self.beat.0 * self.chop_note);
+        if !self.beat.1 || (at - at.round()).abs() * every < 0.5 {
+            return Beat { every, since: 0.0, until: 0.0 };
+        }
+        let past = if self.reverse != self.trick_reverse { at.ceil() - at } else { at - at.floor() };
+        Beat { every, since: past * every, until: (1.0 - past) * every }
+    }
+
     /// Moves the head at once. A recording in progress ends where the head was and goes on
     /// as a new pass from where it lands, so audio never lands at the old place.
     fn jump(&mut self, to: f64) {
+        self.chop.broken(0);
         let to = to.clamp(0.0, self.deck.capacity.max(0) as f64);
         match self.recording {
             Some(_) if (to - self.head).abs() < 0.5 => {}
@@ -354,7 +399,13 @@ impl Transport {
             }
             TapeCmd::LoopMove(d) => self.move_loop(d),
             TapeCmd::Break(b) => self.brk = b,
-            TapeCmd::Reverse(r) => self.trick_reverse = r,
+            TapeCmd::Reverse(r) => {
+                self.chop.broken(0);
+                self.trick_reverse = r;
+            }
+            TapeCmd::Chop(on) => self.chop.set(on),
+            TapeCmd::ChopNote(b) => self.chop_note = if b.is_finite() { b.clamp(1.0 / 32.0, 1.0) } else { 0.25 },
+            TapeCmd::Heard(on) => self.heard = on,
             TapeCmd::CountIn { beats, bpm } => {
                 self.beats = beats;
                 self.bpm = if bpm.is_finite() { bpm.clamp(20.0, 400.0) } else { 120.0 };
@@ -403,6 +454,7 @@ impl Transport {
     }
 
     fn play(&mut self, reverse: bool) {
+        self.chop.broken(0);
         self.reverse = reverse;
         if self.state != STOPPED {
             return;
@@ -424,6 +476,7 @@ impl Transport {
 
     fn stop(&mut self) {
         self.state = STOPPED;
+        self.chop.stopped();
         self.wind = 0.0;
         self.armed = None;
         self.count_left = 0;
@@ -454,7 +507,8 @@ impl Transport {
         self.rec.limit(0, self.deck.capacity.max(0));
         self.rec.start(self.head);
         self.peak = 0.0;
-        self.held.send(&mut self.link.rec, Rec::Begin(track));
+        self.taking_heard = self.heard;
+        self.held.send(&mut self.link.rec, Rec::Begin { track, replace: self.heard });
         self.recording = Some(track);
         self.armed = None;
     }
@@ -547,10 +601,18 @@ impl Transport {
         for k in 0..n {
             self.speeds[k] = if counting { 0.0 } else { self.next_motion() };
         }
+        if self.chop.waiting() && self.state == PLAYING && self.wind == 0.0 {
+            let beat = self.chop_beat();
+            self.chop.start(beat);
+        }
+        self.owed = 0;
+        let mut taking = self.taking_heard && self.recording.is_some() && !self.flushing;
         let level = self.level;
         for (r, x) in self.rec_in[..n].iter_mut().zip(input) {
             *r = [x[0] * level, x[1] * level];
-            self.peak = self.peak.max(r[0].abs()).max(r[1].abs());
+            if !self.taking_heard {
+                self.peak = self.peak.max(r[0].abs()).max(r[1].abs());
+            }
         }
         let monitor =
             if self.recording.is_some() || self.armed.is_some() || self.state == COUNT_IN { level } else { 1.0 };
@@ -564,7 +626,9 @@ impl Transport {
                 self.deck.settle_gains();
                 self.tape[i..end].fill([0.0; 2]);
             }
-            if self.recording.is_some() && !self.flushing {
+            if taking {
+                self.owed = end;
+            } else if self.recording.is_some() && !self.flushing && !self.taking_heard {
                 let Transport { rec, link, held, speeds, rec_in, .. } = self;
                 rec.write_block(&rec_in[i..end], |k| speeds[i + k], RingSink { tx: &mut link.rec, held });
             }
@@ -577,7 +641,14 @@ impl Transport {
             match event {
                 Some(Event::Wrap { by, at }) => {
                     self.head += by;
-                    if self.recording.is_some() && !self.flushing {
+                    self.chop.broken(end);
+                    if taking {
+                        taking = false;
+                        let cap = self.deck.capacity.max(0);
+                        let (lo, hi) = if by < 0.0 { (0, at as i64) } else { (at as i64, cap) };
+                        self.rec.limit(lo, hi);
+                        self.end_recording();
+                    } else if self.recording.is_some() && !self.flushing {
                         self.rec.wrap(by, at);
                     }
                 }
@@ -593,8 +664,12 @@ impl Transport {
             }
             i = end;
         }
-        if self.flushing {
+        if self.flushing && self.owed == 0 {
             self.finish_flush(FLUSH_PER_BLOCK);
+        }
+        if self.state == PLAYING || !self.chop.idle() {
+            let every = self.chop_every();
+            self.chop.process(&mut self.tape[..n], every);
         }
         for (k, o) in out[..n].iter_mut().enumerate() {
             let target = if self.brk { 0.0 } else { 1.0 };
@@ -620,6 +695,22 @@ impl Transport {
             }
         }
         self.report(n);
+    }
+
+    /// Hands a recording of everything heard the block just mixed, as it left the master out;
+    /// `mixed` lines up with the last `process`. Does nothing for a recording of the keys.
+    pub fn take_heard(&mut self, mixed: &[Frame]) {
+        let n = std::mem::take(&mut self.owed).min(mixed.len());
+        if n == 0 {
+            return;
+        }
+        let Transport { rec, link, held, speeds, peak, .. } = self;
+        *peak = mixed[..n].iter().fold(*peak, |p, f| p.max(f[0].abs()).max(f[1].abs()));
+        rec.write_block(&mixed[..n], |k| speeds[k], RingSink { tx: &mut link.rec, held });
+        self.link.status.rec_peak.store(self.peak.to_bits(), Relaxed);
+        if self.flushing {
+            self.finish_flush(FLUSH_PER_BLOCK);
+        }
     }
 
     fn count_click(&mut self) -> f64 {
@@ -669,6 +760,8 @@ impl Transport {
         st.looping.store(self.looping, Relaxed);
         st.brk.store(self.brk, Relaxed);
         st.trick_reverse.store(self.trick_reverse, Relaxed);
+        st.chop.store(self.chop.on(), Relaxed);
+        st.heard.store(self.recording.is_some() && self.taking_heard, Relaxed);
         st.misses.store(self.deck.cache().misses(), Relaxed);
         st.lost.fetch_add(std::mem::take(&mut self.held.lost), Relaxed);
         st.rec_peak.store(self.peak.to_bits(), Relaxed);

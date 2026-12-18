@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 const MAGIC: &[u8; 4] = b"RLPS";
 const VERSION: u32 = 1;
-/// Header: magic, format version, track, reserved, the first and one-past-last tape positions
+/// Header: magic, format version, track, 1 when the pass replaces what is on the track (0 when
+/// it adds to it), the first and one-past-last tape positions
 /// written (synced on the first write and then now and then; recovery takes the end from the
 /// file's length), and the chunk the pass was stored as (all ones until then), all little-endian.
 /// Frames follow at `PASS_HEADER + position * 8`.
@@ -23,6 +24,7 @@ pub struct PassFile {
     path: PathBuf,
     file: File,
     track: usize,
+    replace: bool,
     lo: i64,
     hi: i64,
     peak: f32,
@@ -56,8 +58,9 @@ pub fn pass_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 impl PassFile {
-    /// A new, empty pass for `track` in `dir`, named after the first free number.
-    pub fn create(dir: &Path, track: usize) -> io::Result<PassFile> {
+    /// A new, empty pass for `track` in `dir`, named after the first free number. With
+    /// `replace` it will take the place of what is on the track.
+    pub fn create(dir: &Path, track: usize, replace: bool) -> io::Result<PassFile> {
         fs::create_dir_all(dir)?;
         let used: Vec<u64> = pass_files(dir)?
             .iter()
@@ -70,6 +73,7 @@ impl PassFile {
             path,
             file,
             track,
+            replace,
             lo: 0,
             hi: 0,
             peak: 0.0,
@@ -108,6 +112,7 @@ impl PassFile {
             path: path.to_path_buf(),
             file,
             track,
+            replace: word(12) & 1 == 1,
             lo,
             hi,
             peak: 0.0,
@@ -123,6 +128,7 @@ impl PassFile {
         h[0..4].copy_from_slice(MAGIC);
         h[4..8].copy_from_slice(&VERSION.to_le_bytes());
         h[8..12].copy_from_slice(&(self.track as u32).to_le_bytes());
+        h[12..16].copy_from_slice(&(self.replace as u32).to_le_bytes());
         h[16..24].copy_from_slice(&self.lo.to_le_bytes());
         h[24..32].copy_from_slice(&self.hi.to_le_bytes());
         h[32..40].copy_from_slice(&self.stored.map_or(NOT_STORED, |c| c.0).to_le_bytes());
@@ -136,6 +142,11 @@ impl PassFile {
 
     pub fn track(&self) -> usize {
         self.track
+    }
+
+    /// Whether the pass takes the place of what is on the track.
+    pub fn replaces(&self) -> bool {
+        self.replace
     }
 
     /// Tape range written so far.
@@ -229,8 +240,8 @@ impl PassFile {
         Ok(())
     }
 
-    /// Stores what is on `track` across the pass's range plus the pass as one new chunk, and
-    /// returns it with any chunk of the old material that could not be read (played as silence).
+    /// Stores the pass as one new chunk, with what is on `track` across its range added unless
+    /// it replaces that, and returns it with any chunk of the old material that could not be read (played as silence).
     pub fn commit(
         &mut self,
         store: &dyn ChunkStore,
@@ -241,6 +252,9 @@ impl PassFile {
         let mut pass = vec![[0.0f32; 2]; STREAM_BLOCK];
         let id = store.create_streamed((hi - lo) as u64, &mut |offset, block| {
             let at = lo + offset as i64;
+            if self.replace {
+                return self.read(at, block);
+            }
             if let Err(e) = track.read_range(store, at, block) {
                 faults.push(e);
             }

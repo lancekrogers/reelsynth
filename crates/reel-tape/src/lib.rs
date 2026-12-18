@@ -2,6 +2,7 @@
 //! take edits with undo and redo, playback styles, and chunk files on disk.
 
 mod cache;
+mod chop;
 mod deck;
 mod error;
 mod history;

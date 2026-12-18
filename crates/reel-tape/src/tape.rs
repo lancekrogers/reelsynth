@@ -185,6 +185,11 @@ impl Tape {
     /// Puts a recording the writer stored as `chunk` on `track` over `start..end`, replacing
     /// what was there (the chunk already holds it summed in), as one undoable step.
     pub fn adopt(&mut self, track: usize, start: i64, end: i64, chunk: ChunkId) -> bool {
+        self.adopt_as("record", track, start, end, chunk)
+    }
+
+    /// As `adopt`, the undo step saying `what` was done to the track.
+    pub fn adopt_as(&mut self, what: &str, track: usize, start: i64, end: i64, chunk: ChunkId) -> bool {
         if track >= self.tracks.len() || end <= start || start < 0 || end > self.capacity {
             return false;
         }
@@ -192,7 +197,7 @@ impl Tape {
         let tr = &mut self.tracks[track];
         tr.cut_range(start, end);
         tr.insert(Take { start, len: end - start, chunk, offset: 0 });
-        self.changed(format!("record track {}", track + 1), before, Vec::new());
+        self.changed(format!("{what} track {}", track + 1), before, Vec::new());
         true
     }
 
@@ -369,6 +374,11 @@ impl Tape {
             candidates.extend(chunks_of(&s.tracks));
         }
         self.collect(candidates);
+    }
+
+    /// Lets go of chunks the lift buffer held.
+    pub(crate) fn discard(&mut self, chunks: Vec<ChunkId>) {
+        self.collect(chunks);
     }
 
     /// Deletes candidate chunks nothing refers to any more. A tape in a folder deletes them

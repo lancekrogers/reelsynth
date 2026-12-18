@@ -243,7 +243,7 @@ fn unused_chunks_go_only_when_nothing_could_still_need_them() {
     let orphan = t.store().create(&noise(500, 9)).unwrap();
     fs::write(folder.join("chunks").join(".77.tmp"), b"partial").unwrap();
 
-    let pass = reel_tape::pass::PassFile::create(&folder, 2).unwrap();
+    let pass = reel_tape::pass::PassFile::create(&folder, 2, false).unwrap();
     let (t2, report) = Tape::open(&folder).unwrap();
     assert_eq!(t2.remove_unused(&report).unwrap(), (0, 0), "a recording still waiting keeps everything");
     pass.remove().unwrap();

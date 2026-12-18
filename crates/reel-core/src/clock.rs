@@ -178,6 +178,12 @@ impl Clock {
         60.0 / self.bpm.clamp(SLOWEST_BPM, FASTEST_BPM) * reel_tape::RATE as f64
     }
 
+    /// Tape frames per beat as heard: the tape's own lines, or under MIDI clock what its tempo
+    /// `bpm` comes to at the tape's `speed`.
+    pub fn tape_lines(&self, bpm: f64, speed: f64) -> f64 {
+        if self.midi_clock { 60.0 / bpm * reel_tape::RATE as f64 * speed.abs() } else { self.tape_beat() }
+    }
+
     /// Mixes the click into `out` on each beat of the tape's grid the head crosses, frame `k`
     /// moving from `heads[k]` by `speeds[k]`; a head standing on a beat as it starts clicks too.
     pub fn tape_clicks(&mut self, heads: &[f64], speeds: &[f64], out: &mut [Frame]) {
