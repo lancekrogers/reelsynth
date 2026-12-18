@@ -8,7 +8,7 @@ use egui::Key;
 use glue::*;
 use reel_app::panel::sequencer::{phrase, view};
 use reel_app::panel::{Control, Model};
-use reel_core::seq::{Direction, Phrase, REST, SeqKind};
+use reel_core::seq::{Direction, PairMode, Phrase, REST, SeqKind};
 
 fn model(g: &Glue) -> &Model {
     &g.app.panel.model
@@ -193,4 +193,104 @@ fn sequencers_the_step_grids_encoders_and_shift_row() {
     assert_eq!(now(&g).direction, Direction::Reverse);
     assert_eq!(now(&g).kind, SeqKind::Steps);
     g.press(Control::Seq);
+}
+
+#[test]
+fn sequencers_the_paired_loops_encoders_and_shift_row() {
+    let mut g = Glue::new("gs-pairs");
+    choose(&mut g, "Paired loops");
+    assert_eq!(names(&g), ["cursor", "swing", "length", "hold"]);
+    each_turns(&mut g, "paired loops", false);
+    let n = shift_names(&mut g);
+    assert_eq!((n[0].as_str(), n[3].as_str()), ("erase", "play mode"));
+
+    let mut g = Glue::new("gs-pairs-play");
+    choose(&mut g, "Paired loops");
+    g.key_down(Key::A);
+    assert!(rms(&g.listen(0.5)) > 0.005, "every key starts with a loop on it");
+    g.key_down(Key::D);
+    g.seconds(0.1);
+    assert_eq!(view(model(&g)).unwrap().keys, [60, 64], "a second key joins it");
+    g.turn_drag(3, 2);
+    g.key_up(Key::A);
+    g.key_up(Key::D);
+    assert!(rms(&g.listen(0.5)) > 0.005, "orange to hold: both play on");
+    g.press(Control::Shift);
+    g.tap_key(Key::W);
+    g.press(Control::Shift);
+    assert!(now(&g).pairs.loops[2].steps[0].contains(&61), "SHIFT and a key put a note in E4's loop");
+    g.turn_drag(0, -40);
+    turn_shifted(&mut g, 0, 3);
+    let l = now(&g).pairs.loops[2];
+    assert!(l.steps[..3].iter().flatten().all(|n| *n == REST), "SHIFT and blue erase while the cursor moves");
+    turn_shifted(&mut g, 3, 1);
+    assert_eq!(now(&g).pairs.mode, PairMode::Replace);
+    g.press(Control::Seq);
+    g.seconds(2.0);
+    assert!(rms(&g.listen(0.3)) < 1e-4, "the sequencer key stops it");
+}
+
+#[test]
+fn sequencers_the_drawn_lines_encoders_and_shift_row() {
+    let mut g = Glue::new("gs-line");
+    choose(&mut g, "Drawn line");
+    assert_eq!(names(&g), ["draw x", "draw y", "move x", "move y"]);
+    for (i, steps) in [(0, 6), (1, 5), (0, 4)] {
+        g.turn_drag(i, steps);
+    }
+    let drawn = now(&g).line.columns;
+    assert_eq!((drawn[0], drawn[10]), (1 << 12, 1 << 17), "along at C4, then at F4");
+    g.turn_drag(2, 3);
+    g.turn_drag(3, -4);
+    assert_eq!(now(&g).line.columns, drawn, "gray and orange move without drawing");
+    let d = &model(&g).seq.drawings[0];
+    assert_eq!((d.x, d.y), (13, 13));
+    g.key_down(Key::A);
+    assert!(rms(&g.listen(0.5)) > 0.005, "a key plays the line");
+    g.key_up(Key::A);
+    assert_eq!(shift_names(&mut g), ["erase", "divider", "grid", "hold"]);
+    turn_shifted(&mut g, 1, 2);
+    turn_shifted(&mut g, 2, 1);
+    assert_eq!((now(&g).line.speed, now(&g).line.grid), (4, true), "four times as fast, with the grid drawn");
+    turn_shifted(&mut g, 3, 2);
+    assert!(rms(&g.listen(0.5)) > 0.005, "SHIFT and orange to the right start it");
+    turn_shifted(&mut g, 3, -2);
+    g.seconds(2.0);
+    assert!(rms(&g.listen(0.3)) < 1e-4, "and to the left stop it");
+    turn_shifted(&mut g, 0, -4);
+    assert_eq!(now(&g).line.columns[10], 0, "SHIFT and blue to the left trace it back");
+    assert_eq!(now(&g).line.columns[0], 1 << 12);
+}
+
+#[test]
+fn sequencers_the_bouncing_notes_encoders_and_turning_by_hand() {
+    let mut g = Glue::new("gs-bounce");
+    choose(&mut g, "Bouncing notes");
+    assert_eq!(names(&g), ["rotation", "heaviness", "shape", "bounciness"]);
+    each_turns(&mut g, "bouncing notes", false);
+    assert_eq!(shift_names(&mut g)[0], "by hand");
+
+    let mut g = Glue::new("gs-bounce-play");
+    choose(&mut g, "Bouncing notes");
+    for k in CHORD {
+        g.tap_key(k);
+        g.seconds(0.2);
+    }
+    assert_eq!(view(model(&g)).unwrap().balls.len(), 3, "a key drops its note in");
+    assert!(rms(&g.listen(2.0)) > 0.002, "and it plays with no key held");
+    turn_shifted(&mut g, 0, 1);
+    assert!(now(&g).tumble.by_hand);
+    g.seconds(0.2);
+    let turned = view(model(&g)).unwrap().turned;
+    g.seconds(0.5);
+    assert_eq!(view(model(&g)).unwrap().turned, turned, "by hand it stands still");
+    g.turn_drag(0, 6);
+    g.seconds(0.5);
+    assert!((view(model(&g)).unwrap().turned - turned).abs() > 0.1, "until blue turns it");
+    let blue = g.encoder(0);
+    g.click(blue);
+    assert!(!now(&g).tumble.by_hand, "a press on blue gives it back to the tempo");
+    g.turn_drag(2, 6);
+    g.seconds(12.0);
+    assert!(view(model(&g)).unwrap().balls.is_empty(), "shape to the end opens it, and the notes fall out");
 }

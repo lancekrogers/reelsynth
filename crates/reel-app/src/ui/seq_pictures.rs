@@ -48,6 +48,9 @@ pub fn draw(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
         Some(SeqKind::Steps) => grid(p, r, s, unit),
         Some(SeqKind::Arp) => super::key_pictures::arpeggiator(p, r, s, unit),
         Some(SeqKind::Latch) => super::key_pictures::latch(p, r, s, unit),
+        Some(SeqKind::Pairs) => super::play_pictures::pairs(p, r, s, unit),
+        Some(SeqKind::Line) => super::play_pictures::line(p, r, s, unit),
+        Some(SeqKind::Bounce) => super::play_pictures::bounce(p, r, s, unit),
         _ => notes(p, r, s, unit),
     }
 }

@@ -284,7 +284,8 @@ fn samplers_allocate_nothing_when_played_sliced_swapped_or_tapped() {
 
 #[test]
 fn sequencers_clock_and_click_allocate_nothing() {
-    use reel_core::seq::{Arp, ArpOrder, ArpTrigger, Gaps, Latch, Phrase, SeqCmd, SeqKind};
+    const KEYS: [u8; 3] = [62, 65, 69];
+    use reel_core::seq::{Arp, ArpOrder, ArpTrigger, Gaps, Latch, Phrase, SeqCmd, SeqKind, Tumble};
     let (_panel, audio, _workers) = link(LiveConfig::default());
     let (to_midi, mut from) = rtrb::RingBuffer::new(64);
     let machine = Machine::new(48_000.0, audio).with_midi_out(to_midi);
@@ -303,6 +304,14 @@ fn sequencers_clock_and_click_allocate_nothing() {
         p
     };
     let latch = Phrase { kind: SeqKind::Latch, latch: Latch { transpose: 7, hold: true, ..Latch::default() }, ..steps };
+    let mut line = Phrase { kind: SeqKind::Line, ..Phrase::default() };
+    for (i, c) in line.line.columns.iter_mut().enumerate() {
+        *c = 0b1_0010_0001 << (i % 16);
+    }
+    let bounce = |by_hand| {
+        let tumble = Tumble { speed: 16, shape: 4, by_hand, ..Tumble::default() };
+        Phrase { kind: SeqKind::Bounce, tumble, ..Phrase::default() }
+    };
     let kinds = [
         notes,
         steps,
@@ -310,6 +319,10 @@ fn sequencers_clock_and_click_allocate_nothing() {
         arp(ArpTrigger::Free, ArpOrder::UpDown),
         arp(ArpTrigger::KeySteps, ArpOrder::Chord),
         latch,
+        Phrase { kind: SeqKind::Pairs, ..Phrase::default() },
+        line,
+        bounce(false),
+        bounce(true),
     ];
     let seq = |c| Command::Seq(c);
     let (peak, n) = counted(|| {
@@ -319,7 +332,7 @@ fn sequencers_clock_and_click_allocate_nothing() {
             tx.ui.send(seq(tempo));
             tx.ui.send(seq(SeqCmd::Phrase(p)));
             tx.ui.send(seq(SeqCmd::Arm(true)));
-            for note in [62, 65, 69] {
+            for note in KEYS {
                 tx.ui.send(Command::NoteOn { note, velocity: 1.0 });
             }
             for i in 0..200 {
@@ -329,11 +342,12 @@ fn sequencers_clock_and_click_allocate_nothing() {
                 if i == 50 {
                     tx.ui.send(Command::Tape(reel_tape::TapeCmd::Speed(0.7)));
                     tx.ui.send(seq(SeqCmd::Nudge(-2)));
+                    tx.ui.send(seq(SeqCmd::Spin(6)));
                 }
                 backend.pull_into(&mut out);
                 peak = out.iter().fold(peak, |m, x| m.max(x.abs()));
             }
-            for note in [62, 65, 69] {
+            for note in KEYS {
                 tx.ui.send(Command::NoteOff { note });
             }
             tx.ui.send(seq(SeqCmd::Clear));

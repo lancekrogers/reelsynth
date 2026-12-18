@@ -1,9 +1,10 @@
 //! The sequences as settings text: nine fields for the note loop and the step grid, then one
-//! for the note value, manual mode, played section, arpeggiator and latch, absent in older files.
+//! for the note value, manual mode, played section, arpeggiator, latch, paired loops, drawn line
+//! and bouncing notes. Older files stop earlier; what they lack keeps its starting value.
 
 use reel_core::seq::{
-    Arp, ArpOrder, ArpTrigger, CHORD, Direction, Gaps, Latch, MAX_GATE, MAX_NOTES, NOTE_VALUES, Phrase, REST, STEPS,
-    SeqKind, TRIGGERS,
+    Arp, ArpOrder, ArpTrigger, CHORD, DIVIDERS, Direction, FASTEST, Gaps, KeyLoop, LOOP_STEPS, LOOPS, Latch, Line,
+    MAX_GATE, MAX_NOTES, NOTE_VALUES, PairMode, Pairs, Phrase, REST, SHAPES, STEPS, SeqKind, TRIGGERS, Tumble,
 };
 
 fn notes_text(notes: &[u8]) -> String {
@@ -50,8 +51,69 @@ fn extra(p: &Phrase) -> String {
             a.swing
         ),
         format!("{},{},{},{}", l.split, l.mono as u8, l.transpose, l.hold as u8),
+        pairs_text(&p.pairs),
+        format!("{},{},{}", p.line.speed, p.line.grid as u8, p.line.hold as u8),
+        format!(
+            "{},{},{},{},{}",
+            p.tumble.speed, p.tumble.weight, p.tumble.shape, p.tumble.bounce, p.tumble.by_hand as u8
+        ),
     ]
     .join(";")
+}
+
+/// Swing, hold, play mode, then each loop as its length and the notes of its steps.
+fn pairs_text(p: &Pairs) -> String {
+    let notes = |s: &[u8; CHORD]| s.iter().filter(|n| **n != REST).map(|n| n.to_string()).collect::<Vec<_>>().join(".");
+    let one = |l: &KeyLoop| format!("{}:{}", l.length, l.steps.iter().map(notes).collect::<Vec<_>>().join("/"));
+    let mut out = format!("{:.3},{},{}", p.swing, p.hold as u8, index(&PairMode::ALL, p.mode));
+    for l in &p.loops {
+        out.push(',');
+        out.push_str(&one(l));
+    }
+    out
+}
+
+fn parse_pairs(t: &str) -> Option<Pairs> {
+    let f: Vec<&str> = t.split(',').collect();
+    let [swing, hold, mode, loops @ ..] = &f[..] else { return None };
+    let mut p = Pairs {
+        loops: [KeyLoop::empty(); LOOPS],
+        swing: unit(swing)?,
+        hold: *hold == "1",
+        mode: *PairMode::ALL.get(num::<usize>(mode)?)?,
+    };
+    if loops.len() != LOOPS {
+        return None;
+    }
+    for (l, t) in p.loops.iter_mut().zip(loops) {
+        let (length, steps) = t.split_once(':')?;
+        l.length = num::<u8>(length)?.clamp(1, LOOP_STEPS as u8);
+        for (step, t) in l.steps.iter_mut().zip(steps.split('/')) {
+            for (n, t) in step.iter_mut().zip(t.split('.').filter(|t| !t.is_empty())) {
+                *n = num::<u8>(t).filter(|n| *n <= 127)?;
+            }
+        }
+    }
+    Some(p)
+}
+
+fn parse_line(t: &str, was: Line) -> Option<Line> {
+    let f: Vec<&str> = t.split(',').collect();
+    let [speed, grid, hold] = f[..] else { return None };
+    let speed = num::<u8>(speed)?.min(DIVIDERS.len() as u8 - 1);
+    Some(Line { speed, grid: grid == "1", hold: hold == "1", ..was })
+}
+
+fn parse_tumble(t: &str) -> Option<Tumble> {
+    let f: Vec<&str> = t.split(',').collect();
+    let [speed, weight, shape, bounce, by_hand] = f[..] else { return None };
+    Some(Tumble {
+        speed: num::<i8>(speed)?.clamp(-FASTEST, FASTEST),
+        weight: num::<u8>(weight)?.min(100),
+        shape: num::<u8>(shape)?.min(SHAPES.len() as u8 - 1),
+        bounce: num::<u8>(bounce)?.min(100),
+        by_hand: by_hand == "1",
+    })
 }
 
 fn kind(t: &str) -> Option<SeqKind> {
@@ -68,7 +130,7 @@ fn num<T: std::str::FromStr>(t: &str) -> Option<T> {
 
 fn parse_extra(p: &mut Phrase, t: &str) -> Option<()> {
     let parts: Vec<&str> = t.split(';').collect();
-    let [seq, arp, latch, ..] = parts[..] else { return None };
+    let [seq, arp, latch, ref newer @ ..] = parts[..] else { return None };
     let f: Vec<&str> = seq.split(',').collect();
     let [feel, value, manual, start] = f[..] else { return None };
     p.feel_of = kind(feel).filter(|k| k.stores_notes())?;
@@ -95,15 +157,25 @@ fn parse_extra(p: &mut Phrase, t: &str) -> Option<()> {
         transpose: num::<i8>(transpose)?.clamp(-24, 24),
         hold: hold == "1",
     };
+    if let [pairs, line, tumble, ..] = newer {
+        p.pairs = parse_pairs(pairs)?;
+        p.line = parse_line(line, p.line)?;
+        p.tumble = parse_tumble(tumble)?;
+    }
     Some(())
 }
 
 pub fn from_text(s: &str) -> Option<Phrase> {
+    over(Phrase::default(), s)
+}
+
+/// The phrase `s` describes, with whatever an older text lacks as it is in `base`.
+pub fn over(base: Phrase, s: &str) -> Option<Phrase> {
     let all: Vec<&str> = s.split(' ').collect();
     let (f, more) = if all.len() == 10 { (&all[..9], Some(all[9])) } else { (&all[..], None) };
     let [kind_text, notes, steps, length, swing, trigger, rotate, dir, hold] = f[..] else { return None };
     let note = |t: &str| if t == "-" { Some(REST) } else { t.parse::<u8>().ok().filter(|n| *n <= 127) };
-    let mut p = Phrase { kind: kind(kind_text)?, ..Phrase::default() };
+    let mut p = Phrase { kind: kind(kind_text)?, ..base };
     for (i, t) in notes.split('.').filter(|t| !t.is_empty()).take(MAX_NOTES).enumerate() {
         p.notes[i] = note(t)?;
         p.count = i as u8 + 1;

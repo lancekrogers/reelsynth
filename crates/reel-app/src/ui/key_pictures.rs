@@ -10,19 +10,19 @@ use reel_core::seq::{ARP_MAX, ArpOrder, Gaps, PULSES_PER_STEP, arp_notes};
 /// Arpeggiator steps drawn at most.
 const COLUMNS: usize = 16;
 
-fn note_name(n: u8) -> String {
+pub(super) fn note_name(n: u8) -> String {
     crate::panel::note_name(n as i32)
 }
 
 /// A font for `text` no wider than `width`, at most `size`; `None` when it would be unreadable.
-fn fitted(text: &str, size: f32, width: f32) -> Option<FontId> {
+pub(super) fn fitted(text: &str, size: f32, width: f32) -> Option<FontId> {
     let s = size.min(width / (text.chars().count().max(1) as f32 * 0.55));
     (s >= 6.0).then(|| FontId::proportional(s))
 }
 
 /// The picture split into a strip of text along the top, when there is height for it, the
 /// body, and the orange line along the top that says the notes are held.
-fn frame(p: &Painter, r: Rect, unit: f32, hold: bool, left: (&str, Hue), right: (&str, Hue)) -> Rect {
+pub(super) fn frame(p: &Painter, r: Rect, unit: f32, hold: bool, left: (&str, Hue), right: (&str, Hue)) -> Rect {
     let r = r.shrink(4.0);
     let mut body = r;
     if r.height() > unit * 3.5 {

@@ -1,5 +1,9 @@
 //! What a sequencer plays and how: the kinds, their settings and the note values they step on.
 
+use super::line::{DIVIDERS, Line};
+use super::pairs::Pairs;
+use super::tumble::Tumble;
+
 pub const MAX_NOTES: usize = 128;
 pub const STEPS: usize = 16;
 /// Notes one step of the grid can hold.
@@ -31,10 +35,25 @@ pub enum SeqKind {
     Steps,
     Arp,
     Latch,
+    /// A loop on every white key, two playing together.
+    Pairs,
+    /// A drawn line, its height the pitch.
+    Line,
+    /// Notes bouncing in a turning container.
+    Bounce,
 }
 
 impl SeqKind {
-    pub const ALL: [SeqKind; 4] = [SeqKind::NoteLoop, SeqKind::Steps, SeqKind::Arp, SeqKind::Latch];
+    /// New kinds go at the end.
+    pub const ALL: [SeqKind; 7] = [
+        SeqKind::NoteLoop,
+        SeqKind::Steps,
+        SeqKind::Arp,
+        SeqKind::Latch,
+        SeqKind::Pairs,
+        SeqKind::Line,
+        SeqKind::Bounce,
+    ];
 
     /// Permanent id in saved settings.
     pub fn id(self) -> &'static str {
@@ -43,12 +62,20 @@ impl SeqKind {
             SeqKind::Steps => "steps",
             SeqKind::Arp => "arp",
             SeqKind::Latch => "latch",
+            SeqKind::Pairs => "pairs",
+            SeqKind::Line => "line",
+            SeqKind::Bounce => "bounce",
         }
     }
 
-    /// Plays notes entered beforehand rather than the keys held.
+    /// The note loop and the step grid, which share `Phrase::swing` and `Phrase::hold`.
     pub fn stores_notes(self) -> bool {
         matches!(self, SeqKind::NoteLoop | SeqKind::Steps)
+    }
+
+    /// SHIFT and the keys enter notes.
+    pub fn takes_entry(self) -> bool {
+        self.stores_notes() || self == SeqKind::Pairs
     }
 }
 
@@ -282,6 +309,9 @@ pub struct Phrase {
     pub start: u8,
     pub arp: Arp,
     pub latch: Latch,
+    pub pairs: Pairs,
+    pub line: Line,
+    pub tumble: Tumble,
 }
 
 impl Default for Phrase {
@@ -304,23 +334,27 @@ impl Default for Phrase {
             start: 0,
             arp: Arp::default(),
             latch: Latch::default(),
+            pairs: Pairs::default(),
+            line: Line::default(),
+            tumble: Tumble::default(),
         }
     }
 }
 
 impl Phrase {
-    /// Whether there is anything to play.
+    /// Whether a sequence is stored that can play from its start.
     pub fn has_notes(&self) -> bool {
         match self.kind {
             SeqKind::NoteLoop => self.notes[..self.count as usize].iter().any(|n| *n != REST),
             SeqKind::Steps => (0..self.length as usize).any(|i| self.step(i).iter().any(|n| *n != REST)),
-            SeqKind::Arp | SeqKind::Latch => false,
+            SeqKind::Line => self.line.columns.iter().any(|c| *c != 0),
+            SeqKind::Arp | SeqKind::Latch | SeqKind::Pairs | SeqKind::Bounce => false,
         }
     }
 
-    /// Whether keys go to it: it has notes, or it plays the keys themselves.
+    /// Whether keys go to it: it has notes, or the keys themselves are what it plays.
     pub fn ready(&self) -> bool {
-        !self.kind.stores_notes() || self.has_notes()
+        !(self.kind.stores_notes() || self.kind == SeqKind::Line) || self.has_notes()
     }
 
     /// Step `i` of the played section of the grid.
@@ -353,7 +387,10 @@ impl Phrase {
         match self.kind {
             SeqKind::Arp => self.arp.hold,
             SeqKind::Latch => self.latch.hold,
-            _ => self.hold,
+            SeqKind::Pairs => self.pairs.hold,
+            SeqKind::Line => self.line.hold,
+            SeqKind::Bounce => true,
+            SeqKind::NoteLoop | SeqKind::Steps => self.hold,
         }
     }
 
@@ -362,6 +399,7 @@ impl Phrase {
         let value = match self.kind {
             SeqKind::NoteLoop => self.value,
             SeqKind::Arp => self.arp.value,
+            SeqKind::Line => return DIVIDERS[self.line.speed as usize % DIVIDERS.len()].1,
             _ => SIXTEENTH,
         };
         NOTE_VALUES[value as usize % NOTE_VALUES.len()].1
@@ -370,7 +408,9 @@ impl Phrase {
     pub fn swing_now(&self) -> f32 {
         match self.kind {
             SeqKind::Arp => self.arp.swing,
-            _ => self.swing,
+            SeqKind::Pairs => self.pairs.swing,
+            SeqKind::NoteLoop | SeqKind::Steps => self.swing,
+            SeqKind::Latch | SeqKind::Line | SeqKind::Bounce => 0.0,
         }
     }
 }

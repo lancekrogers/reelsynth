@@ -159,8 +159,8 @@ fn run_a_sequencer_and_record_it_to_tape() {
     assert!(reel_app::panel::sequencer::phrase(&w.p.model).hold);
 
     w.step("menu-for-grid", "MENU", Press::Control(Control::Menu));
-    scroll_until(&mut w, "Sequencer: note loop, grid, arpeggiator, latch");
-    w.step("grid-chooser", "Sequencer", Press::Row("Sequencer: note loop, grid, arpeggiator, latch"));
+    scroll_until(&mut w, "Sequencer: note loop, grid, arpeggiator and others");
+    w.step("grid-chooser", "Sequencer", Press::Row("Sequencer: note loop, grid, arpeggiator and others"));
     w.step("highlight-grid", "Step grid", Press::Row("Step grid"));
     w.step("choose-grid", "Step grid", Press::Row("Step grid"));
     assert_eq!(reel_app::panel::sequencer::phrase(&w.p.model).kind, SeqKind::Steps);

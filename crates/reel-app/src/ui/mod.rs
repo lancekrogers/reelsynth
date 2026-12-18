@@ -22,6 +22,7 @@ mod module_pictures;
 mod oscillator_pictures;
 mod paint;
 mod pictures;
+mod play_pictures;
 pub mod render;
 mod sample_pictures;
 mod seq_pictures;

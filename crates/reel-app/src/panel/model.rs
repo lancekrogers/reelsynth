@@ -169,6 +169,11 @@ impl Model {
         self.shift_held || self.shift_latched
     }
 
+    /// A held SHIFT did something: letting go of it does not latch it.
+    pub(super) fn mark_shift_used(&mut self) {
+        self.shift_used |= self.shift_held;
+    }
+
     pub fn page(&self) -> usize {
         self.pages[self.mode.index()]
     }
@@ -623,7 +628,9 @@ impl Model {
             return;
         }
         let note = (self.base_note() + key).clamp(0, 127) as u8;
-        super::sequencer::start_entry(self, self.shift());
+        if super::sequencer::key(self, note) {
+            return;
+        }
         super::sampler::key(self, note);
         if self.sampling.as_ref().is_some_and(|s| s.holder.is_none()) {
             let mute = super::sampling::key_down(self);
@@ -719,7 +726,7 @@ impl Model {
             MidiEvent::NoteOff { note, .. } if self.seq.entering => super::sequencer::entered(self, note),
             MidiEvent::NoteOn { note, velocity, .. } => {
                 super::record::note(self);
-                super::sequencer::start_entry(self, self.shift());
+                super::sequencer::key(self, note);
                 self.played = true;
                 self.last_note = Some((note, velocity as f32 / 127.0));
                 self.status = match &self.audio {

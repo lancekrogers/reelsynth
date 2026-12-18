@@ -92,7 +92,7 @@ fn hold_a_chord_on_the_arpeggiator_then_latch_a_drone_under_it() {
     assert!(notes_sent(&w).is_empty(), "SEQ stops it");
 
     w.step("menu", "MENU", Press::Control(Control::Menu));
-    scroll_until(&mut w, "Sequencer: note loop, grid, arpeggiator, latch");
+    scroll_until(&mut w, "Sequencer: note loop, grid, arpeggiator and others");
     w.step("seq-row", "Sequencer", Press::Row("Sequencer: note loop, grid"));
     scroll_until(&mut w, "Note latch: keys stay on until pressed again");
     w.step("highlight-latch", "Note latch", Press::Row("Note latch"));

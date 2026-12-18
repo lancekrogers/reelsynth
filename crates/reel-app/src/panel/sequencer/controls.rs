@@ -1,7 +1,7 @@
 //! The encoders of each sequencer's screen: what they are called, show and change, with the
 //! SHIFT row shown small under each, and what a press on an encoder does.
 
-use super::{Model, SeqState, capital, edit, kind_name, phrase};
+use super::{Model, SeqState, capital, edit, kind_name, phrase, rows, slot};
 use crate::panel::model::note_name;
 use crate::panel::screens::Encoder;
 use crate::panel::types::Hue;
@@ -31,15 +31,15 @@ pub(super) fn directions(kind: SeqKind) -> [Direction; 3] {
     }
 }
 
-fn at<T: PartialEq>(all: &[T], x: T) -> usize {
+pub(super) fn at<T: PartialEq>(all: &[T], x: T) -> usize {
     all.iter().position(|y| *y == x).unwrap_or(0)
 }
 
-fn share(i: usize, n: usize) -> f32 {
+pub(super) fn share(i: usize, n: usize) -> f32 {
     i as f32 / (n.max(2) - 1) as f32
 }
 
-fn moved<T: Copy + PartialEq>(all: &[T], x: T, steps: i32) -> T {
+pub(super) fn moved<T: Copy + PartialEq>(all: &[T], x: T, steps: i32) -> T {
     let to = (at(all, x) as i32 + steps).clamp(0, all.len() as i32 - 1);
     all[to as usize]
 }
@@ -59,9 +59,9 @@ fn nudged(p: &Phrase, c: usize, steps: i32) -> usize {
     (p.start as usize + (here + steps).clamp(0, n - 1) as usize) % STEPS
 }
 
-type Row = [Encoder; 4];
+pub(super) type Row = [Encoder; 4];
 
-fn e(i: usize, name: &str, value: String, position: f32, help: &str) -> Encoder {
+pub(super) fn e(i: usize, name: &str, value: String, position: f32, help: &str) -> Encoder {
     Encoder {
         hue: Hue::ALL[i],
         name: name.into(),
@@ -73,15 +73,15 @@ fn e(i: usize, name: &str, value: String, position: f32, help: &str) -> Encoder 
     }
 }
 
-fn dead(i: usize) -> Encoder {
+pub(super) fn dead(i: usize) -> Encoder {
     Encoder { dead: true, ..e(i, "", String::new(), 0.0, "") }
 }
 
-fn on_off(i: usize, name: &str, on: bool, help: &str) -> Encoder {
+pub(super) fn on_off(i: usize, name: &str, on: bool, help: &str) -> Encoder {
     e(i, name, STATES[on as usize].into(), on as u8 as f32, help)
 }
 
-fn swing(i: usize, v: f32) -> Encoder {
+pub(super) fn swing(i: usize, v: f32) -> Encoder {
     e(i, "swing", format!("{:.0} %", 50.0 + 25.0 * v), v, "how late every second note comes")
 }
 
@@ -250,6 +250,9 @@ pub fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
         SeqKind::Steps => step_grid(p, m.seq.cursor),
         SeqKind::Arp => arpeggiator(p),
         SeqKind::Latch => return Some(note_latch(p).0),
+        SeqKind::Pairs => rows::pairs(p, &m.seq),
+        SeqKind::Line => rows::line(p, &m.seq.drawings[slot(m)]),
+        SeqKind::Bounce => rows::bounce(p),
     };
     let (mut now, other) = if shift { (shifted, plain) } else { (plain, shifted) };
     for (x, o) in now.iter_mut().zip(other) {
@@ -312,6 +315,9 @@ pub fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
                 _ => l.hold = d > 0,
             }
         }),
+        SeqKind::Pairs => rows::turn_pairs(m, i, steps, shift),
+        SeqKind::Line => rows::turn_line(m, i, steps, shift),
+        SeqKind::Bounce => rows::turn_bounce(m, i, steps, shift),
     }
     if let Some(e) = encoders(m, shift)
         && !e[i].dead
@@ -384,6 +390,7 @@ pub fn tap(m: &mut Model, i: usize) -> bool {
             m.status = "Every latched note let go".into();
             true
         }
+        (_, 0) => rows::tap_blue(m),
         _ => false,
     }
 }

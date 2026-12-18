@@ -1,5 +1,6 @@
 //! Keys given to the sequencer: they transpose the note loop and the grid (or step the note
-//! loop by hand), are the notes of the arpeggiator, and are kept on by the note latch.
+//! loop by hand), are the notes of the arpeggiator, are kept on by the note latch, start the
+//! paired loops and drop into the bouncing notes' container.
 
 use super::{ARP_KEYS, ARP_MAX};
 use super::{ArpOrder, ArpTrigger, Command, LATCHED, Latch, Ordering, SeqKind, Sequencer, arp_notes};
@@ -20,6 +21,9 @@ impl Sequencer {
         match self.phrase.kind {
             SeqKind::Arp => self.arp_key(note, velocity, down, was_held == 0, out),
             SeqKind::Latch => self.latch_key(note, velocity, down, out),
+            SeqKind::Pairs => self.pairs_key(note, down, out),
+            SeqKind::Bounce if down => self.drop_note(note, velocity, out),
+            SeqKind::Bounce => {}
             SeqKind::NoteLoop if self.phrase.manual => self.manual_key(note, down, out),
             _ => self.transpose_key(note, down, out),
         }
@@ -34,7 +38,7 @@ impl Sequencer {
             }
         } else if self.held_n > 0 {
             self.root = self.held[self.held_n - 1];
-        } else if self.playing && !self.latched && !self.phrase.hold {
+        } else if self.playing && !self.latched && !self.phrase.holds() {
             self.stop_pending = true;
         }
     }
@@ -232,19 +236,27 @@ impl Sequencer {
         self.publish_keys();
     }
 
-    /// Tells the panel the keys the arpeggiator plays from or the notes latched.
+    /// Tells the panel the keys the arpeggiator plays from, the notes latched, the keys of the
+    /// loops playing or the balls' notes.
     pub(super) fn publish_keys(&mut self) {
         let latch = self.phrase.kind == SeqKind::Latch;
         if latch {
             self.playing = self.pinned_n > 0;
         }
         let Some(s) = &self.shared else { return };
-        let n = if latch { self.pinned_n } else { self.keys_n };
-        for i in 0..n {
-            let k = if latch { self.pinned[i].0 } else { self.keys[i] };
-            s.keys[i].store(k, Ordering::Relaxed);
+        let put = |keys: &mut dyn Iterator<Item = u8>| {
+            let n = keys.zip(&s.keys).map(|(k, to)| to.store(k, Ordering::Relaxed)).count();
+            s.keys_n.store(n as u8, Ordering::Relaxed);
+        };
+        match self.phrase.kind {
+            SeqKind::Latch => put(&mut self.pinned[..self.pinned_n].iter().map(|p| p.0)),
+            SeqKind::Pairs => {
+                let (keys, n) = self.layers_now();
+                put(&mut keys[..n].iter().copied());
+            }
+            SeqKind::Bounce => put(&mut self.ball_notes()),
+            _ => put(&mut self.keys[..self.keys_n].iter().copied()),
         }
-        s.keys_n.store(n as u8, Ordering::Relaxed);
         if latch {
             s.playing.store(self.playing, Ordering::Relaxed);
         }
