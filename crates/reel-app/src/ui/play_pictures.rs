@@ -12,15 +12,22 @@ use std::f32::consts::{PI, TAU};
 /// The white keys of the hardware's keyboard, F3 to E5: one for each loop.
 const WHITES: [u8; 14] = [53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76];
 
-/// The keys whose loops are drawn: those playing, or else the one last pressed.
-fn shown(s: &SeqView) -> Vec<u8> {
-    if s.at.is_some() && !s.keys.is_empty() { s.keys.iter().copied().take(2).collect() } else { vec![s.loop_key] }
+/// The keys whose loops play now, at most two.
+fn playing(s: &SeqView) -> Vec<u8> {
+    if s.at.is_some() { s.keys.iter().copied().take(2).collect() } else { Vec::new() }
 }
 
 pub fn pairs(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     let pairs = &s.phrase.pairs;
-    let keys = shown(s);
-    let names = keys.iter().map(|k| note_name(*k)).collect::<Vec<_>>().join(" + ");
+    let playing = playing(s);
+    let plays = |k: u8| playing.iter().any(|x| loop_of(*x) == loop_of(k));
+    let mut keys = playing.clone();
+    if !plays(s.loop_key) {
+        keys.truncate(1);
+        keys.push(s.loop_key);
+    }
+    let heard = if playing.is_empty() { &keys } else { &playing };
+    let names = heard.iter().map(|k| note_name(*k)).collect::<Vec<_>>().join(" + ");
     let body = frame(p, r, unit, pairs.hold, (&names, Hue::Blue), (pairs.mode.name(), Hue::Orange));
     let keyboard = (body.height() * 0.16).clamp(5.0, unit * 1.4);
     let strips = Rect::from_min_max(body.min, pos2(body.right(), body.bottom() - keyboard - 4.0));
@@ -33,7 +40,7 @@ pub fn pairs(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
             Some(k) => {
                 let cursor = s.cursor.filter(|_| loop_of(*k) == loop_of(s.loop_key));
                 let l = &pairs.loops[loop_of(*k).unwrap_or(0)];
-                let at = s.at.map(|a| l.place(a));
+                let at = s.at.filter(|_| plays(*k)).map(|a| l.place(a));
                 one_loop(p, strip, l, (&note_name(*k), at, cursor, pairs.swing), unit);
             }
             None => {
@@ -48,7 +55,7 @@ pub fn pairs(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     for (i, k) in WHITES.iter().enumerate() {
         let min = pos2(body.left() + i as f32 * w + 1.0, body.bottom() - keyboard);
         let key = Rect::from_min_size(min, vec2(w - 2.0, keyboard));
-        let on = s.at.is_some() && keys.iter().any(|x| loop_of(*x) == loop_of(*k));
+        let on = plays(*k);
         p.rect_filled(key, 1.0, if on { TEXT } else { KEY.gamma_multiply(1.2) });
         if loop_of(*k) == loop_of(s.loop_key) {
             p.rect_stroke(key, 1.0, Stroke::new(1.5, hue(Hue::Blue)), StrokeKind::Outside);
@@ -135,7 +142,7 @@ pub fn line(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     let arm = (unit * 0.55).clamp(4.0, 9.0);
     p.line_segment([c - vec2(0.0, arm), c + vec2(0.0, arm)], Stroke::new(1.5, hue(Hue::Violet)));
     p.line_segment([c - vec2(arm, 0.0), c + vec2(arm, 0.0)], Stroke::new(1.5, hue(Hue::Orange)));
-    if d.points.is_empty() {
+    if d.points.is_empty() && !d.can_bring_back() {
         let text = "Turn the first two encoders to draw";
         if let Some(font) = fitted(text, unit, page.width() * 0.9) {
             let at = pos2(page.center().x, page.top() + page.height() * 0.22);

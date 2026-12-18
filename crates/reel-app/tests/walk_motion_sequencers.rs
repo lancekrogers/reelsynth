@@ -87,6 +87,9 @@ fn play_two_loops_at_once_and_put_a_note_in_one() {
     w.step("c4-up", "", Press::Events(keys(&[Key::A], false)));
     pull(&mut w, 0.1);
     assert_eq!(view(&w.p.model).unwrap().keys, [64], "C4's loop is gone, E4's goes on");
+    w.step("c4-gone", "", Press::Events(vec![]));
+    let cursor = drawn_in(&mut w.p, SIZES[0].1, HUES[0]);
+    assert_eq!(cursor.len(), 2, "C4's loop stays in the picture, as keys would change it: {cursor:?}");
 
     w.step("shift", "SHIFT", Press::Control(Control::Shift));
     assert!(w.shows("play mode") && w.shows("erase"), "{}", w.coach());

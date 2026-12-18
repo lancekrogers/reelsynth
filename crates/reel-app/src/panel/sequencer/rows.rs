@@ -255,6 +255,9 @@ pub(super) fn line_for(s: &SeqState, p: &Phrase, d: &drawing::Drawing, shift: bo
             let names: Vec<String> = keys.iter().take(2).map(|k| note_name(*k as i32)).collect();
             let more = match (p.pairs.mode, p.pairs.hold) {
                 (PairMode::Join, true) => "a key adds its loop or takes it away",
+                (PairMode::Join, false) if keys.len() > 1 => {
+                    "a third key takes the newer one's place; hold keeps them on"
+                }
                 (PairMode::Join, false) => "another white key joins in; hold keeps them on",
                 (PairMode::Replace, true) => "the next key's loop takes its place",
                 (PairMode::Replace, false) => "the next key takes over when this one is let go",

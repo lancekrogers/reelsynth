@@ -130,6 +130,8 @@ fn the_paired_loops_screen_shows_both_loops_side_by_side() {
     keys(&mut p, &[5], true);
     keys(&mut p, &[5], false);
     assert!(p.model.seq.entering);
+    let cursor = |p: &mut Panel| parts(p)[0].len();
+    assert_eq!(cursor(&mut p), 2, "the cursor, and the key whose loop it is in");
     for (n, size) in SIZES {
         let name = format!("pairs-entering-{n}");
         let (texts, _) = shot(&mut p, size, vec![], png_dir("motion").as_deref(), &name);
