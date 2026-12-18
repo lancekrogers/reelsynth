@@ -5,7 +5,10 @@ use reel_core::modulation::{
     TREMOLO_FADE, TREMOLO_PITCH, TREMOLO_SHAPES, Target, VALUE_SHAPES, bipolar, destination, options, state,
 };
 use reel_core::{EffectKind, ModKind, Sound};
-use reel_dsp::fx::{DIVISIONS, cutoff_hz, delay_seconds, gate_hold, reverb_seconds};
+use reel_dsp::fx::{
+    DIVISIONS, attack_seconds, coil_delay, coil_seconds, coil_tone_hz, cutoff_hz, delay_seconds, gate_hold, power_db,
+    release_seconds, reverb_seconds, split_hz,
+};
 use reel_dsp::lfo::{SYNC_BEATS, free_hz, sync_index};
 
 pub const CLOCKS: [&str; 2] = ["free", "tempo"];
@@ -17,6 +20,8 @@ pub fn effect_names(kind: EffectKind) -> [&'static str; 4] {
         EffectKind::Reverb => ["tone", "size", "damping", "mix"],
         EffectKind::LowPassDrive => ["cutoff", "drive", "resonance", "output"],
         EffectKind::GatedSpace => ["distance", "gate", "color", "mix"],
+        EffectKind::SplitCompressor => ["frequency", "punch", "rounds", "power"],
+        EffectKind::CoilReverb => ["tone", "turns", "damping", "mix"],
     }
 }
 
@@ -69,6 +74,10 @@ fn secs(v: f32) -> String {
     if v < 1.0 { format!("{:.0} ms", v * 1000.0) } else { format!("{v:.2} s") }
 }
 
+fn short(v: f32) -> String {
+    if v < 0.01 { format!("{:.1} ms", v * 1000.0) } else { secs(v) }
+}
+
 fn signed(v: f32) -> String {
     format!("{:+.0} %", v * 100.0)
 }
@@ -109,6 +118,18 @@ pub fn text(p: Param, s: &Sound) -> String {
             c if c > 0.52 => format!("bright {:.0}", (c - 0.5) * 200.0),
             _ => "even".into(),
         },
+        (Param::Effect(0), EffectKind::SplitCompressor, _) => hz(split_hz(e[0]) as f64),
+        (Param::Effect(1), EffectKind::SplitCompressor, _) => short(attack_seconds(e[1])),
+        (Param::Effect(2), EffectKind::SplitCompressor, _) => short(release_seconds(e[2])),
+        (Param::Effect(3), EffectKind::SplitCompressor, _) => format!("+{:.0} dB", power_db(e[3])),
+        (Param::Effect(0), EffectKind::CoilReverb, _) => hz(coil_tone_hz(e[0]) as f64),
+        (Param::Effect(1), EffectKind::CoilReverb, _) => {
+            format!(
+                "{:.0} ms chirp",
+                1000.0 * (coil_delay(e[1], 500.0, 44_100.0) - coil_delay(e[1], 4_000.0, 44_100.0))
+            )
+        }
+        (Param::Effect(2), EffectKind::CoilReverb, _) => secs(coil_seconds(e[2])),
         (Param::Effect(_), _, _) => format!("{:.0} %", p.get(s) * 100.0),
         (Param::Modulator(0), _, ModKind::Value | ModKind::Tremolo) if options(&s.modulator).tempo => {
             SYNC_BEATS[sync_index(m[0])].1.to_string()
@@ -153,6 +174,14 @@ pub fn describe(p: Param, s: &Sound) -> &'static str {
         }
         (Param::Effect(2), EffectKind::GatedSpace, _) => "dark or bright space",
         (Param::Effect(_), EffectKind::GatedSpace, _) => "dry sound against the space",
+        (Param::Effect(0), EffectKind::SplitCompressor, _) => "only the sound below this is squeezed; above passes",
+        (Param::Effect(1), EffectKind::SplitCompressor, _) => "how much of each hit gets through before the squeeze",
+        (Param::Effect(2), EffectKind::SplitCompressor, _) => "how fast the squeeze lets go: short pumps",
+        (Param::Effect(3), EffectKind::SplitCompressor, _) => "how hard the low band is pushed into the squeeze",
+        (Param::Effect(0), EffectKind::CoilReverb, _) => "dark or bright coil",
+        (Param::Effect(1), EffectKind::CoilReverb, _) => "a longer coil: later returns, a longer falling chirp",
+        (Param::Effect(2), EffectKind::CoilReverb, _) => "how fast the coil stops ringing",
+        (Param::Effect(_), EffectKind::CoilReverb, _) => "dry sound against the coil",
         (Param::Modulator(0), _, ModKind::Velocity) => "how far a hard key moves the target value",
         (Param::Modulator(0), _, _) => "how fast it moves; SHIFT row: shape, clock, restart",
         (Param::Modulator(1), _, ModKind::Value) => "how far it moves the value; below 0 it moves the other way",

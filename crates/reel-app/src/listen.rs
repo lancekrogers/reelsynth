@@ -130,6 +130,10 @@ pub fn render() -> Vec<Listen> {
             EffectKind::Reverb => "a room around the notes and a tail of about two seconds after the chord",
             EffectKind::LowPassDrive => "darker and thicker than the dry file, with grit on the chord",
             EffectKind::GatedSpace => "a large space a little behind the notes, with a long tail after the chord",
+            EffectKind::SplitCompressor => {
+                "the low end of each note hits first then sits down, denser than the dry file; the highs as they were"
+            }
+            EffectKind::CoilReverb => "a springy, metallic ring after each note, each return a falling chirp",
         };
         add(&format!("fx_{}.wav", kind.id()), what, play(&mut Instrument::with_sound(RATE as f32, &s), &notes, 5.0));
     }

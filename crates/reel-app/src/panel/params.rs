@@ -68,6 +68,8 @@ pub fn effect_label(kind: EffectKind) -> &'static str {
         EffectKind::Reverb => "Reverb",
         EffectKind::LowPassDrive => "Low-pass drive",
         EffectKind::GatedSpace => "Gated space",
+        EffectKind::SplitCompressor => "Split compressor",
+        EffectKind::CoilReverb => "Coil reverb",
     }
 }
 
