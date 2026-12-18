@@ -131,7 +131,7 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     } else if pic.height() > 20.0 {
         pictures::draw(pen.painter, pic, v, l.unit);
     }
-    if let Some(b) = &v.banner {
+    if let Some(b) = v.banner.as_ref().filter(|_| !l.grid()) {
         super::banner::draw(pen, inner, b, l.unit, v.time);
     }
     if l.grid() {

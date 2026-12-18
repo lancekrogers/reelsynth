@@ -40,6 +40,8 @@ pub fn layout(screen: Rect) -> Layout {
     let readout_w = (top.width() * 0.34).min(unit * 22.0);
     let readout = Rect::from_min_max(pos2(top.right() - readout_w, top.top()), top.max);
     let coach = Rect::from_min_max(top.min, pos2(readout.left() - m, top.bottom()));
+    let above = Rect::from_min_max(pos2(body.left(), screen.top() + m), pos2(body.right(), top.top() - m));
+    let notice = if above.height() >= unit * 3.0 { above } else { coach };
     let display = span(o, size, 4, 1, 7, 2);
     let sheet = Rect::from_min_max(screen.min + vec2(m, m), pos2(screen.right() - m, at(16, 3).bottom()));
     let chooser_sheet = Some(Rect::from_min_max(pos2(screen.left() + m, at(0, 4).top()), screen.max - vec2(m, m)));
@@ -72,6 +74,7 @@ pub fn layout(screen: Rect) -> Layout {
         volume: at(2, 1),
         speaker: span(o, size, 0, 1, 1, 2),
         body,
+        notice,
     }
 }
 
