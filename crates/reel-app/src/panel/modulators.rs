@@ -187,7 +187,7 @@ pub fn describe(p: Param, s: &Sound) -> &'static str {
 fn tapped(kind: ModKind, i: usize) -> Option<Param> {
     match (kind, i) {
         (ModKind::Value, 0) | (ModKind::Randomiser, 3) => Some(Param::ModShift(0)),
-        (ModKind::Value | ModKind::Follower, 3) => Some(Param::Modulator(3)),
+        (ModKind::Value | ModKind::Velocity | ModKind::Follower, 3) => Some(Param::Modulator(3)),
         _ => None,
     }
 }

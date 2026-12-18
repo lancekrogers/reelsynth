@@ -254,6 +254,20 @@ fn with_midi(p: &mut Panel) {
     reel_app::panel::settings_page::apply_midi(&mut p.model);
 }
 
+#[test]
+fn a_tap_on_orange_steps_the_value_the_follower_and_velocity_move() {
+    for (kind, target) in [(ModKind::Follower, Target::Main), (ModKind::Velocity, Target::Effect)] {
+        let tmp = TempDir::new("mod-tap");
+        let host = FakeHost::with(lists());
+        let mut p = panel(&tmp, &host, kind);
+        turn(&mut p.model, 2, 3);
+        for want in (1..target.values()).chain([0]) {
+            press(&mut p.model, Control::Encoder(3));
+            assert_eq!(destination(&last_voice(&host).modulator), (target, want), "{kind:?}");
+        }
+    }
+}
+
 /// A panel whose follower's source is the input, with the input still off.
 fn following(tmp: &TempDir, host: &FakeHost) -> Panel {
     let mut p = panel(tmp, host, ModKind::Follower);

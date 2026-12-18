@@ -104,7 +104,7 @@ fn let_chance_move_one_value_then_another() {
     assert!(w.p.model.status.contains("pitch"), "{}", w.p.model.status);
     let x = hold(&mut w, "chance", 9, 96_000);
     let mut pitches: Vec<f64> =
-        x[4_800..].chunks_exact(9_600).map(|x| peak_freq(x, 150.0, 1_000.0, 48_000.0)).collect();
+        x[4_800..].as_chunks::<9_600>().0.iter().map(|x| peak_freq(x, 150.0, 1_000.0, 48_000.0)).collect();
     pitches.sort_by(f64::total_cmp);
     assert!(pitches.last().unwrap() / pitches[0] > 1.1, "the pitch jumps about: {pitches:?}");
     w.step("glide", "envelope", Press::Encoder(3, -100));
