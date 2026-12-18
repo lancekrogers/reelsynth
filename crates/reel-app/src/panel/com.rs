@@ -172,7 +172,7 @@ pub fn open(m: &mut Model, to: Page) {
             if n == 0 {
                 "No MIDI device is connected".into()
             } else {
-                "Blue picks a device; ochre and orange set it up".into()
+                "Blue picks a device; green and orange set it up".into()
             }
         }
     };
@@ -181,7 +181,7 @@ pub fn open(m: &mut Model, to: Page) {
 
 /// The encoder colours as the look in use paints them.
 fn hued(s: &str) -> String {
-    s.replace("ochre", Hue::Green.name())
+    s.replace("green", Hue::Green.name()).replace("violet", Hue::Violet.name())
 }
 
 /// One step back: from a page to the first, and from there off the screen. False when closed.
@@ -601,16 +601,16 @@ pub(super) fn coach(m: &Model) -> Option<String> {
         Page::System => match Setting::ALL[m.com.on.setting] {
             Setting::System => "Press any encoder for the list of all settings; T1 goes back",
             Setting::Monitor => "Play the MIDI keyboard to see what it sends; orange holds the list; T1 goes back",
-            _ => "Blue picks a setting, ochre a value of it, orange changes it; T1 goes back",
+            _ => "Blue picks a setting, green a value of it, orange changes it; T1 goes back",
         },
-        Page::Control if m.shift() => "SHIFT on: blue sets the channel, ochre absolute or relative, gray the octave",
+        Page::Control if m.shift() => "SHIFT on: blue sets the channel, green absolute or relative, violet the octave",
         Page::Control => "The keys play other instruments, not the sounds here; T2 or BACK ends it, SHIFT sets it up",
         Page::Devices if devices(m).is_empty() => {
             "Plug a MIDI device in, or pair it over Bluetooth; it is listed at once"
         }
-        Page::Devices => "Blue picks a device, ochre a value of it, orange changes it; T3 goes back",
+        Page::Devices => "Blue picks a device, green a value of it, orange changes it; T3 goes back",
     };
-    Some(hued(line).replace("gray", Hue::Violet.name()))
+    Some(hued(line))
 }
 
 /// What help says of the controls that do something else on this screen.
