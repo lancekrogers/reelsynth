@@ -150,9 +150,8 @@ shown or written, not by the model alone.
 
 ## Using the official guide
 
-The hardware layout follows the
-[OP-1 field guide](https://teenage.engineering/guides/op-1) (the newer model), so its pages can
-be read as this app's manual. `PARITY.md` goes through it procedure by procedure, with the page,
+The hardware layout follows the official field guide of the hardware it is modelled on (the
+newer model), so that guide's pages can be read as this app's manual. `PARITY.md` goes through it procedure by procedure, with the page,
 the presses, and whether the app does the same, differs, does not have it yet, or the guide is
 unclear; every "same" row names a test that makes those presses through the window.
 

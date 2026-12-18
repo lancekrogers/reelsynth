@@ -21,6 +21,10 @@ lint:
 test-release *args:
     cargo test -p reel-app --features release {{args}}
 
+# How many PARITY.md rows and guide procedures have each status
+parity:
+    @cargo test -q -p reel-app --test parity parity_counts -- --nocapture 2>/dev/null | grep -E '^(rows|guide)'
+
 # Formatting check, lint and tests: run before every commit
 check:
     cargo fmt --all --check
