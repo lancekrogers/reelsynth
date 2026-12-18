@@ -47,6 +47,12 @@ pub fn draw(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
         body(pen, l, v);
     }
     top(pen, l, v, badge);
+    if let Some(b) = v.banner.as_ref().filter(|_| l.grid()) {
+        let n = l.notice;
+        let at =
+            if b.big { n } else { Rect::from_min_max(pos2(n.left(), (n.bottom() - l.unit * 6.0).max(n.top())), n.max) };
+        super::banner::draw(pen, at, b, l.unit, v.time);
+    }
     for (c, r) in l.controls() {
         key(pen, l, v, c, r);
     }

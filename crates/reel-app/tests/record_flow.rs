@@ -102,6 +102,12 @@ fn pulse(p: [u8; 3]) -> bool {
     p[0] > 200 && (120..205).contains(&p[1]) && p[2] < 110 && p[0] as i32 - p[2] as i32 > 120
 }
 
+/// Where the tape's notices are drawn: above the panel in the hardware layout, on the display
+/// otherwise.
+fn notice_area(l: &reel_app::ui::Layout) -> Rect {
+    if l.grid() { l.notice } else { l.display }
+}
+
 fn control_rect(l: &reel_app::ui::Layout, c: Control) -> Rect {
     l.controls().into_iter().find(|(k, _)| *k == c).map(|(_, r)| r).unwrap()
 }
@@ -112,7 +118,7 @@ fn pictures(g: &mut Glue, name: &str, banner: Option<fn([u8; 3]) -> bool>, pulsi
         let skin = g.app.panel.model.skin().id();
         let (c, l) = g.picture(size, PNG, &format!("{skin}-{name}-{size_name}"));
         if let Some(colour) = banner {
-            let n = count(&c, l.display, colour);
+            let n = count(&c, notice_area(&l), colour);
             assert!(n > 200, "{name} {skin} {size_name}: the banner is drawn ({n} pixels)");
         }
         for k in pulsing {
@@ -185,7 +191,12 @@ fn in_tape_mode_the_take_grows_on_its_lane_while_recording() {
         let b = g.view().tape.unwrap().growing.unwrap();
         assert!(a.0 == 0 && b.2 > a.2 + 0.01, "{skin:?}: it grows: {a:?} then {b:?}");
         let (c, l) = g.picture([1280.0, 800.0], PNG, &format!("{}-5-lane-growing-1280x800", skin.id()));
-        assert!(count(&c, l.display, red) > 200, "{skin:?}: the growing take is drawn");
+        if l.grid() {
+            assert!(count(&c, l.lanes(), red) > 20, "{skin:?}: the growing take is drawn on its lane");
+            assert!(count(&c, l.notice, red) > 200, "{skin:?}: the REC notice is drawn above the panel");
+        } else {
+            assert!(count(&c, l.display, red) > 200, "{skin:?}: the growing take is drawn");
+        }
         g.picture([800.0, 480.0], PNG, &format!("{}-5-lane-growing-800x480", skin.id()));
         g.key_up(Key::A);
         g.press(Control::Stop);

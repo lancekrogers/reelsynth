@@ -42,6 +42,9 @@ pub struct Layout {
     pub volume: Rect,
     pub speaker: Rect,
     pub body: Rect,
+    /// Where the tape's notices and the lesson cards go: above the panel in the hardware layout,
+    /// so they never cover its screen. Nothing in the other layouts, which draw them on the display.
+    pub notice: Rect,
 }
 
 /// `n` rects side by side across `r` with `gap` between them.
@@ -147,6 +150,7 @@ impl Layout {
             volume: Rect::NOTHING,
             speaker: Rect::NOTHING,
             body: Rect::NOTHING,
+            notice: Rect::NOTHING,
         }
     }
 
@@ -192,6 +196,7 @@ impl Layout {
             volume: Rect::NOTHING,
             speaker: Rect::NOTHING,
             body: Rect::NOTHING,
+            notice: Rect::NOTHING,
         }
     }
 
