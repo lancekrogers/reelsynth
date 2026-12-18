@@ -30,16 +30,21 @@ fn hold(w: &mut Walk, name: &str, semis: i32, frames: usize) -> Vec<f32> {
     out
 }
 
+fn scroll_to(w: &mut Walk, hint: &str, by: f32) {
+    let mut n = 0;
+    while !w.shows(hint) {
+        n += 1;
+        assert!(n < 12, "scrolling never reaches {hint}");
+        let at = w.layout.sheet.center();
+        w.step("scroll", "", Press::Events(drag(at, by)));
+    }
+}
+
 fn choose(w: &mut Walk, label: &'static str, kind: ModKind) {
     w.step("open-menu", "MENU", Press::Control(Control::Menu));
-    let mut n = 0;
-    while !w.shows("Choose the modulator") {
-        n += 1;
-        assert!(n < 12, "scrolling never reaches the modulators");
-        let at = w.layout.sheet.center();
-        w.step("scroll", "", Press::Events(drag(at, 160.0)));
-    }
+    scroll_to(w, "Choose the modulator", 160.0);
     w.step("modulators", "Choose the modulator", Press::Row("Choose the modulator"));
+    scroll_to(w, label, 60.0);
     w.step("pick", label, Press::Row(label));
     if w.p.model.overlay.is_some() {
         w.step("use", "Tap a row twice", Press::Row(label));
