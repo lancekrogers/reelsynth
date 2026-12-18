@@ -59,3 +59,21 @@ fn a_lesson_card_is_above_the_panel_and_off_its_screen() {
     shot(&mut p, size, vec![], png_dir("notice").as_deref(), "card");
     assert!(at.bottom() <= l.body.top() && !at.intersects(l.display), "the card {at:?} is above the panel");
 }
+
+#[test]
+fn the_first_launch_offer_is_above_the_panel_and_off_its_screen() {
+    for size in [[1280.0, 800.0], [800.0, 480.0], [1280.0, 520.0]] {
+        let tmp = TempDir::new("notice-offer");
+        let host = FakeHost::default();
+        let mut p = open(&tmp, &host);
+        p.model.learn.offer = true;
+        let l = layout(&p, size);
+        let texts = texts_in(&shapes_of(&mut p, size));
+        shot(&mut p, size, vec![], png_dir("notice").as_deref(), &format!("offer-{}x{}", size[0], size[1]));
+        for word in ["New here? Learn the panel", "Start", "All lessons", "Not now"] {
+            let at = placed(&texts, word);
+            assert!(at.bottom() <= l.body.top(), "{size:?}: {word} {at:?} is above the panel {:?}", l.body);
+            assert!(!at.intersects(l.display), "{size:?}: {word} {at:?} is off the screen {:?}", l.display);
+        }
+    }
+}
