@@ -64,7 +64,7 @@ impl Sequencer {
                     self.keys_n -= 1;
                 }
                 self.publish_keys();
-                if self.keys_n == 0 && self.playing {
+                if self.held_n == 0 && self.playing {
                     self.stop_pending = true;
                 }
             }
@@ -94,7 +94,20 @@ impl Sequencer {
         }
     }
 
-    /// One step of the arpeggio: its next note, a rest, or every key together.
+    /// Hold went off: only the keys still down go on playing.
+    pub(super) fn drop_keys_let_go(&mut self) {
+        let mut n = 0;
+        for i in 0..self.keys_n {
+            if self.holds(self.keys[i]) {
+                self.keys[n] = self.keys[i];
+                n += 1;
+            }
+        }
+        self.keys_n = n;
+        self.publish_keys();
+    }
+
+    /// One step of the arpeggiator: its next note, a rest, or every key together.
     pub(super) fn fire_arp(&mut self, step: u64, out: &mut impl FnMut(Command)) {
         let a = self.phrase.arp;
         let timed = a.trigger != ArpTrigger::KeySteps;

@@ -73,11 +73,13 @@ fn ons(events: &[(usize, u8, bool)]) -> Vec<(usize, u8)> {
     events.iter().filter(|e| e.2).map(|e| (e.0, e.1)).collect()
 }
 
-/// The same notes on the same frames, where a note played at the start of a frame's render is
-/// seen once that frame is out.
+/// `run` sees what a render plays once its frame is out, and the arpeggiator starts at the
+/// start of a render: its first note after a key reads one frame later than the key.
+const FIRST: usize = 1;
+
+/// The same notes on the same frames.
 fn same(got: &[(usize, u8)], want: &[(usize, u8)], what: &str) {
-    let near = got.len() == want.len() && got.iter().zip(want).all(|(g, w)| g.1 == w.1 && g.0.abs_diff(w.0) <= 1);
-    assert!(near, "{what}:\n  got {got:?}\n want {want:?}");
+    assert_eq!(got, want, "{what}");
 }
 
 fn notes(events: &[(usize, u8, bool)]) -> Vec<u8> {
@@ -90,7 +92,7 @@ fn the_arpeggiator_plays_the_keys_held_up_on_sixteenths() {
     arm(&mut m, arp(|_| {}));
     down(&mut m, &[67, 60, 64]);
     let got = run(&mut m, &mut rx, 0, 4 * STEP + 1);
-    let want = [(0, 60), (STEP, 64), (2 * STEP, 67), (3 * STEP, 60), (4 * STEP, 64)];
+    let want = [(FIRST, 60), (STEP, 64), (2 * STEP, 67), (3 * STEP, 60), (4 * STEP, 64)];
     same(&ons(&got), &want, "up from the lowest key, one each sixteenth");
     let offs: Vec<(usize, u8)> = got.iter().filter(|e| !e.2).map(|e| (e.0, e.1)).collect();
     let half = [(3 * TICK, 60), (STEP + 3 * TICK, 64), (2 * STEP + 3 * TICK, 67), (3 * STEP + 3 * TICK, 60)];
@@ -104,12 +106,12 @@ fn the_note_value_sets_the_spacing() {
         arm(&mut m, arp(|a| a.value = value));
         down(&mut m, &[60, 62]);
         let got = ons(&run(&mut m, &mut rx, 0, 2 * frames + 1));
-        same(&got, &[(0, 60), (frames, 62), (2 * frames, 60)], NOTE_VALUES[value as usize].0);
+        same(&got, &[(FIRST, 60), (frames, 62), (2 * frames, 60)], NOTE_VALUES[value as usize].0);
     }
 }
 
 #[test]
-fn the_order_and_octaves_shape_the_arpeggio() {
+fn the_order_and_octaves_shape_the_pattern() {
     let seq = |keys: &[u8], order: ArpOrder, octaves: u8| {
         let mut out = [0u8; ARP_MAX];
         let a = Arp { order, octaves, ..Arp::default() };
@@ -130,7 +132,7 @@ fn the_order_and_octaves_shape_the_arpeggio() {
     arm(&mut m, arp(|a| (a.order, a.octaves) = (ArpOrder::Chord, 2)));
     down(&mut m, &[60, 64]);
     let got = ons(&run(&mut m, &mut rx, 0, 2 * STEP + 1));
-    let want = [(0, 60), (0, 64), (STEP, 72), (STEP, 76), (2 * STEP, 60), (2 * STEP, 64)];
+    let want = [(FIRST, 60), (FIRST, 64), (STEP, 72), (STEP, 76), (2 * STEP, 60), (2 * STEP, 64)];
     same(&got, &want, "chord: every key together, an octave up each step");
     let (mut m, mut rx) = machine();
     arm(&mut m, arp(|a| a.order = ArpOrder::Random));
@@ -165,12 +167,12 @@ fn rests_and_skips_leave_out_every_nth_step() {
     arm(&mut m, arp(|a| a.gaps = Gaps::Rest(2)));
     down(&mut m, &[60, 62, 64]);
     let got = ons(&run(&mut m, &mut rx, 0, 5 * STEP + 1));
-    same(&got, &[(0, 60), (2 * STEP, 62), (4 * STEP, 64)], "a rest on every second step; the notes wait");
+    same(&got, &[(FIRST, 60), (2 * STEP, 62), (4 * STEP, 64)], "a rest on every second step; the notes wait");
     let (mut m, mut rx) = machine();
     arm(&mut m, arp(|a| a.gaps = Gaps::Skip(3)));
     down(&mut m, &[60, 62, 64, 65]);
     let got = ons(&run(&mut m, &mut rx, 0, 5 * STEP + 1));
-    let want = [(0, 60), (STEP, 62), (2 * STEP, 65), (3 * STEP, 60), (4 * STEP, 62), (5 * STEP, 65)];
+    let want = [(FIRST, 60), (STEP, 62), (2 * STEP, 65), (3 * STEP, 60), (4 * STEP, 62), (5 * STEP, 65)];
     same(&got, &want, "every third step passes over a note and plays the next");
 }
 
@@ -180,7 +182,7 @@ fn swing_delays_every_second_note() {
     arm(&mut m, arp(|a| (a.swing, a.value) = (0.5, 1)));
     down(&mut m, &[60, 62]);
     let got = ons(&run(&mut m, &mut rx, 0, 4 * STEP + 1));
-    same(&got, &[(0, 60), (2 * STEP + STEP / 2, 62), (4 * STEP, 60)], "half an eighth's half late");
+    same(&got, &[(FIRST, 60), (2 * STEP + STEP / 2, 62), (4 * STEP, 60)], "half an eighth's half late");
 }
 
 #[test]
@@ -199,17 +201,17 @@ fn trigger_modes_decide_when_it_starts_again() {
         ons(&got)
     };
     let s = STEP;
-    let run_on = [(0, 60), (s, 60), (2 * s, 60), (3 * s, 64), (4 * s + 1500, 67), (5 * s + 1500, 67)];
+    let run_on = [(FIRST, 60), (s, 60), (2 * s, 60), (3 * s, 64), (4 * s + 1500 + FIRST, 67), (5 * s + 1500, 67)];
     same(&play(ArpTrigger::Free), &run_on, "free: a key added joins without starting again");
     same(
         &play(ArpTrigger::EachKey),
         &[
-            (0, 60),
+            (FIRST, 60),
             (s, 60),
-            (s + 1500, 60),
+            (s + 1500 + FIRST, 60),
             (2 * s + 1500, 64),
             (3 * s + 1500, 60),
-            (4 * s + 1500, 67),
+            (4 * s + 1500 + FIRST, 67),
             (5 * s + 1500, 67),
         ],
         "each key: the second key starts it again from the first note at once",
@@ -217,7 +219,7 @@ fn trigger_modes_decide_when_it_starts_again() {
     same(&play(ArpTrigger::NewChord), &run_on, "new chord: a key added to the chord does not start it again");
     same(
         &play(ArpTrigger::Once),
-        &[(0, 60), (4 * s + 1500, 67)],
+        &[(FIRST, 60), (4 * s + 1500 + FIRST, 67)],
         "once: one pass through the chord, then silence until a new one",
     );
     same(
@@ -235,7 +237,7 @@ fn once_counts_keys_that_join_during_the_first_note() {
     let mut got = run(&mut m, &mut rx, 0, 500);
     down(&mut m, &[64, 67]);
     got.extend(run(&mut m, &mut rx, 500, 5 * STEP));
-    same(&ons(&got), &[(0, 60), (STEP, 64), (2 * STEP, 67)], "a chord rolled in plays every key once");
+    same(&ons(&got), &[(FIRST, 60), (STEP, 64), (2 * STEP, 67)], "a chord rolled in plays every key once");
 }
 
 #[test]
@@ -245,7 +247,7 @@ fn hold_keeps_the_chord_until_a_new_one_is_played() {
     down(&mut m, &[60, 64]);
     up(&mut m, &[60, 64]);
     let got = ons(&run(&mut m, &mut rx, 0, 3 * STEP + 1));
-    same(&got, &[(0, 60), (STEP, 64), (2 * STEP, 60), (3 * STEP, 64)], "it plays on after the keys let go");
+    same(&got, &[(FIRST, 60), (STEP, 64), (2 * STEP, 60), (3 * STEP, 64)], "it plays on after the keys let go");
     down(&mut m, &[62]);
     let got = notes(&run(&mut m, &mut rx, 0, 3 * STEP));
     assert_eq!(got, vec![62, 62, 62], "a key after a full release is a new chord");
@@ -263,7 +265,7 @@ fn without_hold_it_stops_when_the_keys_are_let_go_and_leaves_nothing_sounding() 
     run(&mut m, &mut rx, 0, STEP);
     up(&mut m, &[60]);
     let got = notes(&run(&mut m, &mut rx, 0, 2 * STEP + 1));
-    assert_eq!(got, vec![64, 64], "the key let go leaves the arpeggio");
+    assert_eq!(got, vec![64, 64], "the key let go leaves the pattern");
     up(&mut m, &[64]);
     let mut buf = vec![0.0; 48_000 * 2];
     m.render(&mut buf, 2);
@@ -273,7 +275,56 @@ fn without_hold_it_stops_when_the_keys_are_let_go_and_leaves_nothing_sounding() 
 }
 
 #[test]
-fn the_arpeggio_is_the_same_whatever_the_block_size() {
+fn more_keys_than_fingers_and_hold_switched_off_leave_nothing_playing() {
+    for n in [9u8, 16, 20] {
+        let (mut m, mut rx) = machine();
+        arm(&mut m, arp(|_| {}));
+        let keys: Vec<u8> = (48..48 + n).collect();
+        down(&mut m, &keys);
+        run(&mut m, &mut rx, 0, 2 * STEP);
+        up(&mut m, &keys);
+        run(&mut m, &mut rx, 0, STEP);
+        assert!(!m.sequencer().playing(), "{n} keys down and up");
+        assert!(m.seq_shared().keys().is_empty(), "{n} keys");
+    }
+    let (mut m, mut rx) = machine();
+    arm(&mut m, arp(|a| a.hold = true));
+    down(&mut m, &[60, 64]);
+    up(&mut m, &[64]);
+    run(&mut m, &mut rx, 0, STEP);
+    m.apply(Command::Seq(SeqCmd::Phrase(arp(|_| {}))));
+    assert_eq!(m.seq_shared().keys(), vec![60], "hold off: only the key still down plays on");
+    up(&mut m, &[60]);
+    run(&mut m, &mut rx, 0, STEP);
+    assert!(!m.sequencer().playing());
+}
+
+#[test]
+fn on_midi_clock_it_waits_for_the_first_pulse_and_continues_where_it_stopped() {
+    let (mut m, mut rx) = machine();
+    m.apply(Command::Seq(SeqCmd::Tempo { bpm: 120.0, follows_tape: false, midi_clock: true, metronome: 0.0 }));
+    arm(&mut m, arp(|_| {}));
+    down(&mut m, &[60, 64, 67]);
+    assert!(run(&mut m, &mut rx, 0, STEP).is_empty(), "no clock, no note");
+    let pulses = |m: &mut Machine, rx: &mut Consumer<[u8; 3]>, n: usize| {
+        let mut on = Vec::new();
+        for i in 0..n {
+            m.apply(Command::Seq(SeqCmd::Pulse));
+            on.extend(ons(&run(m, rx, 0, 10)).into_iter().map(|e| (i, e.1)));
+        }
+        on
+    };
+    assert_eq!(pulses(&mut m, &mut rx, 7), vec![(0, 60), (6, 64)], "the first pulse, then every sixth");
+    m.apply(Command::Seq(SeqCmd::ClockStop));
+    assert!(pulses(&mut m, &mut rx, 12).is_empty(), "stopped");
+    m.apply(Command::Seq(SeqCmd::ClockContinue));
+    assert_eq!(pulses(&mut m, &mut rx, 6), vec![(5, 67)], "it goes on with the next note");
+    m.apply(Command::Seq(SeqCmd::ClockStart));
+    assert_eq!(pulses(&mut m, &mut rx, 1), vec![(0, 60)], "start plays from the first");
+}
+
+#[test]
+fn the_arpeggiator_is_the_same_whatever_the_block_size() {
     let render = |block: usize| {
         let (mut m, _rx) = machine();
         m.apply(Command::Seq(SeqCmd::Tempo { bpm: 97.0, follows_tape: false, midi_clock: false, metronome: 0.0 }));

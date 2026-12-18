@@ -164,11 +164,27 @@ Test: `walk_sequencer.rs` `run_a_sequencer_and_record_it_to_tape`. Pictures: `wa
 1. The first press of SEQ lists the four sequencers. Choose the note loop.
 2. Enter eight steps with keys, including a rest.
 3. Hold C4 to play the loop, and add E4 to it.
-4. Press TEMPO. Turn the tempo down, tap TEMPO four times in time, then set it exactly with
+4. Press the blue encoder: each key now plays the next note. Press it again for the tempo, then
+   use SHIFT to rotate the loop and play it backwards.
+5. Press TEMPO. Turn the tempo down, tap TEMPO four times in time, then set it exactly with
    SHIFT and the blue encoder.
-5. Add swing, and switch hold on.
-6. Choose the step grid. Tap steps 1, 5, 9 and 13 on the picture itself, then play the grid.
-7. Press TAPE, arm a track, press PLAY: the sequencer is recorded until STOP.
+6. Add swing, and switch hold on.
+7. Choose the step grid. Tap steps 1, 5, 9 and 13 on the picture itself.
+8. Press SHIFT: move the notes a step later and back, change the order the steps play in, erase
+   a step, and choose where the played section starts. Press SHIFT again and play the grid.
+9. Press TAPE, arm a track, press PLAY: the sequencer is recorded until STOP.
+
+## Hold a chord on the arpeggiator, then latch a drone under it
+
+Test: `walk_key_sequencers.rs` `hold_a_chord_on_the_arpeggiator_then_latch_a_drone_under_it`.
+Pictures: `walk-key-sequencers`.
+
+1. Press SEQ and choose the arpeggiator. Hold C4, E4 and G4: they play one after another.
+2. Turn the pattern to down. Press SHIFT, turn octaves to 2, and press SHIFT again.
+3. Switch hold on and let go of the keys: it plays on. SEQ stops it.
+4. In MENU, choose the note latch. Turn the split up to C4.
+5. Press C4 and let go: it stays on. Keys below the split play as usual.
+6. Press the orange encoder to let go of every latched note.
 
 ## 7. Mix four tracks
 

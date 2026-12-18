@@ -5,6 +5,7 @@
 
 mod common;
 use common::*;
+use egui::Shape;
 use reel_app::host::FakeHost;
 use reel_app::panel::sequencer::{choose, phrase};
 use reel_app::panel::{Action, Control, Skin, Source};
@@ -120,6 +121,35 @@ fn the_arpeggiator_screen_draws_the_steps_of_the_chord_held() {
     assert_eq!(view.keys, vec![60, 64, 67], "the picture knows the chord");
     assert!(view.at.is_some(), "and the note playing");
     check(&mut p, "arp", &plain, &shifted);
+    let dashes = |p: &mut Panel| {
+        let is_dash = |s: &Shape| match s {
+            Shape::LineSegment { points: [a, b], stroke } => a.y == b.y && b.x > a.x && stroke.width == 2.0,
+            _ => false,
+        };
+        shapes_of(p, SIZES[0]).iter().filter(|s| is_dash(s)).count()
+    };
+    let notes = |p: &mut Panel| {
+        let joined = |s: &Shape| match s {
+            Shape::Path(l) if !l.closed && l.stroke.width == 1.0 && l.points.len() > 2 => Some(l.points.len()),
+            _ => None,
+        };
+        shapes_of(p, SIZES[0]).iter().filter_map(joined).collect::<Vec<_>>()
+    };
+    assert_eq!(dashes(&mut p), 3, "ten notes up and down two octaves, a rest drawn after every three");
+    assert_eq!(notes(&mut p), [10], "the line joins every note");
+    p.model.act(Action::Turn { encoder: 2, steps: -2 });
+    press(&mut p.model, Control::Shift);
+    p.model.act(Action::Turn { encoder: 2, steps: 2 });
+    press(&mut p.model, Control::Shift);
+    assert_eq!(phrase(&p.model).arp.gaps, Gaps::Skip(3));
+    assert_eq!(
+        (dashes(&mut p), notes(&mut p)),
+        (0, vec![5]),
+        "up over six, the third passed over: five notes, no rest"
+    );
+    press(&mut p.model, Control::Shift);
+    p.model.act(Action::Turn { encoder: 2, steps: -2 });
+    press(&mut p.model, Control::Shift);
     chord(&mut p, &[0, 4, 7], false);
     play(&mut p, &host, 20_000);
     let coach = reel_app::panel::coach_line(&p.model);
@@ -145,6 +175,12 @@ fn the_note_latch_screen_shows_the_keys_kept_on_and_the_split() {
     let view = reel_app::panel::sequencer::view(&p.model).unwrap();
     assert_eq!(view.keys, vec![60, 64, 67], "hold keeps them after the keys are let go");
     check(&mut p, "latch", &plain, &plain);
+    let lit = |p: &mut Panel| {
+        let ochre = egui::Color32::from_rgb(226, 182, 96);
+        let is_key = |s: &Shape| matches!(s, Shape::Rect(r) if r.fill == ochre && r.rect.height() > 40.0);
+        shapes_of(p, SIZES[0]).iter().filter(|s| is_key(s)).count()
+    };
+    assert_eq!(lit(&mut p), 3, "three keys of the keyboard are lit");
     press(&mut p.model, Control::Encoder(3));
     play(&mut p, &host, 2_000);
     assert!(reel_app::panel::sequencer::view(&p.model).unwrap().keys.is_empty(), "a press on orange clears them");

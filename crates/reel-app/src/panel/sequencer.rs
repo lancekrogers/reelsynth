@@ -378,8 +378,10 @@ pub fn coach(m: &Model) -> Option<String> {
             "Playing: tap steps to change them, keys move it; SEQ stops".into()
         }
         _ if playing(m) => "Playing: keys move it, SEQ stops; SHIFT then SEQ picks another kind".into(),
-        _ if p.kind == SeqKind::Steps => "Tap steps to set or clear them; press a key to play from it".into(),
-        _ => "Press a key to play it from that key; TEMPO sets the speed".into(),
+        _ if p.kind == SeqKind::Steps => {
+            "Tap steps to set or clear them; press a key to play; SHIFT erases and moves them".into()
+        }
+        _ => "Press a key to play it, or the blue encoder to step by hand; SHIFT: rotate, direction".into(),
     })
 }
 

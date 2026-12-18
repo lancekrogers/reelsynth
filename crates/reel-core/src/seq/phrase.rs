@@ -17,7 +17,7 @@ pub const NOTE_VALUES: [(&str, f64); 6] =
 pub const SIXTEENTH: u8 = 3;
 /// Keys the arpeggiator plays from at once.
 pub const ARP_KEYS: usize = 16;
-/// The longest arpeggio: every key over four octaves, up and back down.
+/// The longest arpeggiator pass: every key over four octaves, up and back down.
 pub const ARP_MAX: usize = 2 * ARP_KEYS * 4;
 /// Notes the note latch keeps at once.
 pub const LATCHED: usize = 8;
@@ -138,7 +138,7 @@ impl ArpOrder {
     }
 }
 
-/// Steps left out of the arpeggio: none, a rest on every nth step (the notes wait), or every
+/// Steps the arpeggiator leaves out: none, a rest on every nth step (the notes wait), or every
 /// nth note passed over (the notes go on without it).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Gaps {
@@ -201,7 +201,7 @@ impl Default for Arp {
     }
 }
 
-/// The arpeggio of `keys` (in the order they went down) under `a`, into `out`; its length.
+/// One arpeggiator pass over `keys` (in the order they went down) under `a`, into `out`; its length.
 pub fn arp_notes(keys: &[u8], a: &Arp, out: &mut [u8; ARP_MAX]) -> usize {
     let n = keys.len().min(ARP_KEYS);
     let mut base = [0u8; ARP_KEYS];
@@ -265,6 +265,7 @@ pub struct Phrase {
     pub swing: f32,
     /// Index into `TRIGGERS`.
     pub trigger: u8,
+    /// Where the note loop starts, for its notes and its trigger rhythm.
     pub rotate: u8,
     pub direction: Direction,
     /// Keeps playing after the key is let go.

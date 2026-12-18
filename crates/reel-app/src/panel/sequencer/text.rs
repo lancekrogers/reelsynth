@@ -68,7 +68,7 @@ fn num<T: std::str::FromStr>(t: &str) -> Option<T> {
 
 fn parse_extra(p: &mut Phrase, t: &str) -> Option<()> {
     let parts: Vec<&str> = t.split(';').collect();
-    let [seq, arp, latch] = parts[..] else { return None };
+    let [seq, arp, latch, ..] = parts[..] else { return None };
     let f: Vec<&str> = seq.split(',').collect();
     let [feel, value, manual, start] = f[..] else { return None };
     p.feel_of = kind(feel).filter(|k| k.stores_notes())?;

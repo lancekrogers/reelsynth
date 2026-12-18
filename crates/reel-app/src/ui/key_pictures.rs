@@ -7,7 +7,7 @@ use crate::panel::{Hue, SeqView};
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 use reel_core::seq::{ARP_MAX, ArpOrder, Gaps, PULSES_PER_STEP, arp_notes};
 
-/// Steps of the arpeggio drawn at most.
+/// Arpeggiator steps drawn at most.
 const COLUMNS: usize = 16;
 
 fn note_name(n: u8) -> String {
@@ -44,7 +44,7 @@ fn frame(p: &Painter, r: Rect, unit: f32, hold: bool, left: (&str, Hue), right: 
     body
 }
 
-/// What one column of the arpeggio shows.
+/// What one column of the arpeggiator shows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Column {
     Rest,
@@ -52,7 +52,7 @@ pub enum Column {
     Notes(Vec<u8>, bool),
 }
 
-/// One pass of the arpeggio step by step, as many columns as it takes, up to `COLUMNS`.
+/// One pass of the arpeggiator step by step, as many columns as it takes, up to `COLUMNS`.
 pub fn columns(s: &SeqView) -> Vec<Column> {
     let a = &s.phrase.arp;
     let mut seq = [0u8; ARP_MAX];

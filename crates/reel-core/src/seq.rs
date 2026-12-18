@@ -95,7 +95,7 @@ pub struct Sequencer {
     entry: bool,
     playing: bool,
     latched: bool,
-    held: [u8; 8],
+    held: [u8; ARP_KEYS],
     held_n: usize,
     root: u8,
     velocity: f32,
@@ -122,7 +122,7 @@ pub struct Sequencer {
     /// The arpeggiator's keys, in the order they went down.
     keys: [u8; ARP_KEYS],
     keys_n: usize,
-    /// Notes into the arpeggio played so far, and whether a single pass is over.
+    /// Notes the arpeggiator has played so far, and whether a single pass is over.
     pos: usize,
     once_done: bool,
     /// The latch's keys and the notes they sound.
@@ -157,7 +157,7 @@ impl Sequencer {
             entry: false,
             playing: false,
             latched: false,
-            held: [0; 8],
+            held: [0; ARP_KEYS],
             held_n: 0,
             root: ROOT,
             velocity: 1.0,
@@ -197,7 +197,7 @@ impl Sequencer {
     }
 
     /// At the start of a block: ends a stop left pending by the last key let go, and plays the
-    /// arpeggio's first note, from every key pressed since the last block.
+    /// arpeggiator's first note, from every key pressed since the last block.
     pub fn settle(&mut self, out: &mut impl FnMut(Command)) {
         if std::mem::take(&mut self.stop_pending) {
             self.stop(out);
@@ -237,7 +237,12 @@ impl Sequencer {
         self.phrase = p;
         match p.kind {
             SeqKind::Latch => self.relatch(old.latch, out),
-            SeqKind::Arp if p.arp.trigger != old.arp.trigger => self.once_done = false,
+            SeqKind::Arp => {
+                self.once_done &= p.arp.trigger == old.arp.trigger;
+                if old.arp.hold && !p.arp.hold {
+                    self.drop_keys_let_go();
+                }
+            }
             _ => {}
         }
         let by_hand = p.kind == SeqKind::NoteLoop && p.manual;
@@ -293,7 +298,7 @@ impl Sequencer {
 
     fn first_index(&self) -> usize {
         let n = self.len().max(1);
-        let rot = self.phrase.rotate as usize % n;
+        let rot = if self.phrase.kind == SeqKind::NoteLoop { self.phrase.rotate as usize % n } else { 0 };
         match self.phrase.direction {
             Direction::Reverse => (n - 1 + n - rot) % n,
             _ => rot % n,
