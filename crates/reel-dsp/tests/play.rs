@@ -1,6 +1,6 @@
 use reel_dsp::analysis::{cents, db, max_step, peak, peak_freq, rms};
 use reel_dsp::measure::demo_settings;
-use reel_dsp::{Env, Kind, Params, Play, PlayMode, SR, Synth};
+use reel_dsp::{Env, Kind, Params, Play, PlayMode, SR, Synth, Values};
 
 const SRD: f64 = SR as f64;
 const SINE: Params = [0.0, 0.0, 0.0, 0.0];
@@ -39,7 +39,7 @@ fn run(synth: &mut Synth, secs: f64, acts: &[(f64, Act)]) -> Vec<f32> {
     out
 }
 
-fn synth(kind: Kind, params: Params, env: Env, play: Play) -> Synth {
+fn synth(kind: Kind, params: impl Into<Values>, env: Env, play: Play) -> Synth {
     let mut s = Synth::new(kind, params, env, SR);
     s.set_play(play);
     s
@@ -73,7 +73,7 @@ fn bend_of_two_semitones_measures_two_hundred_cents_on_every_engine() {
     for kind in Kind::MODELLED {
         let s = &demo_settings(kind)[0];
         for (bend, range, want) in [(1.0, 2.0, 200.0), (-1.0, 2.0, -200.0), (0.5, 12.0, 600.0)] {
-            let mut sy = synth(kind, s.params, s.env, Play { bend_range: range, ..Play::default() });
+            let mut sy = synth(kind, s.values(), s.env, Play { bend_range: range, ..Play::default() });
             let x = run(&mut sy, 0.8, &[(0.0, Act::On(69)), (0.1, Act::Bend(bend))]);
             let f = pitch(&x, 0.25, 0.75, hz(69.0 + want / 100.0 - 0.5), hz(69.0 + want / 100.0 + 0.5));
             let c = cents(f, 440.0);
@@ -178,11 +178,11 @@ fn unison_is_about_as_loud_as_one_voice_and_never_clips() {
     for kind in Kind::MODELLED {
         for s in demo_settings(kind) {
             let one = run(
-                &mut synth(kind, s.params, s.env, Play::default()),
+                &mut synth(kind, s.values(), s.env, Play::default()),
                 1.0,
                 &[(0.0, Act::On(60)), (0.7, Act::Off(60))],
             );
-            let mut sy = synth(kind, s.params, s.env, mode(PlayMode::Unison));
+            let mut sy = synth(kind, s.values(), s.env, mode(PlayMode::Unison));
             let all = run(&mut sy, 1.0, &[(0.0, Act::On(60)), (0.7, Act::Off(60))]);
             let d = db(rms(&all) / rms(&one));
             assert!(d.abs() < 2.5, "{} {}: unison {d:.2} dB from one voice", kind.name(), s.label);
@@ -196,7 +196,7 @@ fn every_mode_plays_every_engine() {
     for kind in Kind::MODELLED {
         for s in demo_settings(kind) {
             for m in PlayMode::ALL {
-                let mut sy = synth(kind, s.params, s.env, Play { mode: m, portamento: 0.05, ..Play::default() });
+                let mut sy = synth(kind, s.values(), s.env, Play { mode: m, portamento: 0.05, ..Play::default() });
                 let acts = [
                     (0.0, Act::On(48)),
                     (0.1, Act::On(55)),
@@ -294,7 +294,7 @@ fn bending_below_the_lowest_note_stays_in_tune_at_the_floor() {
 fn bending_above_the_top_note_stays_finite_and_quiet() {
     for kind in Kind::MODELLED {
         for s in demo_settings(kind) {
-            let mut sy = synth(kind, s.params, s.env, Play { bend_range: 24.0, ..Play::default() });
+            let mut sy = synth(kind, s.values(), s.env, Play { bend_range: 24.0, ..Play::default() });
             let x = run(&mut sy, 0.3, &[(0.0, Act::On(127)), (0.1, Act::Bend(1.0))]);
             assert!(
                 x.iter().all(|v| v.is_finite()) && peak(&x) < 0.5,

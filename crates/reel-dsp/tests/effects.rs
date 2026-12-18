@@ -31,6 +31,20 @@ fn peaks(x: &[f32], from: usize, floor: f32) -> Vec<(usize, f32)> {
         .collect()
 }
 
+const KINDS: [FxKind; 11] = [
+    FxKind::Delay,
+    FxKind::Reverb,
+    FxKind::Drive,
+    FxKind::DynamicLowPass,
+    FxKind::Coil,
+    FxKind::Plate,
+    FxKind::DualFilter,
+    FxKind::Codec,
+    FxKind::SidebandDelay,
+    FxKind::Phaser,
+    FxKind::Reducer,
+];
+
 #[test]
 fn delay_echoes_land_at_the_set_time_and_fall_by_the_feedback_each_time() {
     for (time, feedback) in [(0.3f32, 0.5f32), (0.6, 0.8), (0.1, 0.25)] {
@@ -194,7 +208,7 @@ fn resonance_lifts_the_cutoff_and_drive_adds_harmonics() {
 #[test]
 fn no_effect_makes_nan_or_runs_away_at_its_corners() {
     let loud = sine(3000.0, 44_100, 4.0);
-    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive, FxKind::DynamicLowPass, FxKind::Coil] {
+    for kind in KINDS {
         for corner in 0..16u32 {
             let p = [0, 1, 2, 3].map(|b| if corner & (1 << b) != 0 { 1.0 } else { 0.0 });
             for synced in [false, true] {
@@ -223,7 +237,7 @@ fn switching_an_effect_on_or_off_or_moving_the_room_size_does_not_click() {
     let tone = 200.0;
     let amp = 0.5;
     let smooth = amp * std::f32::consts::TAU * tone / SR;
-    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive, FxKind::DynamicLowPass, FxKind::Coil] {
+    for kind in KINDS {
         let mut e = Effects::new(SR);
         let mut x = sine(tone, 44_100, amp);
         let p = [0.5, 0.6, 0.6, 1.0];
@@ -261,4 +275,21 @@ fn tempo_divisions_grow_with_each_detent() {
     assert!(d.windows(2).all(|w| w[1] > w[0]), "{d:?}");
     let b: Vec<f64> = reel_dsp::lfo::SYNC_BEATS.iter().map(|(beats, _)| *beats).collect();
     assert!(b.windows(2).all(|w| w[1] < w[0]), "a modulator's speed rises with each detent: {b:?}");
+}
+
+#[test]
+fn an_effect_faded_in_is_heard_alone_at_either_rate() {
+    for rate in [44_100.0, 48_000.0] {
+        for block in [64, 256] {
+            let mut e = Effects::new(rate);
+            let p = [0.5, 0.5, 0.5, 1.0];
+            for quiet in vec![[0.0; 2]; 64_000].chunks_mut(block) {
+                e.process(Some(FxKind::Coil), p, 120.0, false, quiet);
+            }
+            let mut x = sine(1000.0, 256, 0.5);
+            x.chunks_mut(block).for_each(|c| e.process(Some(FxKind::Coil), p, 120.0, false, c));
+            let dry = x.iter().fold(0.0f32, |m, f| m.max(f[0].abs()));
+            assert!(dry < 5e-5, "{dry:e} of the dry sound at {rate} Hz in blocks of {block}, before the first return");
+        }
+    }
 }

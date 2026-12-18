@@ -23,7 +23,7 @@ pub trait Render: Send + 'static {
 pub struct Voice {
     pub engine: Kind,
     pub params: Params,
-    /// The engine's SHIFT row, where it has one (the synth sampler's).
+    /// The engine's SHIFT row, where it has one.
     pub engine_shifted: Params,
     pub env: Env,
     pub play: Play,
@@ -127,7 +127,7 @@ impl Instrument {
         let voice = Voice {
             engine: Kind::Fm,
             params: crate::sound::default_params(Kind::Fm),
-            engine_shifted: [0.0; 4],
+            engine_shifted: Kind::Fm.starting_shifted(),
             env,
             play: Play::default(),
             effect: Module::off(EffectKind::Delay),
@@ -248,6 +248,7 @@ impl Instrument {
         let was_moving = moves_env(&self.voice.modulator);
         let s = &mut self.synths[next];
         s.params = v.params;
+        s.shifted = v.engine_shifted;
         s.env = v.env;
         if was_moving && !moves_env(&v.modulator) {
             s.set_env_live(v.env);

@@ -138,6 +138,15 @@ fn a_version_one_manifest_still_loads() {
     assert!(m.to_text().contains("version 2"));
 }
 
+/// A tape holds recordings and edits, never an engine or its values.
+#[test]
+fn a_version_two_manifest_is_written_back_byte_for_byte() {
+    let text = "reelsynth tape\nversion 2\nname old\ncapacity 100000\nstyle clean\nreader band-limited\nhead 12.5\n\
+                lifted 300\npart 2 0 300 7 20\nlive\ntrack 1\ntake 0 1000 3 0\ntrack 2\ntrack 3\ntrack 4\n\
+                undo lift\ntrack 1\ntake 0 1000 3 0\ntrack 2\ntake 1000 300 7 20\ntrack 3\ntrack 4\nend\n";
+    assert_eq!(Manifest::parse(text).unwrap().to_text(), text);
+}
+
 #[test]
 fn missing_orphan_and_unfinished_chunks_are_reported_on_load() {
     let dir = TempDir::new("report");

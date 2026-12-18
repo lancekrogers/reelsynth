@@ -8,10 +8,13 @@ mod direct;
 mod draw;
 mod dual_pictures;
 mod fx_pictures;
+mod fx_space_pictures;
+mod fx_tone_pictures;
 #[cfg(not(feature = "release"))]
 mod grid;
 mod input;
 mod key_pictures;
+mod layered_pictures;
 mod layout;
 mod learn;
 mod mix_pictures;

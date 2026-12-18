@@ -1,3 +1,4 @@
+use super::parts::Glide;
 use super::{Smooth, log_scale};
 use crate::Frame;
 
@@ -51,29 +52,6 @@ pub fn coil_tone_hz(tone: f32) -> f32 {
 /// A one-pole low-pass coefficient for `hz`.
 fn pole(hz: f32, rate: f32) -> f32 {
     (-std::f32::consts::TAU * hz / rate).exp()
-}
-
-/// A value that moves to where it is aimed over 50 ms.
-struct Glide {
-    now: Smooth,
-    target: f32,
-}
-
-impl Glide {
-    fn new(rate: f32) -> Self {
-        Glide { now: Smooth::new(0.05, rate), target: 0.0 }
-    }
-
-    fn aim(&mut self, target: f32, at_once: bool) {
-        self.target = target;
-        if at_once {
-            self.now.value = target;
-        }
-    }
-
-    fn next(&mut self) -> f32 {
-        self.now.next(self.target)
-    }
 }
 
 struct Line {
@@ -160,10 +138,10 @@ impl Coil {
         let mut c = Coil {
             rate,
             lines: [Line::new(len), Line::new(len)],
-            depth: Glide::new(rate),
-            travel: Glide::new(rate),
-            feedback: Glide::new(rate),
-            level: Glide::new(rate),
+            depth: Glide::new(0.05, rate),
+            travel: Glide::new(0.05, rate),
+            feedback: Glide::new(0.05, rate),
+            level: Glide::new(0.05, rate),
             fresh: true,
             input: 0.0,
             input_coef: pole(INPUT_CUT_HZ, rate),

@@ -11,7 +11,6 @@ use reel_dsp::sampler::{DrumSlice, FINE_TUNE, SLICE_TUNE, SLICES, SliceMode, sli
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub const SHIFT_NAMES: [&str; 4] = ["direction", "fine tune", "loop fade", "gain"];
 pub const SLICE_NAMES: [&str; 8] = ["pitch", "in", "out", "play mode", "direction", "in fine", "out fine", "level"];
 const DIRECTIONS: [&str; 2] = ["forward", "reverse"];
 const PITCHES: usize = 2 * SLICE_TUNE as usize + 1;

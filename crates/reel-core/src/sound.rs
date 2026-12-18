@@ -1,5 +1,5 @@
 use reel_dsp::sampler::{DrumSlice, SLICES};
-use reel_dsp::{Env, Kind, Params, Play, Synth};
+use reel_dsp::{Env, Kind, Params, Play, Synth, Values};
 
 pub const NAME_LIMIT: usize = 40;
 /// Longest envelope stage in seconds.
@@ -13,16 +13,28 @@ pub enum EffectKind {
     GatedSpace,
     DynamicLowPass,
     CoilReverb,
+    FeedbackPlate,
+    DualFilter,
+    VoiceCodec,
+    SidebandDelay,
+    Phaser,
+    BitReducer,
 }
 
 impl EffectKind {
-    pub const ALL: [EffectKind; 6] = [
+    pub const ALL: [EffectKind; 12] = [
         EffectKind::Delay,
         EffectKind::Reverb,
         EffectKind::LowPassDrive,
         EffectKind::GatedSpace,
         EffectKind::DynamicLowPass,
         EffectKind::CoilReverb,
+        EffectKind::FeedbackPlate,
+        EffectKind::DualFilter,
+        EffectKind::VoiceCodec,
+        EffectKind::SidebandDelay,
+        EffectKind::Phaser,
+        EffectKind::BitReducer,
     ];
 
     pub fn fx(self) -> reel_dsp::fx::FxKind {
@@ -33,6 +45,12 @@ impl EffectKind {
             EffectKind::GatedSpace => reel_dsp::fx::FxKind::Space,
             EffectKind::DynamicLowPass => reel_dsp::fx::FxKind::DynamicLowPass,
             EffectKind::CoilReverb => reel_dsp::fx::FxKind::Coil,
+            EffectKind::FeedbackPlate => reel_dsp::fx::FxKind::Plate,
+            EffectKind::DualFilter => reel_dsp::fx::FxKind::DualFilter,
+            EffectKind::VoiceCodec => reel_dsp::fx::FxKind::Codec,
+            EffectKind::SidebandDelay => reel_dsp::fx::FxKind::SidebandDelay,
+            EffectKind::Phaser => reel_dsp::fx::FxKind::Phaser,
+            EffectKind::BitReducer => reel_dsp::fx::FxKind::Reducer,
         }
     }
 
@@ -45,6 +63,12 @@ impl EffectKind {
             EffectKind::GatedSpace => "gated-space",
             EffectKind::DynamicLowPass => "dynamic-low-pass",
             EffectKind::CoilReverb => "coil-reverb",
+            EffectKind::FeedbackPlate => "feedback-plate",
+            EffectKind::DualFilter => "dual-filter",
+            EffectKind::VoiceCodec => "voice-codec",
+            EffectKind::SidebandDelay => "sideband-delay",
+            EffectKind::Phaser => "phaser",
+            EffectKind::BitReducer => "bit-reducer",
         }
     }
 }
@@ -102,6 +126,12 @@ impl Starting for EffectKind {
             EffectKind::GatedSpace => ([0.6, 0.0, 0.5, 0.4], [0.0; 4]),
             EffectKind::DynamicLowPass => ([0.4, 0.6, 0.4, 0.4], [0.0; 4]),
             EffectKind::CoilReverb => ([0.55, 0.5, 0.45, 0.35], [0.0; 4]),
+            EffectKind::FeedbackPlate => ([0.45, 0.6, 0.55, 0.4], [0.0; 4]),
+            EffectKind::DualFilter => ([0.35, 0.35, 0.45, 0.45], [0.0; 4]),
+            EffectKind::VoiceCodec => ([0.5, 0.45, 0.75, 0.3], [0.0; 4]),
+            EffectKind::SidebandDelay => ([0.3, 0.65, 0.55, 0.85], [0.0; 4]),
+            EffectKind::Phaser => ([0.5, 0.5, 0.4, 0.45], [0.0; 4]),
+            EffectKind::BitReducer => ([0.65, 0.34, 0.625, 0.7], [0.0; 4]),
         }
     }
 }
@@ -130,7 +160,7 @@ pub struct Sound {
     pub name: String,
     pub engine: Kind,
     pub params: Params,
-    /// The synth sampler's SHIFT row: direction, fine tune, loop fade, gain.
+    /// The engine's SHIFT row, named by `Kind::shift_names`.
     pub engine_shifted: Params,
     pub env: Env,
     pub effect: Module<EffectKind>,
@@ -150,7 +180,7 @@ impl Sound {
             name: name.to_string(),
             engine,
             params,
-            engine_shifted: SAMPLER_SHIFTED,
+            engine_shifted: engine.starting_shifted(),
             env,
             effect: Module::off(EffectKind::Delay),
             modulator: Module::off(ModKind::Value),
@@ -176,14 +206,16 @@ impl Sound {
 
     /// A voice pool playing this sound at `sr`.
     pub fn synth(&self, sr: f32) -> Synth {
-        let mut s = Synth::new(self.engine, self.params, self.env, sr);
+        let values = Values { params: self.params, shifted: Some(self.engine_shifted) };
+        let mut s = Synth::new(self.engine, values, self.env, sr);
         s.set_play(self.play);
         s
     }
 
-    /// Replaces the engine and its four values, keeping envelope, effect, modulator and play mode.
+    /// Replaces the engine and its values, SHIFT row included, keeping envelope, effect, modulator
+    /// and play mode.
     pub fn with_engine(&self, engine: Kind) -> Sound {
-        Sound { engine, params: default_params(engine), ..self.clone() }
+        Sound { engine, params: default_params(engine), engine_shifted: engine.starting_shifted(), ..self.clone() }
     }
 
     /// The same sound with every value inside the range a sound file holds: values 0 to 1,
@@ -221,6 +253,8 @@ impl Sound {
             let loop_in = start + (1.0 - start) * 0.5 * rng.unit();
             let loop_out = loop_in + (1.0 - loop_in) * (0.3 + 0.7 * rng.unit());
             s.params = [start, loop_in, loop_out, loop_out.max(1.0 - 0.3 * rng.unit())];
+        } else if s.engine.shift_names().is_some() {
+            s.engine_shifted = std::array::from_fn(|_| rng.unit());
         }
         s
     }
@@ -238,13 +272,12 @@ pub fn default_params(engine: Kind) -> Params {
         Kind::PulsePair => [0.7, 0.6, 0.0, 0.5],
         Kind::Spectral => [0.1, 0.8, 0.0, 0.4],
         Kind::Bits => [0.7, 0.2, 0.5, 0.1],
+        Kind::Layers => [0.4, 0.5, 0.5, 0.1],
+        Kind::Noisy => [0.35, 0.15, 0.3, 0.35],
         Kind::Sampler => [0.0, 0.0, 1.0, 1.0],
         Kind::Drums => [0.5, 0.5, 0.5, 0.5],
     }
 }
-
-/// The synth sampler's SHIFT row at the start: forward, in tune, no loop fade, unity gain.
-pub const SAMPLER_SHIFTED: Params = [0.0, 0.5, 0.0, 0.5];
 
 /// A sound name: control characters become spaces, ends trimmed, at most `NAME_LIMIT` characters.
 pub fn clean_name(name: &str) -> Option<String> {

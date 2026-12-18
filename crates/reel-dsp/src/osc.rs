@@ -3,6 +3,8 @@
 use crate::bits::BitVoice;
 use crate::dual::DualVoice;
 use crate::fm::FmVoice;
+use crate::layers::LayersVoice;
+use crate::noisy::NoisyVoice;
 use crate::phase::PhaseVoice;
 use crate::pulse_pair::PulsePairVoice;
 use crate::shaper::ShaperVoice;
@@ -23,6 +25,8 @@ pub(crate) enum Osc {
     PulsePair(PulsePairVoice),
     Spectral(SpectralVoice),
     Bits(BitVoice),
+    Layers(LayersVoice),
+    Noisy(NoisyVoice),
 }
 
 impl Osc {
@@ -39,11 +43,13 @@ impl Osc {
             Kind::PulsePair => Osc::PulsePair(PulsePairVoice::new(60, &p, sr)),
             Kind::Spectral => Osc::Spectral(SpectralVoice::new(60, &p, sr)),
             Kind::Bits => Osc::Bits(BitVoice::idle(sr)),
+            Kind::Layers => Osc::Layers(LayersVoice::new(60, &p, &p, sr)),
+            Kind::Noisy => Osc::Noisy(NoisyVoice::new(60, &p, sr, 0)),
         }
     }
 
     /// Starts `note` from the beginning, reusing the voice's memory.
-    pub(crate) fn start(&mut self, note: u8, p: &Params, sr: f32, seed: u64) {
+    pub(crate) fn start(&mut self, note: u8, p: &Params, shifted: &Params, sr: f32, seed: u64) {
         match self {
             Osc::Fm(v) => *v = FmVoice::new(note, p, sr),
             Osc::String(v) => v.start(note, p, sr, seed),
@@ -54,6 +60,8 @@ impl Osc {
             Osc::PulsePair(v) => *v = PulsePairVoice::new(note, p, sr),
             Osc::Spectral(v) => *v = SpectralVoice::new(note, p, sr),
             Osc::Bits(v) => v.start(note, p, sr, seed),
+            Osc::Layers(v) => *v = LayersVoice::new(note, p, shifted, sr),
+            Osc::Noisy(v) => *v = NoisyVoice::new(note, p, sr, seed),
         }
     }
 
@@ -64,8 +72,9 @@ impl Osc {
             Osc::Fm(v) => v.retrigger(),
             Osc::Phase(v) => v.retrigger(),
             Osc::Stack(v) => v.retrigger(),
+            Osc::Layers(v) => v.retrigger(),
             Osc::String(v) => v.retrigger(hz, p, seed),
-            Osc::Dual(_) | Osc::Shaper(_) | Osc::PulsePair(_) | Osc::Spectral(_) | Osc::Bits(_) => {}
+            Osc::Dual(_) | Osc::Shaper(_) | Osc::PulsePair(_) | Osc::Spectral(_) | Osc::Bits(_) | Osc::Noisy(_) => {}
         }
     }
 
@@ -85,6 +94,8 @@ impl Osc {
             Osc::PulsePair(v) => v.offset(cycles),
             Osc::Spectral(v) => v.offset(cycles),
             Osc::Bits(v) => v.offset(cycles),
+            Osc::Layers(v) => v.offset(cycles),
+            Osc::Noisy(v) => v.offset(cycles),
             Osc::String(v) => v.offset(cycles),
         }
     }
@@ -100,13 +111,15 @@ impl Osc {
             Osc::PulsePair(v) => v.set_ratio(ratio),
             Osc::Spectral(v) => v.set_ratio(ratio),
             Osc::Bits(v) => v.set_ratio(ratio),
+            Osc::Layers(v) => v.set_ratio(ratio),
+            Osc::Noisy(v) => v.set_ratio(ratio),
             Osc::String(v) => v.retune(note_hz(base as f32) as f64 * ratio),
         }
     }
 
     /// One sample: the middle of the stereo field and its side.
     #[inline]
-    pub(crate) fn tick(&mut self, p: &Params) -> (f32, f32) {
+    pub(crate) fn tick(&mut self, p: &Params, shifted: &Params) -> (f32, f32) {
         match self {
             Osc::Fm(v) => (v.tick(p), 0.0),
             Osc::String(v) => (v.tick(p), 0.0),
@@ -117,6 +130,8 @@ impl Osc {
             Osc::PulsePair(v) => (v.tick(p), 0.0),
             Osc::Spectral(v) => (v.tick(p), 0.0),
             Osc::Bits(v) => (v.tick(p), 0.0),
+            Osc::Layers(v) => (v.tick(p, shifted), 0.0),
+            Osc::Noisy(v) => (v.tick(p), 0.0),
         }
     }
 }
