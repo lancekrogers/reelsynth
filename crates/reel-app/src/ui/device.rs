@@ -79,7 +79,8 @@ fn help_boxes(pen: &mut Pen, l: &Layout, v: &View, help: &[String; 4]) {
             egui::StrokeKind::Inside,
         );
         let body = r.shrink2(vec2(8.0, 6.0));
-        let said = format!("{}: {text}", v.encoders[i].name);
+        let name = &v.encoders[i].name;
+        let said = if name.is_empty() { text.clone() } else { format!("{name}: {text}") };
         pen.text(body, &said, l.unit, TEXT, Align2::LEFT_TOP, 8);
     }
 }
@@ -157,7 +158,8 @@ fn top(pen: &mut Pen, l: &Layout, v: &View, badge: Option<&str>) {
         let colour = if warn { RED } else { Color32::from_rgb(196, 200, 206) };
         pen.text(status, &v.status, u, colour, Align2::LEFT_CENTER, 3);
     } else {
-        pen.text(inner, &v.coach, u * 1.1, TEXT, Align2::LEFT_CENTER, 3);
+        let said = v.coach_for(false, !l.list_keys.is_positive());
+        pen.text(inner, said, u * 1.1, TEXT, Align2::LEFT_CENTER, 3);
     }
     pen.painter.rect_filled(l.readout, CornerRadius::same(8), SCREEN);
     if !l.grid() {

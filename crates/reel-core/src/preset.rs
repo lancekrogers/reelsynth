@@ -7,7 +7,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+mod folders;
 mod keys;
+
+pub use folders::{Folder, Library, held_in, plain_name};
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const EXTENSION: &str = "sound";
@@ -29,7 +32,33 @@ pub enum PresetError {
         reason: String,
     },
     BadName,
+    /// Why a name typed for a folder cannot be one.
+    BadFolderName(String),
+    /// Something of this name is there already.
+    Taken(String),
+    /// A folder still holds this, in words.
+    NotEmpty(String),
     NoSuchSlot(usize),
+}
+
+impl PresetError {
+    /// The reason alone in a few words, without paths, for a line on a small display.
+    pub fn plain(&self) -> String {
+        let PresetError::Io { source, .. } = self else {
+            return match self {
+                PresetError::Unreadable { .. } => "its file cannot be read, and is left as it is".into(),
+                e => e.to_string(),
+            };
+        };
+        match source.kind() {
+            io::ErrorKind::NotFound => "it is no longer there".into(),
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+                "this computer does not allow changes there".into()
+            }
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => "the disk is full".into(),
+            _ => source.to_string(),
+        }
+    }
 }
 
 impl fmt::Display for PresetError {
@@ -40,6 +69,9 @@ impl fmt::Display for PresetError {
                 write!(f, "{} line {line}: {reason}; the file was left as it is", path.display())
             }
             PresetError::BadName => write!(f, "a sound needs a name"),
+            PresetError::BadFolderName(why) => write!(f, "{why}"),
+            PresetError::Taken(name) => write!(f, "there is already one called {name}"),
+            PresetError::NotEmpty(what) => write!(f, "it still holds {what}"),
             PresetError::NoSuchSlot(i) => write!(f, "there is no sound slot {}", i + 1),
         }
     }
@@ -279,7 +311,7 @@ impl Presets {
         for e in rd {
             let path = e.map_err(io_err(format!("listing {}", self.dir.display())))?.path();
             let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
-            if !hidden && path.extension().is_some_and(|x| x == EXTENSION) {
+            if !hidden && path.extension().is_some_and(|x| x == EXTENSION) && !path.is_dir() {
                 out.push(path);
             }
         }

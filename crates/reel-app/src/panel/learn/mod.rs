@@ -230,7 +230,8 @@ pub fn before(m: &mut Model, a: &Action) -> bool {
             true
         }
         Action::Press(c) if m.help && !matches!(c, Control::Help | Control::Shift | Control::Back) => {
-            let (name, job) = super::com::explain(m, c)
+            let (name, job) = super::folders::explain(m, c)
+                .or_else(|| super::com::explain(m, c))
                 .or_else(|| super::sync::explain(m, c))
                 .unwrap_or_else(|| explain::explain(c, m.shift(), m.mode));
             m.status = format!("{name}: what it does is on the display");

@@ -8,6 +8,7 @@ mod device;
 mod direct;
 mod draw;
 mod dual_pictures;
+mod folder_pictures;
 mod fx_pictures;
 mod fx_space_pictures;
 mod fx_tone_pictures;
@@ -42,7 +43,7 @@ pub use layout::{Layout, MIN_TARGET, TypeKey};
 pub use learn::button as learn_button;
 pub use paint::TextLog;
 
-use crate::panel::{Action, Model, View};
+use crate::panel::{Action, Chooser, Model, Overlay, View};
 use egui::Ui;
 
 /// The panel on screen over a model.
@@ -89,11 +90,15 @@ impl Panel {
             _ => Layout::new(screen, self.model.skin()),
         };
         let chooser = match self.model.overlay {
-            Some(crate::panel::Overlay::Choose { .. }) => true,
-            Some(crate::panel::Overlay::Mixdown { .. }) => base.skin != crate::panel::Skin::Studio,
+            Some(Overlay::Choose { .. }) => true,
+            Some(Overlay::Mixdown { .. }) => base.skin != crate::panel::Skin::Studio,
             _ => false,
         };
-        let layout = if chooser { base.for_chooser() } else { base.clone() };
+        let layout = match self.model.overlay {
+            _ if !chooser || self.model.naming.is_some() => base.clone(),
+            Some(Overlay::Choose { what: Chooser::Sound { .. } | Chooser::Kit { .. }, .. }) => base.for_sounds(),
+            _ => base.for_chooser(),
+        };
         let (events, mods, now) = ui.input(|i| (i.events.clone(), i.modifiers, i.time));
         if self.clock {
             self.model.act(Action::Tick(now));

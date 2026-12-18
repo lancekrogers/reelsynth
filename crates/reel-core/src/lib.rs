@@ -22,7 +22,7 @@ mod tape_follow;
 
 pub use instrument::{Command, Instrument, MAX_BLOCK, MOD_BLOCK, Render, Voice};
 pub use machine::Machine;
-pub use preset::{FORMAT_VERSION, PresetError, Presets, Unreadable};
+pub use preset::{FORMAT_VERSION, Folder, Library, PresetError, Presets, Unreadable, held_in, plain_name};
 pub use slots::{Bank, SLOTS, Slot, Sounds};
 pub use sound::{
     EffectKind, HIT_ENV, MAX_TIME, ModKind, Module, NAME_LIMIT, Sound, Starting, clean_name, default_params,

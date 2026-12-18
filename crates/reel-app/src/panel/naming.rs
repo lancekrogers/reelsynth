@@ -17,6 +17,12 @@ pub enum NameTarget {
         mode: Mode,
         slot: usize,
     },
+    /// A folder for sounds about to be made.
+    NewFolder,
+    /// The user's folder the list of sounds shows.
+    Folder,
+    /// The saved sound highlighted in the list.
+    SoundFile,
     /// The name of the file an export writes.
     Export,
     /// A new name for the file the last export wrote.
@@ -37,6 +43,9 @@ impl Naming {
         match self.target {
             NameTarget::Tape => "Name this tape".into(),
             NameTarget::Sound { mode, slot } => format!("Name and save {} sound {}", mode.name(), slot + 1),
+            NameTarget::NewFolder => "Name the new folder".into(),
+            NameTarget::Folder => "Rename this folder".into(),
+            NameTarget::SoundFile => "Rename this saved sound".into(),
             NameTarget::Export => "Name the exported file".into(),
             NameTarget::RenameExport => "Rename the exported file".into(),
         }
@@ -50,6 +59,7 @@ pub fn start(m: &mut Model, target: NameTarget) {
             let bank = if mode == Mode::Drum { &m.sounds.drum } else { &m.sounds.synth };
             bank.slot(slot).sound.name.clone()
         }
+        NameTarget::NewFolder | NameTarget::Folder | NameTarget::SoundFile => super::folders::old_name(m, target),
         NameTarget::Export => m.export.as_ref().map(|d| d.name.clone()).unwrap_or_default(),
         NameTarget::RenameExport => m
             .last_export
@@ -74,8 +84,9 @@ pub fn typed(m: &mut Model, c: char) {
             finish(m, n);
         }
         CANCEL => {
+            let new = n.target == NameTarget::NewFolder;
             m.naming = None;
-            m.status = "Name unchanged".into();
+            m.status = if new { "No folder was made" } else { "Name unchanged" }.into();
         }
         BACKSPACE => {
             n.buf.pop();
@@ -96,6 +107,7 @@ fn finish(m: &mut Model, n: Naming) {
     match n.target {
         NameTarget::Tape => super::browser::finish_name(m, n.buf),
         NameTarget::Sound { mode, slot } => save_named(m, mode, slot, &n.buf),
+        t @ (NameTarget::NewFolder | NameTarget::Folder | NameTarget::SoundFile) => super::folders::named(m, t, &n.buf),
         NameTarget::Export => super::export::named(m, n.buf),
         NameTarget::RenameExport => super::export::rename_last(m, n.buf),
     }
@@ -106,12 +118,12 @@ fn save_named(m: &mut Model, mode: Mode, slot: usize, name: &str) {
         m.status = "A name needs at least one letter; the old name is kept".into();
         return;
     }
-    let Some(dirs) = m.dirs.clone() else {
+    let Some(home) = super::folders::home_of(m, mode, slot, name) else {
         m.status = "Cannot save: no folder for sounds is set".into();
         return;
     };
     let bank = if mode == Mode::Drum { &mut m.sounds.drum } else { &mut m.sounds.synth };
-    let result = Presets::open(&dirs.sounds()).and_then(|p| bank.save(slot, &p, Some(name), Stamp::now_utc()));
+    let result = Presets::open(&home).and_then(|p| bank.save(slot, &p, Some(name), Stamp::now_utc()));
     m.status = match result {
         Ok(_) => format!("Saved {} sound {} as {}", mode.name(), slot + 1, bank.slot(slot).sound.name),
         Err(e) => format!("Cannot save: {e}"),

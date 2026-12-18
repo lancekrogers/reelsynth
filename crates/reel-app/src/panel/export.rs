@@ -267,17 +267,10 @@ pub fn named(m: &mut Model, name: String) {
 
 /// A file name from what was typed: no path separators or characters other systems refuse.
 pub fn clean(name: &str) -> String {
-    let s: String = name
-        .chars()
-        .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { ' ' } else { c })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let s = s.trim_start_matches('.');
+    let s = reel_core::plain_name(name);
     let s = match s.len().checked_sub(4) {
         Some(i) if s.is_char_boundary(i) && s[i..].eq_ignore_ascii_case(".wav") => s[..i].trim_end(),
-        _ => s,
+        _ => s.as_str(),
     };
     s.chars().take(80).collect()
 }
