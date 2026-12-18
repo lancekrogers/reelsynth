@@ -88,6 +88,7 @@ fn chooser_rows(m: &Model, what: Chooser) -> (String, Vec<ListRow>) {
             let rows = super::sequencer::CHOICES.iter().map(|(k, label)| pick(label, *k == kind)).collect();
             ("Sequencer (plays the sound selected)".into(), rows)
         }
+        Chooser::Kit { slot } => super::kits::rows(m, slot),
         Chooser::Sound { slot } => (
             format!("Whole sound for key {}", slot + 1),
             m.choices
@@ -188,13 +189,22 @@ pub fn open_chooser(m: &mut Model, what: Chooser) {
     m.status = format!("Turn the blue encoder or tap a row, then press {confirm} to use it");
 }
 
+/// The list SHIFT and a sound key open: kits by engine in drum mode, whole sounds otherwise.
+pub(super) fn open_sounds(m: &mut Model, slot: usize) {
+    if m.sound_mode == super::types::Mode::Drum {
+        super::kits::open(m, slot);
+    } else {
+        open_chooser(m, Chooser::Sound { slot });
+    }
+}
+
 pub fn confirm_key(what: Chooser) -> String {
     match what {
         Chooser::Engine => "T1".into(),
         Chooser::Effect => "T3".into(),
         Chooser::Modulator => "T4".into(),
         Chooser::Sequencer => "SEQ".into(),
-        Chooser::Sound { slot } => format!("key {}", slot + 1),
+        Chooser::Sound { slot } | Chooser::Kit { slot } => format!("key {}", slot + 1),
     }
 }
 
@@ -230,7 +240,7 @@ pub fn t_confirms(m: &mut Model, i: usize) -> bool {
 
 /// The same sound key again confirms the sound chooser.
 pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
-    if let Some(Overlay::Choose { what: Chooser::Sound { slot }, .. }) = m.overlay
+    if let Some(Overlay::Choose { what: Chooser::Sound { slot } | Chooser::Kit { slot }, .. }) = m.overlay
         && slot == i
     {
         confirm(m);
@@ -253,7 +263,7 @@ pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
         row(m, RowAction::Activate);
     } else if i == 1 && m.mode == super::types::Mode::Tape {
         super::tape_keys::zoom(m);
-    } else if super::sequencer::tap(m, i) || super::sampler::zoom(m, i) {
+    } else if super::sequencer::tap(m, i) || !covered && super::sampler::tap(m, i, shift) {
     } else if !covered && i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
         let mut synced = false;
         m.bank_mut().edit(|s| {
@@ -289,6 +299,9 @@ pub fn turn(m: &mut Model, i: usize, steps: i32) -> bool {
     if m.overlay.is_none() {
         return false;
     }
+    if super::kits::turn(m, i, steps) {
+        return true;
+    }
     match i {
         0 => row(m, RowAction::Move(steps)),
         1 if matches!(m.overlay, Some(Overlay::Settings { .. })) => row(m, RowAction::Change(steps.signum())),
@@ -298,6 +311,9 @@ pub fn turn(m: &mut Model, i: usize, steps: i32) -> bool {
 }
 
 pub fn row(m: &mut Model, action: RowAction) {
+    if super::kits::action(m, action) {
+        return;
+    }
     let Some((_, list)) = rows(m) else {
         m.status = "No list is open".into();
         return;
@@ -381,6 +397,9 @@ fn use_row(m: &mut Model, i: usize, value: bool) {
 
 fn confirm(m: &mut Model) {
     let Some(Overlay::Choose { what, sel }) = m.overlay else { return };
+    if let Chooser::Kit { .. } = what {
+        return super::kits::confirm(m);
+    }
     m.overlay = None;
     let slot = m.bank().selected();
     match what {
@@ -427,6 +446,7 @@ fn confirm(m: &mut Model) {
             m.status = format!("Modulator: {} on; {hear} to hear it", modulator_label(kind));
             m.pages[m.mode.index()] = 3;
         }
+        Chooser::Kit { .. } => {}
         Chooser::Sound { slot } => {
             let Some(c) = m.choices.get(sel).cloned() else { return };
             let Some(sound) = c.sound else { return };

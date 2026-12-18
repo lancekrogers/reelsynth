@@ -50,6 +50,9 @@ pub fn line(m: &Model) -> String {
         if m.mode.has_sounds() && m.page() == 1 && !super::intake::has_tuner(m) {
             return "SHIFT on: encoders set play mode; T1 swaps the engine; SHIFT ends".into();
         }
+        if m.mode.has_sounds() && m.page() == 0 && m.sound().engine == reel_dsp::Kind::Drums {
+            return "SHIFT on: encoders turn the second row; tap pan to stack, fade to flip it; SHIFT ends".into();
+        }
         if m.mode.has_sounds() && m.page() == 0 && m.sound().engine.shift_names().is_some() {
             return "SHIFT on: encoders turn the second row; T1 swaps the engine; SHIFT ends".into();
         }
@@ -68,6 +71,9 @@ pub fn line(m: &Model) -> String {
         return line;
     }
     if let Some(line) = super::sampler::coach(m) {
+        return line;
+    }
+    if let Some(line) = super::two_tone::coach(m) {
         return line;
     }
     if let Some(line) = super::intake::coach(m) {
@@ -152,6 +158,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
         Overlay::Choose { what, .. } => {
             let key = lists::confirm_key(what);
             match what {
+                Chooser::Kit { slot } => super::kits::coach(m, slot),
                 Chooser::Sound { .. } => format!("Tap a sound twice, or highlight it and press {key}; Close shuts it"),
                 _ => format!("Tap a row twice, or turn the blue encoder and press {key}"),
             }

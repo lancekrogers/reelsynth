@@ -91,7 +91,11 @@ pub struct Model {
     pub slice: usize,
     /// A lifted drum slice, for DROP.
     pub clip: Option<reel_dsp::sampler::DrumSlice>,
-    /// The sampler point the picture is zoomed on.
+    pub(super) sent_tones: [Option<reel_dsp::two_tone::Tone>; reel_dsp::sampler::SLICES],
+    /// A lifted sound of one key, for DROP.
+    pub tone_clip: Option<reel_dsp::two_tone::Tone>,
+    pub(super) kits: super::kits::Kits,
+    /// The sampler point the picture is zoomed on; for drums also 0, the pitch turned finely.
     pub zoom: Option<usize>,
     pub sampling: Option<super::sampling::Sampling>,
     pub intake: super::intake::Intake,
@@ -157,6 +161,9 @@ impl Model {
             sent_slices: [None; reel_dsp::sampler::SLICES],
             slice: 0,
             clip: None,
+            sent_tones: [None; reel_dsp::sampler::SLICES],
+            tone_clip: None,
+            kits: Default::default(),
             zoom: None,
             sampling: None,
             intake: Default::default(),
@@ -194,6 +201,11 @@ impl Model {
     /// The sound the keys play.
     pub fn sound(&self) -> &Sound {
         self.bank().sound()
+    }
+
+    /// Which key's values the encoders turn, for an engine that keeps some for each.
+    pub(super) fn editing(&self) -> super::sampler::Editing {
+        super::sampler::Editing { key: self.slice, fine: self.zoom == Some(0) }
     }
 
     /// The MIDI note at the left of the keyboard strip.
@@ -235,6 +247,7 @@ impl Model {
         self.send(cmd);
         super::intake::settle(self);
         super::sampler::sync(self);
+        super::two_tone::sync(self);
     }
 
     pub fn act(&mut self, action: Action) {
@@ -347,6 +360,7 @@ impl Model {
             Control::Menu => lists::toggle_menu(self),
             Control::Back => lists::back(self),
             Control::Lift | Control::Drop if super::sampler::lift_drop(self, c == Control::Lift) => {}
+            Control::Lift | Control::Drop if super::two_tone::lift_drop(self, c == Control::Lift) => {}
             Control::Sample if super::intake::press(self, shift) => {}
             Control::Sample if matches!(self.overlay, Some(Overlay::Files { .. })) => {
                 super::sampling::close(self);
@@ -520,7 +534,7 @@ impl Model {
             return;
         }
         if shift {
-            lists::open_chooser(self, Chooser::Sound { slot: i });
+            lists::open_sounds(self, i);
             return;
         }
         self.overlay = None;
@@ -544,7 +558,7 @@ impl Model {
 
     /// The parameter encoder `i` changes now, or why it changes nothing.
     pub fn encoder_slot(&self, i: usize) -> Slot {
-        let r = screens::row_for(self.mode, self.page(), self.sound(), self.slice);
+        let r = screens::row_for(self.mode, self.page(), self.sound(), self.editing());
         match (r.shifted, self.shift()) {
             (Some(sh), true) => sh[i].clone(),
             _ => r.main[i].clone(),
@@ -593,8 +607,9 @@ impl Model {
             }
             return;
         }
-        let fine = self.shift() && screens::row_for(self.mode, self.page(), self.sound(), self.slice).shifted.is_none()
-            || self.zoom.is_some() && self.page() == 0 && self.sound().engine.samples();
+        let fine = self.shift()
+            && screens::row_for(self.mode, self.page(), self.sound(), self.editing()).shifted.is_none()
+            || super::sampler::zoomed(self);
         if self.shift_held {
             self.shift_used = true;
         }

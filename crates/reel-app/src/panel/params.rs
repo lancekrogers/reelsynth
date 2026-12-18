@@ -21,9 +21,11 @@ pub enum Param {
     ModFine,
     /// The engine's SHIFT row, where it has one.
     EngineShift(usize),
-    /// A value of drum slice `.1`: pitch, in, out, play mode, then the SHIFT row direction, in
-    /// fine, out fine, level.
+    /// A value of drum slice `.1`: pitch, in, out, play mode, then the SHIFT row direction, pan,
+    /// fade, gain; last the fine tune.
     Slice(usize, usize),
+    /// A value of the sound of key `.1`: the first oscillator's four, then the SHIFT row.
+    Tone(usize, usize),
 }
 
 /// How a value is stepped and shown.
@@ -109,6 +111,7 @@ pub fn engine_label(kind: Kind) -> &'static str {
         Kind::Drums => "Drum sampler",
         Kind::InputProcessor => "Input processor",
         Kind::Vocoder => "Channel vocoder",
+        Kind::TwoTone => "Two-tone drums",
     }
 }
 
@@ -129,7 +132,8 @@ impl Param {
             Param::ModShift(i) => super::modulators::shift_name(s.modulator.kind, i.min(3)),
             Param::ModFine => "fine speed",
             Param::EngineShift(i) => s.engine.shift_names().map_or("-", |n| n[i.min(3)]),
-            Param::Slice(f, _) => super::sampler::SLICE_NAMES[f.min(7)],
+            Param::Slice(f, _) => super::sampler::SLICE_NAMES[f.min(8)],
+            Param::Tone(f, _) => super::two_tone::name(s, f),
         }
     }
 
@@ -183,6 +187,7 @@ impl Param {
             Param::ModFine => s.modulator.params[0],
             Param::EngineShift(i) => s.engine_shifted[i],
             Param::Slice(f, k) => super::sampler::slice_get(s, f, k),
+            Param::Tone(f, k) => *super::two_tone::value(&mut s.tones.clone(), f, k),
         }
     }
 
@@ -203,6 +208,7 @@ impl Param {
             Param::ModFine => s.modulator.params[0] = v,
             Param::EngineShift(i) => s.engine_shifted[i] = v,
             Param::Slice(f, k) => super::sampler::slice_put(s, f, k, v),
+            Param::Tone(f, k) => *super::two_tone::value(&mut s.tones, f, k) = v,
         }
     }
 

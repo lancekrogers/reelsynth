@@ -49,7 +49,7 @@ pub(super) fn layers(p: &Painter, r: Rect, params: &Params, shifted: &Params, sh
     strip(p, top, &one, &two, !shift, t, unit, "1");
     strip(p, low, &two, &two, shift, t, unit, "2");
     crossfader(p, slider, fade, if shift { DIM } else { hue(Hue::Blue) });
-    cross_link(p, Rect::from_min_max(top.left_bottom(), low.right_top()), index, t, !shift);
+    cross_link(p, Rect::from_min_max(top.left_bottom(), low.right_top()), index, MAX_INDEX, t, !shift);
     pitch_mark(p, low, second_cents(shifted[0]), if shift { hue(Hue::Blue) } else { DIM });
     filter(p, response, shifted[3], if shift { hue(Hue::Orange) } else { DIM });
 }
@@ -103,9 +103,9 @@ fn crossfader(p: &Painter, r: Rect, fade: f32, col: Color32) {
 }
 
 /// The second layer reaching up into the first: a wave as tall as the cross modulation.
-fn cross_link(p: &Painter, r: Rect, index: f64, t: f32, lit: bool) {
+pub(super) fn cross_link(p: &Painter, r: Rect, index: f64, most: f64, t: f32, lit: bool) {
     let col = if lit { hue(Hue::Orange) } else { DIM };
-    let amount = index / MAX_INDEX;
+    let amount = index / most;
     let r = r.shrink2(vec2(4.0, 2.0));
     let turn = |x: f64| amount * (std::f64::consts::TAU * (8.0 * x - 0.5 * t as f64)).sin();
     let faint = if amount > 0.0 { 1.0 } else { 0.4 };

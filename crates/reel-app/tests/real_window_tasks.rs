@@ -135,7 +135,9 @@ fn every_menu_row_in_every_mode_does_something_you_can_see() {
     m.act(Action::Press(Control::Shift));
     m.act(Action::Press(Control::T(0)));
     m.act(Action::Release(Control::Shift));
-    m.act(Action::Turn { encoder: 0, steps: 100 });
+    m.act(Action::Turn { encoder: 0, steps: -100 });
+    let vocoder = reel_dsp::Kind::ALL.iter().position(|k| *k == reel_dsp::Kind::Vocoder).unwrap();
+    m.act(Action::Turn { encoder: 0, steps: vocoder as i32 });
     m.act(Action::Press(Control::T(0)));
     assert!(m.sound().engine.takes_input(), "{}", m.status);
     let before = observable(&g);

@@ -28,6 +28,7 @@ mod play_pictures;
 pub mod render;
 mod sample_pictures;
 mod seq_pictures;
+mod tone_pictures;
 
 pub use direct::{DirectTouch, MISSES};
 pub use draw::{row_at, row_on_screen};

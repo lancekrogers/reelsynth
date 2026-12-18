@@ -62,6 +62,10 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
                 super::layered_pictures::layers(p, r, &s.params, &s.engine_shifted, shifted, t, unit)
             }
             Kind::Noisy => super::layered_pictures::noisy(p, r, &s.params, t),
+            Kind::TwoTone => {
+                let key = v.key.clone().unwrap_or_default();
+                super::tone_pictures::draw(p, r, &s.tones, &key, v.shift != Light::Off, unit)
+            }
             Kind::Sampler | Kind::Drums | Kind::InputProcessor | Kind::Vocoder => {}
         },
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
