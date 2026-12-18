@@ -565,6 +565,18 @@ impl DrumSampler {
     }
 }
 
+/// What the drum sampler's shaper makes of `buf`, a sound at `rate` frames a second.
+pub fn shape_hit(p: [f32; 4], rate: f32, buf: &mut [Frame]) {
+    let mut s = Shaper::new(rate);
+    s.set(p);
+    s.process(buf);
+}
+
+/// The milliseconds a timing value stands for.
+pub fn shaper_ms(v: f32) -> f32 {
+    2.0 * 25f32.powf(v.clamp(0.0, 1.0))
+}
+
 /// A transient shaper: a fast and a slow level follower tell the onset of a hit from its body;
 /// the onset and the body are raised or lowered separately, then the gain.
 struct Shaper {
@@ -600,7 +612,7 @@ impl Shaper {
         self.attack_db = (p[0].clamp(0.0, 1.0) - 0.5) * 24.0;
         self.gain = db((p[1].clamp(0.0, 1.0) - 0.5) * 24.0);
         self.release_db = (p[2].clamp(0.0, 1.0) - 0.5) * 24.0;
-        let ms = 2.0 * (25f32).powf(p[3].clamp(0.0, 1.0));
+        let ms = shaper_ms(p[3]);
         self.fast_coef = (-1.0 / (0.001 * ms * 0.2 * self.rate)).exp();
         self.slow_coef = (-1.0 / (0.001 * ms * 4.0 * self.rate)).exp();
         self.neutral = self.attack_db == 0.0 && self.release_db == 0.0;

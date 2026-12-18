@@ -137,7 +137,12 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     }
     let foot_h = l.unit * 2.7;
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_h), inner.max);
-    let pic = l.picture();
+    let mut pic = l.picture();
+    let recording = v.wave.is_some() && v.tempo.is_none() && v.seq.is_none();
+    if l.grid() && recording {
+        // The recording's label takes the empty strip under the picture.
+        pic.max.y = inner.bottom();
+    }
     if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
         let top = Rect::from_min_max(pic.min, pos2(pic.right(), l.lanes().top() - 2.0));
         pen.text(head, &t.counter, l.unit, TEXT, Align2::CENTER_CENTER, 1);

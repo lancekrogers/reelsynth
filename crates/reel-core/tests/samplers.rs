@@ -1,6 +1,7 @@
+use reel_core::modulation::Target;
 use reel_core::preset::{parse, to_text};
 use reel_core::samples::sample_link;
-use reel_core::{Command, Instrument, Render, Sound};
+use reel_core::{Command, Instrument, ModKind, Module, Render, Sound};
 use reel_dsp::analysis::rms;
 use reel_dsp::sample::Sample;
 use reel_dsp::sampler::{DrumSlice, FadeEnd, SliceMode};
@@ -182,5 +183,61 @@ fn a_slice_s_mix_is_its_own_line_and_the_old_line_stays_readable_by_older_versio
     ] {
         let (_, reason) = parse(&text.replace("slice-mix 0 -0.5 0.25 attack stacked 2", bad)).unwrap_err();
         assert!(reason.contains(why), "{bad}: {reason}");
+    }
+}
+
+/// One hit of a falling noise-like tone on a drum sampler, half a second long.
+fn struck(s: &Sound, before: &[Command], settle: usize) -> Vec<f32> {
+    let mut i = Instrument::with_sound(RATE, s);
+    let frames = (0..RATE as usize / 2).map(|i| [0.5 * (-(i as f32) / 6_000.0).exp() * (i as f32 * 0.3).cos(); 2]);
+    i.install(Some(Arc::new(Sample::new(frames.collect(), RATE))));
+    before.iter().for_each(|c| i.apply(*c));
+    let mut out = vec![0.0; settle * 2];
+    i.render(&mut out, 2);
+    i.apply(Command::NoteOn { note: 60, velocity: 1.0 });
+    let mut out = vec![0.0; RATE as usize / 2];
+    i.render(&mut out, 2);
+    out
+}
+
+#[test]
+fn every_modulator_moves_each_value_of_the_hit_shaper() {
+    let mut base = sampler(Kind::Drums);
+    base.slices[0] = DrumSlice { start: 0.0, end: 1.0, ..DrumSlice::default() };
+    base.params = [0.7, 0.4, 0.3, 0.4];
+    base.env = Env { attack: 0.002, decay: 0.1, sustain: 1.0, release: 0.1 };
+    let pick = |i: usize, n: usize| (i as f32 + 0.5) / n as f32;
+    let plain = struck(&base, &[], 0);
+    for v in 0..4 {
+        let with = |kind, params: [f32; 4], shifted: [f32; 4]| Sound {
+            modulator: Module { kind, params, shifted, on: true },
+            ..base.clone()
+        };
+        let value = pick(v, 4);
+        let engine = pick(Target::WITH_MAIN.iter().position(|t| *t == Target::Engine).unwrap(), 4);
+        let mut still = base.clone();
+        still.params[v] += 0.2;
+        let want = struck(&still, &[], 0);
+        let apart =
+            |x: &[f32], from: usize| x.iter().zip(&want).skip(from).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+        let hard = with(ModKind::Velocity, [0.6, 0.5, pick(0, 3), value], [0.0; 4]);
+        assert!(apart(&struck(&hard, &[], 0), 0) < 1e-6, "velocity on value {v}");
+        let square = with(ModKind::Value, [0.0, 0.6, pick(0, 3), value], [0.0; 4]);
+        assert!(apart(&struck(&square, &[], 0), 0) < 1e-6, "a held step on value {v}");
+        // The envelope is all the way up after two milliseconds.
+        let follow = with(ModKind::Follower, [pick(1, 3), 0.6, engine, value], [0.0; 4]);
+        let x = struck(&follow, &[], 0);
+        assert!(apart(&x, 12_000) < 2e-3 && x != plain, "a follower on value {v}: {}", apart(&x, 12_000));
+        let midi = with(ModKind::MidiControllers, [value; 4], [engine; 4]);
+        let cc = (still.params[v] * 127.0).round();
+        let mut to = base.clone();
+        to.params[v] = cc / 127.0;
+        let x = struck(&midi, &[Command::Controller { number: 1, value: cc as u8 }], 48_000);
+        let near = x.iter().zip(&struck(&to, &[], 0)).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+        assert!(near < 1e-4, "controller 1 on value {v}: {near}");
+        let chance = with(ModKind::Randomiser, [0.5, 1.0, engine, 0.5], [pick(v + 1, 5), 0.0, 0.0, 0.0]);
+        let x = struck(&chance, &[], 0);
+        assert!(x != plain && x.iter().all(|a| a.is_finite() && a.abs() < 8.0), "chance on value {v}");
+        assert!(struck(&chance, &[], 0) == x, "and the same each time");
     }
 }

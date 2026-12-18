@@ -63,6 +63,7 @@ Made from generated hits.
 | `tone_kit_randomised.wav` | The first kit with each hit's pitch moved a little by chance. Livelier, or only out of tune? | |
 | `slice_pan_and_stack.wav` | One hit four ways, twice: in stereo, stacked in the middle, then stacked on the left and on the right | |
 | `slice_fade_and_direction.wav` | One hit five ways, twice: as recorded, faded out, faded in, backwards, backwards faded in. No clicks at the fades | |
+| `shaper.wav` | Four hits, twice, under each of four settings of the hit shaper: as recorded, sharper and shorter, softer, with a long tail. Is each change clear, and does the long tail swell without pumping? | |
 
 ### Input engines
 

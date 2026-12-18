@@ -1,4 +1,4 @@
-//! MIDI controllers beyond the four encoders: the envelope, effect and modulator of the sound
+//! MIDI controllers beyond the four encoders: the envelope (the drum sampler's hit shaper), effect and modulator of the sound
 //! playing, the master effect, which of synth or drum the keys play, and the four the MIDI
 //! controller modulator listens to.
 
@@ -6,6 +6,7 @@ use super::model::Model;
 use super::params::Param;
 use super::types::Mode;
 use reel_core::{Command, ModKind};
+use reel_dsp::Kind;
 
 /// Controller numbers, each a row of four.
 pub const ENVELOPE_CCS: u8 = 50;
@@ -43,7 +44,13 @@ pub enum Target {
 /// A controller moved to `value` (0 to 127).
 pub fn change(m: &mut Model, controller: u8, value: u8) {
     let v = value.min(127) as f32 / 127.0;
-    match target(controller) {
+    let shaper = m.sound().engine == Kind::Drums && (ENVELOPE_CCS..ENVELOPE_CCS + 4).contains(&controller);
+    let to = if shaper {
+        Some(Target::Sound(Param::Engine((controller - ENVELOPE_CCS) as usize)))
+    } else {
+        target(controller)
+    };
+    match to {
         Some(Target::Sound(p)) => {
             m.bank_mut().edit(|s| p.set_position(s, v));
             let s = m.sound();

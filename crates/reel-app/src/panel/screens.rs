@@ -29,6 +29,9 @@ pub fn row_for(mode: Mode, page: usize, s: &Sound, editing: Editing) -> Row {
     {
         return r;
     }
+    if super::hits::here(mode, page, s) {
+        return super::hits::row(editing);
+    }
     if mode.has_sounds() && page == 0 && s.engine.keyed() {
         return super::two_tone::row(editing);
     }
@@ -130,6 +133,11 @@ fn help(slot: &Slot, r: &Row, i: usize, s: &Sound) -> String {
 }
 
 pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
+    if s.engine == Kind::Drums
+        && let Some(what) = super::hits::describe(p)
+    {
+        return what;
+    }
     match p {
         Param::Engine(i) => match (s.engine, i) {
             (Kind::Fm, 0) => "how much the upper operators bend the lower ones: brighter, harsher",
@@ -179,7 +187,10 @@ pub fn off_note(s: &Sound, p: Param) -> &'static str {
 }
 
 /// The title of a screen.
-pub fn title(mode: Mode, page: usize, s: &Sound, shift: bool) -> String {
+pub fn title(mode: Mode, page: usize, s: &Sound, shift: bool, editing: Editing) -> String {
+    if super::hits::here(mode, page, s) {
+        return super::hits::title(shift, editing).into();
+    }
     match (mode, page) {
         (Mode::Synth | Mode::Drum, 0) => format!("{} engine", engine_label(s.engine)),
         (Mode::Synth | Mode::Drum, 1) if s.engine == Kind::InputProcessor => "Tuner".into(),

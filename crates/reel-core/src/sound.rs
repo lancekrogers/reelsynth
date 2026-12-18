@@ -308,6 +308,26 @@ impl Sound {
     }
 }
 
+/// The envelope of a drum sound whose keys fall by themselves: each hit rings out, its key held or
+/// not.
+pub const HIT_ENV: Env = Env { attack: 0.0, decay: 0.1, sustain: 1.0, release: 2.0 };
+/// The envelope a sound gets on leaving a drum engine when nothing better is known.
+const EVERYDAY_ENV: Env = Env { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.3 };
+
+/// The envelope for a sound changing from engine `from` to `to`, and the one to keep for the way
+/// back. Drums with a sound per key get one that lets them ring; the others get their own again,
+/// unless it was changed meanwhile.
+pub(crate) fn swapped_env(from: Kind, to: Kind, env: Env, kept: Option<Env>) -> (Env, Option<Env>) {
+    let drums = |k: Kind| k.keyed() || k == Kind::Drums;
+    if to.keyed() && !from.keyed() {
+        (HIT_ENV, if drums(from) && env == HIT_ENV { kept } else { Some(env) })
+    } else if drums(from) && !drums(to) && env == HIT_ENV {
+        (kept.unwrap_or(EVERYDAY_ENV), None)
+    } else {
+        (env, kept.filter(|_| drums(to)))
+    }
+}
+
 /// Values an engine starts with when a sound changes to it.
 pub fn default_params(engine: Kind) -> Params {
     match engine {

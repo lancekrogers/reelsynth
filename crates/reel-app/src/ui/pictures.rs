@@ -68,7 +68,12 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
             }
             Kind::Sampler | Kind::Drums | Kind::InputProcessor | Kind::Vocoder => {}
         },
-        (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
+        (_, 1) if v.shift != Light::Off => {
+            // The drum sampler has no glide or bend to show.
+            let used = if s.engine == Kind::Drums { 0.0 } else { 1.0 };
+            play(p, r, s.play.mode, used * s.play.portamento, used * s.play.bend_range, s.play.volume)
+        }
+        (_, 1) if v.shaping => super::hit_pictures::draw(p, r, &s.params),
         (_, 1) => envelope(p, r, v),
         (_, 2) => super::module_pictures::effect(p, r, s, t),
         _ => super::module_pictures::modulator(p, r, s, &v.modulator, t),

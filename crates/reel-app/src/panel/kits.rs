@@ -6,9 +6,9 @@ use super::lists::ListRow;
 use super::model::Model;
 use super::params::engine_label;
 use super::types::{Chooser, Hue, Overlay};
-use reel_core::{Bank, Presets, Sound};
+use reel_core::{Bank, HIT_ENV, Presets, Sound};
+use reel_dsp::Kind;
 use reel_dsp::two_tone::KITS;
-use reel_dsp::{Env, Kind};
 use std::path::PathBuf;
 
 /// Rows above the kits: the engine, and the heading.
@@ -51,8 +51,7 @@ fn ours(sound: Sound) -> Kit {
 
 /// The kits made in code: hits ring out after their key is let go.
 fn starting() -> Vec<Kit> {
-    let env = Env { attack: 0.0, decay: 0.1, sustain: 1.0, release: 2.0 };
-    let new = |name: &str, kind| Sound::new(name, kind, reel_core::default_params(kind), env);
+    let new = |name: &str, kind| Sound::new(name, kind, reel_core::default_params(kind), HIT_ENV);
     let mut out = vec![ours(new("Empty kit", Kind::Drums))];
     out.extend(KITS.map(|(name, tones)| ours(Sound { tones: tones(), ..new(name, Kind::TwoTone) })));
     let banks = [Bank::drum(), Bank::synth()];

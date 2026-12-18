@@ -12,7 +12,7 @@ fn level(files: &[Listen], name: &str, from: f32, to: f32) -> [f64; 2] {
 fn the_drum_files_sound_stay_under_full_scale_and_render_the_same_twice() {
     let a = listen_drums::render();
     let b = listen_drums::render();
-    assert_eq!(a.len(), 7);
+    assert_eq!(a.len(), 8);
     for (x, y) in a.iter().zip(&b) {
         let peak = x.frames.iter().fold(0.0f32, |m, f| m.max(f[0].abs()).max(f[1].abs()));
         assert!(peak > 0.05 && peak < 1.0, "{}: peak {peak}", x.file);
@@ -37,4 +37,11 @@ fn every_key_of_every_kit_is_heard_and_the_slices_do_what_their_names_say() {
     let name = "slice_fade_and_direction.wav";
     let start = |i: usize| level(&files, name, 0.5 * i as f32, 0.5 * i as f32 + 0.02)[0];
     assert!(start(2) < 0.3 * start(0), "faded in: {} {}", start(2), start(0));
+    // The first hit under each setting of the shaper: its first 5 ms, and a tail 60 ms in.
+    let shaped =
+        |i: usize, at: f32, long: f32| level(&files, "shaper.wav", 2.7 * i as f32 + at, 2.7 * i as f32 + at + long)[0];
+    let [start, tail] = [0.0, 0.06].map(|at| [0, 1, 2, 3].map(|i| shaped(i, at, 0.005)));
+    assert!(start[1] / tail[1] > 4.0 * start[0] / tail[0], "sharper: {start:?} {tail:?}");
+    assert!(start[2] < start[0], "softer: {start:?}");
+    assert!(tail[3] / start[3] > 1.5 * tail[0] / start[0], "a longer tail: {start:?} {tail:?}");
 }

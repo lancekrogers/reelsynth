@@ -97,6 +97,8 @@ pub struct Model {
     pub(super) kits: super::kits::Kits,
     /// The sampler point the picture is zoomed on; for drums also 0, the pitch turned finely.
     pub zoom: Option<usize>,
+    /// The drum sampler's second screen shows the envelope a follower hears, not the shaper.
+    pub hit_envelope: bool,
     pub sampling: Option<super::sampling::Sampling>,
     pub intake: super::intake::Intake,
     pub tempo: super::tempo::Tempo,
@@ -165,6 +167,7 @@ impl Model {
             tone_clip: None,
             kits: Default::default(),
             zoom: None,
+            hit_envelope: false,
             sampling: None,
             intake: Default::default(),
             tempo: Default::default(),
@@ -205,7 +208,7 @@ impl Model {
 
     /// Which key's values the encoders turn, for an engine that keeps some for each.
     pub(super) fn editing(&self) -> super::sampler::Editing {
-        super::sampler::Editing { key: self.slice, fine: self.zoom == Some(0) }
+        super::sampler::Editing { key: self.slice, fine: self.zoom == Some(0), envelope: self.hit_envelope }
     }
 
     /// The MIDI note at the left of the keyboard strip.
@@ -480,7 +483,7 @@ impl Model {
                 1 => {
                     self.pages[self.mode.index()] = 1;
                     self.shift_latched = true;
-                    self.status = "Play mode: SHIFT stays latched; tap SHIFT to go back to the envelope".into();
+                    self.status = "Play mode: SHIFT stays latched; tap SHIFT to go back".into();
                 }
                 2 => lists::open_chooser(self, Chooser::Effect),
                 _ => lists::open_chooser(self, Chooser::Modulator),
@@ -488,6 +491,9 @@ impl Model {
             return;
         }
         self.overlay = None;
+        if i == 1 && super::hits::press(self) {
+            return;
+        }
         if self.page() == i {
             match i {
                 2 => self.toggle_module(true),
