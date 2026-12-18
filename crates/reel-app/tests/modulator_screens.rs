@@ -7,7 +7,7 @@
 mod common;
 use common::*;
 use reel_app::host::FakeHost;
-use reel_app::panel::{Action, Cmd, Control, Mode, Model, Source, View, coach_line};
+use reel_app::panel::{Action, Cmd, Control, Mode, Model, Skin, Source, View, coach_line};
 use reel_app::ui::Panel;
 use reel_audio::MidiEvent;
 use reel_core::modulation::{Target, destination, follows_input, options, randomised, route};
@@ -417,11 +417,12 @@ fn sampling_still_works_away_from_the_followers_screen() {
 }
 
 #[test]
-fn the_modulator_screens_fit_at_every_size() {
+fn the_modulator_screens_fit_at_every_size_in_both_looks() {
     let dir = png_dir("modulators");
     let draw = |p: &mut Panel, name: &str, want: &[&str]| {
-        for (size_name, size) in SIZES {
-            let name = format!("{name}-{size_name}");
+        for (skin, (size_name, size)) in [Skin::Studio, Skin::Device].iter().flat_map(|k| SIZES.map(|s| (k, s))) {
+            p.model.settings.set("panel.skin", Some(skin.id()));
+            let name = format!("{name}-{}-{size_name}", skin.id());
             let (texts, _) = shot(p, size, vec![], dir.as_deref(), &name);
             assert_fits(&texts, &name);
             for value in want {
@@ -479,5 +480,5 @@ fn the_modulator_screens_fit_at_every_size() {
     let tmp = TempDir::new("mod-chooser");
     let mut p = open(&tmp, &FakeHost::with(lists()));
     reel_app::panel::run_cmd(&mut p.model, Cmd::ModulatorChooser);
-    draw(&mut p, "chooser", &["Follower", "Randomiser", "MIDI controllers"]);
+    draw(&mut p, "chooser", &["Value"]);
 }

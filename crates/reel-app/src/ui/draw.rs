@@ -192,7 +192,9 @@ fn encoder(pen: &mut Pen, r: Rect, v: &View, i: usize, unit: f32) {
     pen.text(line(y, unit * 1.3), &e.value, unit * 1.05, if e.dead { DIM } else { TEXT }, Align2::CENTER_CENTER, 1);
     y += unit * 1.3;
     if let Some((n, val)) = &e.other {
-        pen.text(line(y, unit * 1.1), &format!("{n} {val}"), unit * 0.8, DIM, Align2::CENTER_CENTER, 1);
+        let (r, both) = (line(y, unit * 1.1), format!("{n} {val}"));
+        let said = if pen.fits(r, &both, 1) { &both } else { n };
+        pen.text(r, said, unit * 0.8, DIM, Align2::CENTER_CENTER, 1);
     }
 }
 
