@@ -161,7 +161,7 @@ mouse, touch and the computer's keys, and reads the tape back afterwards:
 
 Test: `walk_sequencer.rs` `run_a_sequencer_and_record_it_to_tape`. Pictures: `walk-sequencer`.
 
-1. The first press of SEQ lists the two sequencers. Choose the note loop.
+1. The first press of SEQ lists the four sequencers. Choose the note loop.
 2. Enter eight steps with keys, including a rest.
 3. Hold C4 to play the loop, and add E4 to it.
 4. Press TEMPO. Turn the tempo down, tap TEMPO four times in time, then set it exactly with

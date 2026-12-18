@@ -202,7 +202,7 @@ impl Default for Arp {
 }
 
 /// The arpeggio of `keys` (in the order they went down) under `a`, into `out`; its length.
-pub fn arpeggio(keys: &[u8], a: &Arp, out: &mut [u8; ARP_MAX]) -> usize {
+pub fn arp_notes(keys: &[u8], a: &Arp, out: &mut [u8; ARP_MAX]) -> usize {
     let n = keys.len().min(ARP_KEYS);
     let mut base = [0u8; ARP_KEYS];
     base[..n].copy_from_slice(&keys[..n]);

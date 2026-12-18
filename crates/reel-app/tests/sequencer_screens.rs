@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use reel_app::host::FakeHost;
 use reel_app::panel::sequencer::{choose, phrase};
-use reel_app::panel::{Action, Control, Source};
+use reel_app::panel::{Action, Control, Skin, Source};
 use reel_app::ui::Panel;
 use reel_core::seq::{ArpOrder, Gaps, SeqKind};
 
@@ -88,6 +88,7 @@ fn the_note_loop_and_step_grid_screens_name_every_encoder_on_both_rows() {
     p.model.act(Action::Turn { encoder: 2, steps: -6 });
     press(&mut p.model, Control::Shift);
     p.model.act(Action::Turn { encoder: 2, steps: 3 });
+    press(&mut p.model, Control::Shift);
     assert_eq!((phrase(&p.model).start, phrase(&p.model).length), (3, 10), "the section starts at step 4");
     let plain = ["cursor", "swing", "length", "hold"];
     check(&mut p, "step-grid", &plain, &["erase", "move notes", "section", "play mode"]);
@@ -107,6 +108,9 @@ fn the_arpeggiator_screen_draws_the_steps_of_the_chord_held() {
             press(&mut p.model, Control::Shift);
         }
         p.model.act(Action::Turn { encoder, steps });
+        if shift {
+            press(&mut p.model, Control::Shift);
+        }
     }
     let a = phrase(&p.model).arp;
     assert_eq!((a.order, a.hold, a.octaves, a.gaps), (ArpOrder::UpDown, true, 2, Gaps::Rest(4)));
@@ -144,4 +148,42 @@ fn the_note_latch_screen_shows_the_keys_kept_on_and_the_split() {
     press(&mut p.model, Control::Encoder(3));
     play(&mut p, &host, 2_000);
     assert!(reel_app::panel::sequencer::view(&p.model).unwrap().keys.is_empty(), "a press on orange clears them");
+}
+
+/// Every value of every encoder, in both looks, plain, with SHIFT and with help shown.
+#[test]
+fn every_setting_fits_in_both_looks_with_and_without_help() {
+    let tmp = TempDir::new("seq-screens-sweep");
+    let host = FakeHost::with(lists());
+    let mut p = open(&tmp, &host);
+    for skin in [Skin::Studio, p.model.skin()] {
+        p.model.settings.set("panel.skin", Some(skin.id()));
+        for kind in SeqKind::ALL {
+            choose(&mut p.model, kind);
+            for shift in [false, true] {
+                if shift {
+                    press(&mut p.model, Control::Shift);
+                }
+                p.model.act(Action::Turn { encoder: 2, steps: -60 });
+                p.model.act(Action::Turn { encoder: 0, steps: -200 });
+                for k in 0..8 {
+                    for help in [false, true] {
+                        p.model.help = help;
+                        for size in &SIZES[1..] {
+                            let what = format!("{skin:?} {kind:?} shift {shift} help {help} step {k} {size:?}");
+                            let (texts, _) = shot(&mut p, *size, vec![], None, "");
+                            assert_fits(&texts, &what);
+                        }
+                    }
+                    p.model.help = false;
+                    for encoder in 0..4 {
+                        p.model.act(Action::Turn { encoder, steps: 1 });
+                    }
+                }
+                if shift {
+                    press(&mut p.model, Control::Shift);
+                }
+            }
+        }
+    }
 }

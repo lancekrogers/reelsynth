@@ -5,7 +5,7 @@
 use super::paint::{DIM, KEY, TEXT, hue};
 use crate::panel::{Hue, SeqView};
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
-use reel_core::seq::{ARP_MAX, ArpOrder, Gaps, PULSES_PER_STEP, arpeggio};
+use reel_core::seq::{ARP_MAX, ArpOrder, Gaps, PULSES_PER_STEP, arp_notes};
 
 /// Steps of the arpeggio drawn at most.
 const COLUMNS: usize = 16;
@@ -56,7 +56,7 @@ pub enum Column {
 pub fn columns(s: &SeqView) -> Vec<Column> {
     let a = &s.phrase.arp;
     let mut seq = [0u8; ARP_MAX];
-    let n = arpeggio(&s.keys, a, &mut seq);
+    let n = arp_notes(&s.keys, a, &mut seq);
     if n == 0 {
         return Vec::new();
     }

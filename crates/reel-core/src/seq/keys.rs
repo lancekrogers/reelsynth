@@ -2,7 +2,7 @@
 //! loop by hand), are the notes of the arpeggiator, and are kept on by the note latch.
 
 use super::{ARP_KEYS, ARP_MAX};
-use super::{ArpOrder, ArpTrigger, Command, LATCHED, Latch, Ordering, SeqKind, Sequencer, arpeggio};
+use super::{ArpOrder, ArpTrigger, Command, LATCHED, Latch, Ordering, SeqKind, Sequencer, arp_notes};
 
 impl Sequencer {
     /// A key pressed or let go while the sequencer takes the keys.
@@ -39,7 +39,8 @@ impl Sequencer {
         }
     }
 
-    /// Each key pressed plays the next note of the loop from that key until it is let go.
+    /// Each key pressed plays the next note of the loop from that key until it is let go; the
+    /// place in the loop is kept between keys.
     fn manual_key(&mut self, note: u8, down: bool, out: &mut impl FnMut(Command)) {
         if down {
             if !self.playing {
@@ -51,7 +52,6 @@ impl Sequencer {
             self.fire(out);
         } else if self.held_n == 0 {
             self.release_all(out);
-            self.stop_pending = true;
         }
     }
 
@@ -105,7 +105,7 @@ impl Sequencer {
             }
         }
         let mut seq = [0u8; ARP_MAX];
-        let n = arpeggio(&self.keys[..self.keys_n], &a, &mut seq);
+        let n = arp_notes(&self.keys[..self.keys_n], &a, &mut seq);
         if n == 0 {
             return;
         }

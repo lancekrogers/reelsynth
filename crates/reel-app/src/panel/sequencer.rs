@@ -24,6 +24,9 @@ pub struct SeqState {
     pub entry_latched: bool,
     /// The next note entered starts a new sequence.
     fresh: bool,
+    /// The SHIFT now latched was used to turn encoders: the next key plays rather than
+    /// entering notes over the sequence.
+    shift_turned: bool,
     pub cursor: usize,
     pub last_note: Option<u8>,
     pub shared: Option<Arc<SeqShared>>,
@@ -197,6 +200,11 @@ pub fn start_entry(m: &mut Model, shift: bool) -> bool {
     if !(m.seq.on && m.seq.screen && m.overlay.is_none() && shift && phrase(m).kind.stores_notes()) {
         return false;
     }
+    if m.shift_latched && m.seq.shift_turned {
+        m.seq.shift_turned = false;
+        m.shift_latched = false;
+        return false;
+    }
     m.seq.entering = true;
     m.seq.entry_latched = !m.shift_held;
     m.shift_latched = false;
@@ -209,6 +217,7 @@ pub fn start_entry(m: &mut Model, shift: bool) -> bool {
 /// SHIFT let go while entering: entry made while it was held ends, and a tap ends entry
 /// started after a tap. True when SHIFT was taken here.
 pub fn shift_released(m: &mut Model, used: bool) -> bool {
+    m.seq.shift_turned = false;
     if !m.seq.entering || m.seq.entry_latched && used {
         return false;
     }
@@ -341,7 +350,9 @@ pub fn coach(m: &Model) -> Option<String> {
     let p = phrase(m);
     if matches!(p.kind, SeqKind::Arp | SeqKind::Latch) {
         return Some(match p.kind {
-            SeqKind::Arp if m.shift() => "SHIFT on: turn for note length, octaves, gaps and swing".into(),
+            SeqKind::Arp if m.shift() => {
+                "SHIFT on: turn for note length, octaves, gaps and swing; SHIFT again goes back".into()
+            }
             _ => controls::keys_line(&m.seq, p),
         });
     }
@@ -351,9 +362,11 @@ pub fn coach(m: &Model) -> Option<String> {
         }
         _ if m.seq.entering => "Play keys to put notes at the cursor; OCT + moves on, OCT - empties".into(),
         _ if m.shift() && p.kind == SeqKind::NoteLoop => {
-            "SHIFT on: play keys to enter notes (OCT + a rest), or turn rotate and direction".into()
+            "SHIFT on: play keys to enter notes, or turn rotate and direction; SHIFT again goes back".into()
         }
-        _ if m.shift() => "SHIFT on: play keys to set steps, or turn to erase, move or reorder them".into(),
+        _ if m.shift() => {
+            "SHIFT on: play keys to set steps, or turn to erase or move them; SHIFT again goes back".into()
+        }
         _ if !p.has_notes() && p.kind == SeqKind::Steps => {
             "Tap the grid to set steps, or hold SHIFT and play keys; SEQ turns it off".into()
         }

@@ -240,7 +240,8 @@ impl Sequencer {
             SeqKind::Arp if p.arp.trigger != old.arp.trigger => self.once_done = false,
             _ => {}
         }
-        if !p.holds() && !self.latched && self.held_n == 0 && self.playing {
+        let by_hand = p.kind == SeqKind::NoteLoop && p.manual;
+        if !p.holds() && !self.latched && self.held_n == 0 && self.playing && !by_hand {
             self.stop(out);
         }
     }

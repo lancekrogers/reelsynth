@@ -1,7 +1,9 @@
 //! The arpeggiator, the note latch, and the note loop's note value and manual mode and the
 //! grid's played section: every note on and off asserted on its frame at 120 BPM.
 
-use reel_core::seq::{ARP_MAX, Arp, ArpOrder, ArpTrigger, Gaps, Latch, NOTE_VALUES, Phrase, SeqCmd, SeqKind, arpeggio};
+use reel_core::seq::{
+    ARP_MAX, Arp, ArpOrder, ArpTrigger, Gaps, Latch, NOTE_VALUES, Phrase, SeqCmd, SeqKind, arp_notes,
+};
 use reel_core::{Command, Machine, Render, Sounds};
 use reel_tape::live::{LiveConfig, link};
 use rtrb::{Consumer, RingBuffer};
@@ -111,7 +113,7 @@ fn the_order_and_octaves_shape_the_arpeggio() {
     let seq = |keys: &[u8], order: ArpOrder, octaves: u8| {
         let mut out = [0u8; ARP_MAX];
         let a = Arp { order, octaves, ..Arp::default() };
-        let n = arpeggio(keys, &a, &mut out);
+        let n = arp_notes(keys, &a, &mut out);
         out[..n].to_vec()
     };
     let keys = [64, 60, 67];
@@ -369,6 +371,12 @@ fn in_manual_mode_each_key_plays_the_next_note_from_that_key() {
     assert_eq!(a, vec![(0, 60, true)], "the note lasts while the key is held");
     assert_eq!(b, vec![(0, 60, false), (0, 66, true)], "D4 plays the second note a step up");
     assert_eq!(c, vec![(0, 66, false)]);
+    run(&mut m, &mut rx, 0, 2 * STEP);
+    down(&mut m, &[60]);
+    assert_eq!(run(&mut m, &mut rx, 0, 1), vec![(0, 67, true)], "after a pause it goes on with the third");
+    up(&mut m, &[60]);
+    down(&mut m, &[60]);
+    assert_eq!(run(&mut m, &mut rx, 0, 1), vec![(0, 67, false), (0, 60, true)], "then round to the first");
 }
 
 #[test]

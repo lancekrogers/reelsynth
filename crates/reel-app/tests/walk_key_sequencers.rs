@@ -77,6 +77,7 @@ fn hold_a_chord_on_the_arpeggiator_then_latch_a_drone_under_it() {
     assert!(w.shows("octaves") && w.shows("gaps"), "SHIFT shows the other row: {}", w.coach());
     w.step("octaves", "octaves", Press::Encoder(1, 1));
     assert_eq!(phrase(&w.p.model).arp.octaves, 2);
+    w.step("shift-back", "SHIFT again goes back", Press::Control(Control::Shift));
     notes_sent(&w);
     pull(&mut w, 0.8);
     let two = notes_sent(&w);

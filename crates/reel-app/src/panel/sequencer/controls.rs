@@ -13,6 +13,8 @@ use reel_core::seq::{
 const STATES: [&str; 2] = ["off", "on"];
 /// Semitones the latched notes move up or down.
 const TRANSPOSE: i32 = 24;
+/// Letters of the other row's name and value that fit under an encoder on the narrowest panel.
+const OTHER_ROOM: usize = 14;
 
 fn trigger_name(t: u8) -> String {
     match TRIGGERS[t as usize % TRIGGERS.len()] {
@@ -252,7 +254,8 @@ pub fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
     let (mut now, other) = if shift { (shifted, plain) } else { (plain, shifted) };
     for (x, o) in now.iter_mut().zip(other) {
         if !o.dead {
-            x.other = Some((o.name, o.value));
+            let room = o.name.len() + o.value.len() <= OTHER_ROOM;
+            x.other = Some((o.name, if room { o.value } else { String::new() }));
         }
     }
     Some(now)
@@ -260,6 +263,7 @@ pub fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
 
 /// A turn on the sequencer screen.
 pub fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
+    m.seq.shift_turned = shift;
     let d = steps.signum();
     let cursor = m.seq.cursor;
     match phrase(m).kind {

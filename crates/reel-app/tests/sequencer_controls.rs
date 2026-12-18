@@ -102,6 +102,35 @@ fn the_note_loop_steps_by_hand_and_keeps_its_rotate_and_direction_on_shift() {
 }
 
 #[test]
+fn a_key_after_a_tapped_shift_and_a_turn_plays_and_never_wipes_the_loop() {
+    let tmp = TempDir::new("seq-shift-turn-key");
+    let mut p = open(&tmp, &FakeHost::with(lists()));
+    let m = &mut p.model;
+    let key = |m: &mut Model, key: i32| {
+        m.act(Action::KeyDown { key, source: reel_app::panel::Source::Mouse, position: None });
+        m.act(Action::KeyUp { source: reel_app::panel::Source::Mouse });
+    };
+    choose(m, SeqKind::NoteLoop);
+    press(m, Control::Shift);
+    for k in [0, 4, 7] {
+        key(m, k);
+    }
+    press(m, Control::Shift);
+    assert_eq!(phrase(m).count, 3);
+    press(m, Control::Shift);
+    for _ in 0..3 {
+        turn(m, 2, 1);
+    }
+    assert_eq!((phrase(m).rotate, phrase(m).trigger), (3, 0), "every detent of the drag is the SHIFT row's");
+    key(m, 5);
+    assert!(!m.seq.entering && !m.shift_latched, "the key plays the loop");
+    assert_eq!(phrase(m).count, 3, "and the loop is whole");
+    press(m, Control::Shift);
+    key(m, 5);
+    assert_eq!(phrase(m).count, 1, "a tap on SHIFT straight before a key still enters a new loop");
+}
+
+#[test]
 fn a_press_on_the_orange_encoder_clears_the_latch_only_there() {
     let tmp = TempDir::new("seq-latch-clear");
     let host = FakeHost::with(lists());
