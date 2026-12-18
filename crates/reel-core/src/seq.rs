@@ -23,6 +23,8 @@ const GATE: f64 = 0.5;
 pub struct SeqShared {
     /// The note or step playing (the note itself for the arpeggiator), or -1.
     pub at: AtomicI32,
+    /// Which note of its pass the arpeggiator is playing, counted from 0, or -1.
+    pub place: AtomicI32,
     pub playing: AtomicBool,
     /// The tempo in use, as `f64` bits (it follows MIDI clock and the tape when asked to).
     pub bpm: AtomicU64,
@@ -37,6 +39,7 @@ impl SeqShared {
     pub fn new() -> Arc<SeqShared> {
         let s = SeqShared::default();
         s.at.store(-1, Ordering::Relaxed);
+        s.place.store(-1, Ordering::Relaxed);
         s.bpm.store(120f64.to_bits(), Ordering::Relaxed);
         Arc::new(s)
     }
@@ -47,6 +50,10 @@ impl SeqShared {
 
     pub fn at(&self) -> Option<usize> {
         usize::try_from(self.at.load(Ordering::Relaxed)).ok()
+    }
+
+    pub fn place(&self) -> Option<usize> {
+        usize::try_from(self.place.load(Ordering::Relaxed)).ok()
     }
 
     /// The keys the arpeggiator or the latch holds.
@@ -334,6 +341,7 @@ impl Sequencer {
         self.publish_keys();
         if let Some(s) = &self.shared {
             s.at.store(-1, Ordering::Relaxed);
+            s.place.store(-1, Ordering::Relaxed);
             s.playing.store(false, Ordering::Relaxed);
         }
     }

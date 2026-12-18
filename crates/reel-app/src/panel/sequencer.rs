@@ -411,6 +411,8 @@ pub struct SeqView {
     pub cells: Vec<String>,
     /// The step or note loop index playing; the note playing for the arpeggiator.
     pub at: Option<usize>,
+    /// Which note of its pass the arpeggiator is playing.
+    pub place: Option<usize>,
     pub cursor: Option<usize>,
     pub length: usize,
     /// How it plays, and the keys the arpeggiator plays from or the latch keeps on.
@@ -436,8 +438,9 @@ pub fn view(m: &Model) -> Option<SeqView> {
         SeqKind::Arp | SeqKind::Latch => (Vec::new(), None, 0),
     };
     let at = m.seq.shared.as_ref().and_then(|s| s.at()).filter(|_| playing(m));
+    let place = m.seq.shared.as_ref().and_then(|s| s.place()).filter(|_| playing(m));
     let keys = m.seq.shared.as_ref().map_or_else(Vec::new, |s| s.keys());
-    Some(SeqView { kind: Some(p.kind), cells, at, cursor, length, phrase: *p, keys })
+    Some(SeqView { kind: Some(p.kind), cells, at, place, cursor, length, phrase: *p, keys })
 }
 
 /// The sequences as settings text: kind, notes, steps and how they play.

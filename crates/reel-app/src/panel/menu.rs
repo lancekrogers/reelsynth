@@ -302,7 +302,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::OctaveUp => press(m, Control::OctaveUp),
         Cmd::ShiftLatch => {
             m.shift_latched = true;
-            m.status = "SHIFT latched for the next control".into();
+            m.status = super::coach::shift_status(m).into();
         }
         Cmd::EngineChooser => shifted(m, Control::T(0)),
         Cmd::PlayModeRow => shifted(m, Control::T(1)),

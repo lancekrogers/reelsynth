@@ -146,7 +146,7 @@ fn step_grid(p: &Phrase, cursor: usize) -> (Row, Row) {
     let section = e(
         2,
         "section",
-        format!("from step {}", p.start + 1),
+        format!("step {}", p.start + 1),
         share(p.start as usize, STEPS),
         "which steps play: where the played section starts",
     );

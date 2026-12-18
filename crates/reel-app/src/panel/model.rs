@@ -370,7 +370,7 @@ impl Model {
                 if !self.shift_used {
                     self.shift_latched = !self.latched_at_press;
                     self.status = if self.shift_latched {
-                        "SHIFT latched for the next control".into()
+                        super::coach::shift_status(self).into()
                     } else {
                         "SHIFT released".into()
                     };

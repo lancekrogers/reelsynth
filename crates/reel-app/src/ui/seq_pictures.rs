@@ -33,9 +33,15 @@ pub fn cell_at(r: Rect, p: Pos2) -> Option<usize> {
     cells(r, STEPS).position(|c| c.expand(2.0).contains(p))
 }
 
+/// Where the orange line that says the notes are held goes: under the title, whose letters
+/// reach a little into the picture.
+pub fn hold_y(r: Rect, unit: f32) -> f32 {
+    r.top() + unit * 0.3 + 2.0
+}
+
 pub fn draw(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     if s.phrase.hold && s.phrase.kind.stores_notes() {
-        let y = r.top() + 2.0;
+        let y = hold_y(r, unit);
         p.line_segment([pos2(r.left() + 6.0, y), pos2(r.right() - 6.0, y)], Stroke::new(2.5, hue(Hue::Orange)));
     }
     match s.kind {

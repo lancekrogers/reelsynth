@@ -150,6 +150,9 @@ impl Sequencer {
                 note
             }
         };
+        if let Some(s) = &self.shared {
+            s.place.store((self.pos % cycle) as i32, Ordering::Relaxed);
+        }
         self.pos += 1;
         self.show(shown as i32);
     }

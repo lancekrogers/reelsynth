@@ -223,3 +223,124 @@ fn every_setting_fits_in_both_looks_with_and_without_help() {
         }
     }
 }
+
+#[test]
+fn only_the_note_playing_lights_where_a_pass_plays_it_twice() {
+    let tmp = TempDir::new("seq-screens-lit");
+    let host = FakeHost::with(lists());
+    let mut p = open(&tmp, &host);
+    choose(&mut p.model, SeqKind::Arp);
+    p.model.act(Action::Turn { encoder: 2, steps: 2 });
+    chord(&mut p, &[0, 4, 7], true);
+    let lit = |p: &mut Panel| {
+        let white = egui::Color32::from_rgb(232, 234, 238);
+        let l = { shot(p, SIZES[0], vec![], None, "").1.picture().expand(4.0) };
+        let mut at: Vec<f32> = shapes_of(p, SIZES[0])
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Rect(r) if r.fill == white && l.contains_rect(r.rect) => Some(r.rect.left()),
+                _ => None,
+            })
+            .collect();
+        at.dedup();
+        at
+    };
+    let mut seen = Vec::new();
+    play(&mut p, &host, 1_000);
+    for step in 0..8 {
+        let at = lit(&mut p);
+        assert_eq!(at.len(), 1, "step {step}: one bar of C E G E is lit");
+        seen.push(at[0]);
+        play(&mut p, &host, 6_000);
+    }
+    assert!(seen[..4].windows(2).all(|w| w[0] < w[1]), "left to right, the second E apart from the first: {seen:?}");
+    assert_eq!(seen[..4], seen[4..], "and round again");
+}
+
+#[test]
+fn the_hold_line_stays_clear_of_the_title() {
+    let tmp = TempDir::new("seq-screens-hold");
+    let host = FakeHost::with(lists());
+    let mut p = open(&tmp, &host);
+    for kind in SeqKind::ALL {
+        choose(&mut p.model, kind);
+        press(&mut p.model, Control::Shift);
+        let shifted = reel_app::panel::View::of(&p.model).encoders[3].name == "hold";
+        if !shifted {
+            press(&mut p.model, Control::Shift);
+        }
+        p.model.act(Action::Turn { encoder: 3, steps: 1 });
+        if shifted {
+            press(&mut p.model, Control::Shift);
+        }
+        if !phrase(&p.model).holds() {
+            continue;
+        }
+        let title = reel_app::panel::View::of(&p.model).title;
+        for size in SIZES {
+            let shapes = shapes_of(&mut p, size);
+            let text = texts_in(&shapes).into_iter().find(|t| t.0 == title).expect("the title").1;
+            let is_line = |s: &&Shape| matches!(s, Shape::LineSegment { points: [a, b], stroke } if a.y == b.y && stroke.width == 2.5 && stroke.color == HUES[3]);
+            let Some(line) = shapes.iter().find(is_line) else { continue };
+            let top = line.visual_bounding_rect().top();
+            assert!(top > text.bottom(), "{kind:?} {size:?}: the line at {top}, the title down to {}", text.bottom());
+        }
+    }
+}
+
+#[test]
+fn the_section_stays_on_one_row_at_every_start() {
+    let tmp = TempDir::new("seq-screens-section");
+    let mut p = open(&tmp, &FakeHost::with(lists()));
+    choose(&mut p.model, SeqKind::Steps);
+    press(&mut p.model, Control::Shift);
+    for start in 1..=16 {
+        for size in SIZES {
+            let (texts, _) = shot(&mut p, size, vec![], None, "");
+            let t = texts.iter().find(|t| t.text.starts_with("section step")).expect("the label");
+            assert!(t.height < 1.6 * t.size, "{size:?}, step {start}: {t:?}");
+        }
+        p.model.act(Action::Turn { encoder: 2, steps: 1 });
+    }
+}
+
+#[test]
+fn a_tap_on_shift_says_what_it_does_on_the_screen_shown() {
+    let tmp = TempDir::new("seq-shift-says");
+    let host = FakeHost::with(lists());
+    let mut p = open(&tmp, &host);
+    let keeps = |p: &mut Panel, what: &str| {
+        press(&mut p.model, Control::Shift);
+        let said = p.model.status.clone();
+        let next_only = said.contains("next control only");
+        assert!(next_only || said.contains("stays on while you turn"), "{what}: {said}");
+        for size in SIZES {
+            assert_fits(&shot(p, size, vec![], None, "").0, what);
+        }
+        p.model.act(Action::Turn { encoder: 3, steps: 1 });
+        assert_eq!(p.model.shift_latched, !next_only, "{what}: it says {said:?}");
+        if p.model.shift_latched {
+            press(&mut p.model, Control::Shift);
+        }
+        !next_only
+    };
+    assert!(keeps(&mut p, "an engine with one row"));
+    for kind in SeqKind::ALL {
+        choose(&mut p.model, kind);
+        assert!(keeps(&mut p, "a sequencer"));
+    }
+    press(&mut p.model, Control::Tempo);
+    assert!(!keeps(&mut p, "the tempo"));
+    press(&mut p.model, Control::Back);
+    press(&mut p.model, Control::Mode(reel_app::panel::Mode::Tape));
+    assert!(!keeps(&mut p, "the tape"));
+    press(&mut p.model, Control::Mode(reel_app::panel::Mode::Mixer));
+    for (page, stays) in [(0, true), (1, false), (2, false), (3, true)] {
+        if page > 0 {
+            press(&mut p.model, Control::T(page));
+        }
+        assert_eq!(keeps(&mut p, "a mixer page"), stays, "mixer page {page}");
+    }
+    let mut p = with_engine(&tmp, &host, reel_dsp::Kind::Layers);
+    assert!(keeps(&mut p, "an engine with two rows"));
+}
