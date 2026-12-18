@@ -132,6 +132,7 @@ pub fn set_on(m: &mut Model, on: bool) {
 pub fn attach(m: &mut Model) {
     m.seq.shared = m.host.seq_shared();
     super::tempo::send(m);
+    super::sync::send(m);
     super::mixer::send(m);
     send_phrase(m);
     let (on, entering) = (m.seq.on, m.seq.entering);

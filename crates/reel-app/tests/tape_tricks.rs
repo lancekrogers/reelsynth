@@ -360,7 +360,7 @@ fn markers_wait_for_a_recording_and_the_loop_still_moves_by_its_length() {
     b.pull(0.05);
     assert_eq!(b.m.tape.live.loop_in.unwrap(), a.1, "{}", b.m.status);
     b.press(Control::Sound(2));
-    b.m.tempo.midi_clock = true;
+    b.m.tempo.sync = reel_app::panel::Sync::Midi;
     b.shifted(Control::OctaveUp);
     assert!(b.m.status.contains("MIDI clock"), "{}", b.m.status);
 }

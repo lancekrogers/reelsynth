@@ -48,6 +48,8 @@ pub enum Cmd {
     ClearMemory(usize),
     SeqChooser,
     Tempo,
+    /// Click sync off, while it is on.
+    ClickOff,
     Sample,
     /// The sound input of an engine that works on it.
     Input,
@@ -199,7 +201,10 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         Cmd::SeqChooser,
         row("Sequencer: note loop, grid, arpeggiator and others", "SHIFT then SEQ, or Shift+F11"),
     ));
-    out.push((Cmd::Tempo, row("Tempo, tap tempo and metronome", "TEMPO, or F10")));
+    out.push((Cmd::Tempo, row("Tempo, sync, nudge and metronome", "TEMPO, or F10")));
+    if m.tempo.click() {
+        out.push((Cmd::ClickOff, row("Leave click sync: sound on both sides again", "TEMPO, then a tap on sync")));
+    }
     if m.sound().engine.takes_input() {
         out.push((Cmd::Input, row("Sound input: choose it, turn it on", "SAMPLE, or F9")));
         out.push((Cmd::Sample, row("Make this sound a sampler and sample into it", "MENU only")));
@@ -308,6 +313,10 @@ fn row(label: &str, detail: &str) -> ListRow {
 /// Does what a MENU entry says, by the same presses a hand would make.
 pub fn run(m: &mut Model, cmd: Cmd) {
     m.overlay = None;
+    let arrows = [Cmd::OctaveDown, Cmd::OctaveUp, Cmd::Rewind, Cmd::Forward, Cmd::MoveLoop];
+    if arrows.contains(&cmd) || matches!(cmd, Cmd::MarkerBack | Cmd::MarkerOn) {
+        m.tempo.screen = false;
+    }
     let press = |m: &mut Model, c: Control| {
         m.act(Action::Press(c));
         m.act(Action::Release(c));
@@ -362,6 +371,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::Randomise => lists::randomise(m),
         Cmd::SeqChooser => lists::open_chooser(m, super::types::Chooser::Sequencer),
         Cmd::Tempo => super::tempo::press(m),
+        Cmd::ClickOff => super::sync::leave(m),
         Cmd::Sample => super::sampling::open(m, 0),
         Cmd::Input => super::intake::open_screen(m),
         Cmd::Help => press(m, Control::Help),

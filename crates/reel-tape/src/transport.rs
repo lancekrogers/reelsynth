@@ -1,3 +1,4 @@
+use crate::bend::Bend;
 use crate::chop::{Beat, Chop};
 use crate::deck::Deck;
 use crate::interp::Interp;
@@ -170,6 +171,7 @@ pub struct Transport {
     motion: f64,
     wind: f64,
     scrub: f64,
+    bend: Bend,
     glide: f64,
     scrub_coef: f64,
     armed: Option<(usize, bool)>,
@@ -227,6 +229,7 @@ impl Transport {
             motion: 0.0,
             wind: 0.0,
             scrub: 0.0,
+            bend: Bend::default(),
             glide: glide_coef(rate),
             scrub_coef: 1.0 - (-1.0 / (SCRUB_TIME * rate)).exp(),
             armed: None,
@@ -275,6 +278,17 @@ impl Transport {
 
     pub fn head(&self) -> f64 {
         self.head
+    }
+
+    pub fn recording(&self) -> bool {
+        self.recording.is_some()
+    }
+
+    /// Runs the playing tape on by `frames` (back when negative), a little fast or slow on the way.
+    pub fn nudge(&mut self, frames: f64) {
+        if self.state == PLAYING && self.recording.is_none() {
+            self.bend.add(frames);
+        }
     }
 
     /// Where the head was at each frame of the last `process` and how far it moved from there,
@@ -505,6 +519,7 @@ impl Transport {
         self.track = track;
         self.wind = 0.0;
         self.rec.limit(0, self.deck.capacity.max(0));
+        self.bend.clear();
         self.rec.start(self.head);
         self.peak = 0.0;
         self.taking_heard = self.heard;
@@ -542,7 +557,8 @@ impl Transport {
         let step = (self.scrub.abs() * self.scrub_coef).clamp(MIN_SCRUB * self.ratio, MAX_SCRUB * self.ratio);
         let s = self.scrub.signum() * step.min(self.scrub.abs());
         self.scrub -= s;
-        self.motion * self.ratio + s
+        let moved = self.motion * self.ratio;
+        moved + s + self.bend.next(moved)
     }
 
     /// Where the next loop wrap or tape end falls in frames `from..n`: the frame after it

@@ -348,6 +348,9 @@ impl Model {
                 tape_keys::trick(self, i.min(7), shift)
             }
             Control::Sound(i) => self.sound_key_down(i.min(7), shift),
+            Control::OctaveDown | Control::OctaveUp if self.tempo.screen && self.overlay.is_none() => {
+                super::sync::nudge(self, if c == Control::OctaveUp { 1 } else { -1 }, shift)
+            }
             Control::OctaveDown | Control::OctaveUp if super::sequencer::arrow(self, c == Control::OctaveUp, shift) => {
             }
             Control::OctaveDown if self.mode == Mode::Tape || tape_keys::stop_jump(self) => {

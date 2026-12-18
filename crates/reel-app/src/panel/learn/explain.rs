@@ -82,7 +82,9 @@ fn plain(c: Control, mode: Mode) -> &'static str {
         Control::Sample => {
             "the input: sample a sound into the sampler; on the input processor and the vocoder, choose the input, turn it on or off"
         }
-        Control::Tempo => "the tempo screen: BPM on blue, the metronome on orange",
+        Control::Tempo => {
+            "the tempo screen: BPM, sync, tape speed and metronome; on it TEMPO taps the beat, << and >> nudge it"
+        }
         Control::Seq => "starts and stops the sequencer",
         Control::Output => "the mixdowns: record what you hear, play it, export it",
     }

@@ -78,6 +78,7 @@ pub fn open_with(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64, set: &[(Stri
     notes.extend(crate::panel::mixdown::restore(&mut m));
     settings_page::apply_output(&mut m);
     settings_page::apply_midi(&mut m);
+    notes.extend(crate::panel::tempo::reopened(&mut m));
     if let Some(Err(e)) = &m.midi {
         notes.push(format!("MIDI: {e}"));
     }

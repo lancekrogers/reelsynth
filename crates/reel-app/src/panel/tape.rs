@@ -475,6 +475,12 @@ fn note(m: &mut Model, n: WriterNote) {
     }
 }
 
+/// The tape's speed: the one set, or the MIDI clock's while it follows that.
+pub(super) fn speed_now(m: &Model) -> f64 {
+    let heard = link(m).filter(|_| m.tempo.leads_tape()).map(|l| l.status.speed());
+    heard.filter(|s| *s > 0.0).unwrap_or_else(|| super::memories::now(m).speed)
+}
+
 /// The line under the display: where the tape is, how fast, the loop, and what records.
 pub fn readout(m: &Model) -> String {
     let t = &m.tape;
@@ -490,7 +496,7 @@ pub fn readout(m: &Model) -> String {
         _ if t.wind.is_some() => "winding".into(),
         _ => "stopped".into(),
     });
-    parts.push(format!("speed {}", percent(super::memories::now(m).speed)));
+    parts.push(format!("speed {}", percent(speed_now(m))));
     if let (Some(a), Some(b)) = (l.loop_in, l.loop_out) {
         parts.push(format!("loop {}-{} {}", clock(a as f64), clock(b as f64), if l.looping { "on" } else { "off" }));
     } else if let Some(a) = l.loop_in {
@@ -501,6 +507,9 @@ pub fn readout(m: &Model) -> String {
     }
     if l.chop {
         parts.push(format!("chop {}", super::chop::name(m)));
+    }
+    if m.tempo.click() {
+        parts.insert(0, "CLICK SYNC".into());
     }
     if let Some(md) = super::mixdown::readout(m) {
         parts.insert(0, md);
@@ -515,7 +524,8 @@ fn point(p: Option<i64>) -> String {
 /// The four encoders in tape mode.
 pub fn encoders(m: &Model, shift: bool) -> [Encoder; 4] {
     let t = &m.tape;
-    let super::memories::Settled { speed, level, .. } = super::memories::now(m);
+    let super::memories::Settled { level, .. } = super::memories::now(m);
+    let speed = speed_now(m);
     let rows = [
         (("scrub", clock(t.live.head)), ("slide take", format!("track {}", track(m) + 1))),
         (("loop out", point(t.live.loop_out)), ("loop in", point(t.live.loop_in))),

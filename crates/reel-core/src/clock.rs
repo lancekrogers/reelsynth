@@ -104,9 +104,15 @@ impl Clock {
         self.since_pulse += frames as f64;
     }
 
+    /// The MIDI clock's tempo and the seconds since its last pulse, once it has been measured.
+    pub fn heard(&self) -> Option<(f64, f64)> {
+        let measured = self.midi_clock && self.per_pulse > 0.0;
+        measured.then(|| (self.rate * 60.0 / (self.per_pulse * 24.0), self.since_pulse / self.rate))
+    }
+
     /// Moves the beat by `pulses` clocks: forward at once, back by holding the next steps.
-    pub fn nudge(&mut self, pulses: i8) -> f64 {
-        let steps = pulses as f64 / PULSES_PER_STEP;
+    pub fn nudge(&mut self, pulses: f64) -> f64 {
+        let steps = pulses / PULSES_PER_STEP;
         if steps < 0.0 {
             self.debt -= steps;
             0.0
@@ -132,6 +138,9 @@ impl Clock {
             self.restart();
         }
         self.running = on;
+        if !on && !self.midi_clock {
+            self.debt = 0.0;
+        }
     }
 
     pub fn restart(&mut self) {

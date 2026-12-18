@@ -19,6 +19,10 @@ pub trait Render: Send + 'static {
 
     /// Fills `out` (interleaved, `channels` per frame) with the next frames.
     fn render(&mut self, out: &mut [f32], channels: usize);
+
+    /// Changes `out`, the frames of the last `render` (at most `MAX_BLOCK`), as only the device
+    /// is to have them. A render that goes anywhere else leaves this out.
+    fn finish(&mut self, _out: &mut [f32], _channels: usize) {}
 }
 
 /// A sound as the callback plays it: engine, its values, envelope, play settings, effect and

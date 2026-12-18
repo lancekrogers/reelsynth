@@ -55,6 +55,9 @@ pub fn warn(m: &mut Model, title: impl Into<String>, short: Option<&str>) {
     show(m, title.into(), sub, Tone::Warn, true, LONG);
 }
 
+/// The notice that stays up while click sync splits the output.
+pub const SPLIT: &str = "CLICK SYNC: LEFT IS PULSES";
+
 /// What the display shows now, if anything.
 pub fn banner(m: &Model) -> Option<Banner> {
     let l = &m.tape.live;
@@ -96,6 +99,12 @@ pub fn banner(m: &Model) -> Option<Banner> {
     }
     if let Some(f) = m.tape.flash.as_ref().filter(|f| m.now - f.at < f.hold) {
         return Some(f.banner.clone());
+    }
+    if m.tempo.click() && m.skin() != super::types::Skin::Studio {
+        let green = super::types::Hue::Green.name();
+        let sub = format!("not for headphones or speakers; to end it: TEMPO, then tap the {green} encoder");
+        let title = SPLIT.into();
+        return Some(Banner { title, sub, tone: Tone::Armed, big: false, slim: false });
     }
     if l.state == PLAYING && m.mode != Mode::Mixer {
         let sub = format!("REC records on track {} from here", track(m) + 1);

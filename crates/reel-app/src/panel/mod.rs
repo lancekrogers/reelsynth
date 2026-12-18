@@ -32,6 +32,7 @@ mod sampling;
 mod screens;
 pub mod sequencer;
 pub mod settings_page;
+mod sync;
 mod takeover;
 pub mod tape;
 mod tape_keys;
@@ -48,8 +49,9 @@ pub use model::{ENCODER_CCS, Model, OCTAVES, SAVE_DELAY, SAVE_HOLD, SOFTEST, Tou
 pub use params::{Param, fm_ratio};
 pub use screens::{Encoder, Slot};
 pub use sequencer::SeqView;
+pub use sync::Sync;
 pub use takeover::{Knob, Takeover};
-pub use tempo::TempoView;
+pub use tempo::{Link, TempoView};
 pub use types::{Action, Chooser, Control, EXTRA, Hue, Mode, Overlay, RowAction, Skin, Source, TRANSPORT, VOLUME};
 pub use view::{Light, ListView, View};
 pub use wave::WaveView;

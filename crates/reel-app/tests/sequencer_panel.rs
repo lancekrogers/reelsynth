@@ -171,9 +171,9 @@ fn bars_are_marked_on_the_tape_unless_a_midi_clock_sets_the_tempo() {
     let want = (span / 2.0) as usize;
     assert!(bars.len() == want || bars.len() == want + 1, "two-second bars at 120 BPM over {span} s: {bars:?}");
     assert!((bars[1] - bars[0] - 0.1).abs() < 1e-4);
-    m.tempo.follows_tape = true;
+    m.tempo.sync = reel_app::panel::Sync::Beat;
     assert_eq!(reel_app::panel::tape::picture(m).marks, marks);
-    m.tempo.midi_clock = true;
+    m.tempo.sync = reel_app::panel::Sync::Midi;
     assert!(reel_app::panel::tape::picture(m).marks.is_empty());
 }
 
@@ -191,8 +191,8 @@ fn midi_clock_from_the_keyboard_drives_the_sequencer_and_stays_out_of_the_panel(
     key(m, 2);
     press(m, Control::Shift);
     press(m, Control::Tempo);
-    m.act(Action::Turn { encoder: 1, steps: 1 });
-    assert!(m.tempo.midi_clock);
+    m.act(Action::Turn { encoder: 1, steps: 2 });
+    assert!(m.tempo.midi_clock());
     assert!(reel_app::panel::coach_line(m).contains("MIDI clock"), "{}", reel_app::panel::coach_line(m));
     let clock = |n: usize| {
         for _ in 0..n {

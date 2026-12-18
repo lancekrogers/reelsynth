@@ -142,8 +142,8 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_h), inner.max);
     let mut pic = l.picture();
     let recording = v.wave.is_some() && v.tempo.is_none() && v.seq.is_none();
-    if l.grid() && recording {
-        // The recording's label takes the empty strip under the picture.
+    if l.grid() && (recording || v.tempo.is_some()) {
+        // The recording's label and the tempo take the empty strip under the picture.
         pic.max.y = inner.bottom();
     }
     if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
@@ -156,7 +156,8 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     } else if pic.height() > 20.0 {
         pictures::draw(pen.painter, pic, v, l.unit);
     }
-    if let Some(b) = v.banner.as_ref().filter(|_| !l.grid()) {
+    // The readout says the output is split too, so that notice need not hide the title for good.
+    if let Some(b) = v.banner.as_ref().filter(|b| !l.grid() && b.title != crate::panel::record::SPLIT) {
         // Only a large notice may cover the picture; any other keeps to the title's row.
         let b = crate::panel::record::Banner { slim: !b.big, ..b.clone() };
         super::banner::draw(pen, inner, &b, l.unit, v.time);

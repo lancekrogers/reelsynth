@@ -1,6 +1,7 @@
 //! The four-track tape: takes on a fixed-rate tape axis, varispeed reading and writing,
 //! take edits with undo and redo, playback styles, and chunk files on disk.
 
+mod bend;
 mod cache;
 mod chop;
 mod deck;

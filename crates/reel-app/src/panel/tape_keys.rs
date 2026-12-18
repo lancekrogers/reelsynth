@@ -612,6 +612,7 @@ pub(super) fn turn(m: &mut Model, i: usize, steps: i32, shift: bool) {
             m.status = format!("Tape to {}", clock(to));
         }
         1 => loop_point(m, steps as f64 * step, shift),
+        2 if m.tempo.leads_tape() => m.status = super::sync::led(m),
         2 => {
             let s = m.tape.speed;
             let next = if shift {
