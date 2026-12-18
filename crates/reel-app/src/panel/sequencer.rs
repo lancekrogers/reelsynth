@@ -205,10 +205,11 @@ pub const CHOICES: [(SeqKind, &str); 7] = [
     (SeqKind::Bounce, "Bouncing notes: drop keys into a turning container"),
 ];
 
-/// Closes the sequencer's screen and the tempo screen; the sequencer keeps playing.
+/// Closes the sequencer's screen, the tempo screen and the one behind the output key; the sequencer keeps playing.
 pub fn close_screens(m: &mut Model) {
     end_entry(m);
     m.tempo.screen = false;
+    m.com.on.page = None;
     m.seq.screen = false;
 }
 

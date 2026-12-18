@@ -280,6 +280,10 @@ impl Transport {
         self.head
     }
 
+    pub fn loop_in(&self) -> Option<i64> {
+        self.loop_in
+    }
+
     pub fn recording(&self) -> bool {
         self.recording.is_some()
     }

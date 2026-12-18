@@ -629,3 +629,62 @@ fn the_input_engines_allocate_nothing_as_the_input_comes_stops_and_is_swapped() 
         }
     }
 }
+
+#[test]
+fn midi_out_with_its_clock_filters_detune_and_controller_allocates_nothing() {
+    use reel_core::click_sync::ClickRate;
+    use reel_core::midi_out::{MidiCmd, MidiSend, Origin};
+    use reel_core::seq::SeqCmd;
+    use reel_tape::TapeCmd;
+    for room in [8usize, 4_096] {
+        let (to, mut from) = rtrb::RingBuffer::new(room);
+        let (_p, spare, _w) = link(LiveConfig::default());
+        let machine = Machine::new(48_000.0, spare).with_midi_out(to);
+        let (mut tx, mut backend) = NullBackend::new(machine, 2, 48_000);
+        tx.ui.send(sound_cmd(&Sounds::default().synth.slot(0).sound));
+        let mut out = vec![0.0f32; 300 * 2];
+        let (sent, n) = counted(|| {
+            let mut sent = [0usize; 256];
+            tx.ui.send(Command::Midi(MidiCmd::Port(true)));
+            tx.ui.send(Command::Seq(SeqCmd::Tempo {
+                bpm: 133.0,
+                follows_tape: true,
+                midi_clock: false,
+                metronome: 0.5,
+            }));
+            tx.ui.send(Command::Seq(SeqCmd::Click(ClickRate::Eighths)));
+            for i in 0..600usize {
+                let note = 40 + (i / 2 % 48) as u8;
+                tx.ui.send(match i % 2 {
+                    0 => Command::NoteOn { note, velocity: 0.9 },
+                    _ => Command::NoteOff { note },
+                });
+                tx.ui.send(Command::Midi(MidiCmd::Set(MidiSend {
+                    channel: (i / 7 % 16) as u8,
+                    notes: i % 31 != 0,
+                    clock: i % 97 != 0,
+                    other: i % 11 != 0,
+                    remote: i / 50 % 2 == 1,
+                    origin: if i / 100 % 2 == 0 { Origin::TapeStart } else { Origin::LoopIn },
+                })));
+                tx.ui.send(Command::Midi(MidiCmd::Controller { number: 1, value: (i % 128) as u8 }));
+                tx.ui.send(Command::Detune((i % 24) as f32 - 12.0));
+                tx.ui.send(Command::Midi(MidiCmd::Port(i % 211 != 210)));
+                tx.ui.send(Command::Tape(if i / 150 % 2 == 0 {
+                    TapeCmd::Play { reverse: false }
+                } else {
+                    TapeCmd::Stop
+                }));
+                tx.ui.send(Command::Seq(SeqCmd::Nudge((i % 3) as i8 - 1)));
+                backend.pull_into(&mut out);
+                while let Some(m) = from.pop().ok().filter(|_| room > 8 || i % 5 == 0) {
+                    sent[m[0] as usize] += 1;
+                }
+            }
+            sent
+        });
+        assert_eq!(n, 0, "allocations in the callback with room for {room}");
+        assert!(sent[0xF8] > 0 && sent[0xFC] > 0 && sent[0x90..0xA0].iter().sum::<usize>() > 10, "{room}");
+        assert!(sent[0xB0..0xC0].iter().sum::<usize>() > 10);
+    }
+}

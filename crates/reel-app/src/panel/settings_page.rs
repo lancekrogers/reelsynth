@@ -1,4 +1,5 @@
 use super::lists::ListRow;
+use super::midi_set::{self, Item};
 use super::model::{Model, TouchVelocity};
 use super::takeover::Takeover;
 use super::types::Overlay;
@@ -18,6 +19,8 @@ pub enum Row {
     KeyVelocity,
     TouchVelocity,
     Takeover,
+    Item(Item),
+    Bluetooth,
     Look,
     Ease(usize),
     Refresh,
@@ -141,6 +144,18 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
         let warn = "same port as the MIDI keyboard: notes can come back in and play twice";
         out.push((Row::OutputState, ListRow { label: "Warning".into(), detail: warn.into(), ..ListRow::default() }));
     }
+    let item = |i: Item| (Row::Item(i), value(&i.label(), i.text(m)));
+    let (midi_items, playing_items) = Item::LISTED.split_at(5);
+    out.extend(midi_items.iter().map(|i| item(*i)));
+    out.push((
+        Row::Bluetooth,
+        ListRow {
+            label: "Bluetooth MIDI".into(),
+            detail: super::com::BLUETOOTH.into(),
+            dim: true,
+            ..ListRow::default()
+        },
+    ));
     out.push((Row::Heading, ListRow::heading("Playing")));
     out.push((Row::KeyVelocity, value("Computer key velocity", format!("{:.0}", m.key_velocity() * 100.0))));
     let tv = match m.touch_velocity() {
@@ -149,6 +164,7 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     };
     out.push((Row::TouchVelocity, value("Touch and click velocity", tv.into())));
     out.push((Row::Takeover, value("MIDI knobs meet a value by", m.takeover().name().into())));
+    out.extend(playing_items.iter().map(|i| item(*i)));
     if super::types::Skin::choice() {
         out.push((Row::Look, value("Panel look", m.skin().label().into())));
     }
@@ -222,6 +238,7 @@ pub fn apply_output(m: &mut Model) {
     m.sent_sample = None;
     if m.audio.is_ok() {
         super::controllers::resend(m);
+        midi_set::resend(m);
         m.send_sound();
         super::tape::attach(m);
     }
@@ -292,6 +309,7 @@ pub fn follow_midi(m: &mut Model) {
         return;
     }
     m.midi_looked = Some(m.now);
+    follow_midi_out(m);
     let Some(id) = m.settings.get("midi.input").filter(|v| *v != "off").map(str::to_string) else { return };
     let Ok(list) = m.host.list_midi() else { return };
     let label = m.settings.get("midi.label").map(str::to_string);
@@ -320,6 +338,7 @@ pub fn follow_midi(m: &mut Model) {
 }
 
 pub fn apply_midi(m: &mut Model) {
+    midi_set::apply(m);
     m.midi = match m.settings.get("midi.input").filter(|v| *v != "off").map(str::to_string) {
         None => {
             m.host.close_midi();
@@ -334,6 +353,7 @@ pub fn apply_midi(m: &mut Model) {
 
 /// Sends notes on to the MIDI output the settings name, if any.
 pub fn apply_midi_out(m: &mut Model) {
+    midi_set::apply(m);
     m.midi_out = match m.settings.get("midi.output").filter(|v| *v != "off").map(str::to_string) {
         None => {
             m.host.close_midi_out();
@@ -341,6 +361,53 @@ pub fn apply_midi_out(m: &mut Model) {
         }
         Some(id) => Some(m.host.open_midi_out(&id)),
     };
+}
+
+/// The MIDI keyboard by id and name, or none. True when a newly chosen one is heard on every
+/// channel in place of the one set for the last.
+pub(super) fn choose_midi(m: &mut Model, to: Option<(String, String)>) -> bool {
+    let id = to.as_ref().map_or("off", |t| t.0.as_str());
+    let reset = to.is_some() && m.settings.get("midi.input") != Some(id) && midi_channel(m).is_some();
+    if reset {
+        m.settings.set("midi.channel", Some("all"));
+    }
+    m.settings.set("midi.input", Some(id));
+    m.settings.set("midi.label", to.as_ref().map(|t| t.1.as_str()));
+    apply_midi(m);
+    reset
+}
+
+pub(super) fn choose_midi_out(m: &mut Model, to: Option<(String, String)>) {
+    m.settings.set("midi.output", Some(to.as_ref().map_or("off", |t| t.0.as_str())));
+    m.settings.set("midi.output_label", to.as_ref().map(|t| t.1.as_str()));
+    apply_midi_out(m);
+}
+
+/// Follows the chosen MIDI output as `follow_midi` does the keyboard.
+fn follow_midi_out(m: &mut Model) {
+    let Some(id) = m.settings.get("midi.output").filter(|v| *v != "off").map(str::to_string) else { return };
+    if m.audio.is_err() {
+        return;
+    }
+    let Ok(list) = m.host.list_midi_outputs() else { return };
+    let label = m.settings.get("midi.output_label").map(str::to_string);
+    let name = label.as_deref().map_or(id.as_str(), port_name).to_string();
+    let open = matches!(m.midi_out, Some(Ok(_)));
+    match find_chosen(&list, &id, label.as_deref()).cloned() {
+        None if open => {
+            m.host.close_midi_out();
+            m.midi_out = Some(Err("the chosen MIDI output is not connected".into()));
+            m.status = format!("MIDI output {name} unplugged; it is played again when it is back");
+        }
+        Some(d) if !open || d.id != id => {
+            choose_midi_out(m, Some((d.id, d.label)));
+            m.changed();
+            if let Some(Ok(name)) = &m.midi_out {
+                m.status = format!("Notes played and sequenced go to {name} again");
+            }
+        }
+        _ => {}
+    }
 }
 
 pub fn activate(m: &mut Model, i: usize) {
@@ -356,14 +423,7 @@ pub fn activate(m: &mut Model, i: usize) {
             };
         }
         Row::Midi(id) => {
-            let other = m.settings.get("midi.input") != Some(id.as_deref().unwrap_or("off"));
-            let reset = other && id.is_some() && midi_channel(m).is_some();
-            if reset {
-                m.settings.set("midi.channel", Some("all"));
-            }
-            m.settings.set("midi.input", Some(id.as_deref().unwrap_or("off")));
-            m.settings.set("midi.label", id.as_ref().map(|_| r.label.as_str()));
-            apply_midi(m);
+            let reset = choose_midi(m, id.map(|id| (id, r.label.clone())));
             let every = if reset { "; listening on every channel" } else { "" };
             m.status = match &m.midi {
                 None => "MIDI input off".into(),
@@ -372,9 +432,7 @@ pub fn activate(m: &mut Model, i: usize) {
             };
         }
         Row::MidiOut(id) => {
-            m.settings.set("midi.output", Some(id.as_deref().unwrap_or("off")));
-            m.settings.set("midi.output_label", id.as_ref().map(|_| r.label.as_str()));
-            apply_midi_out(m);
+            choose_midi_out(m, id.map(|id| (id, r.label.clone())));
             m.status = match &m.midi_out {
                 None => "MIDI output off".into(),
                 Some(Ok(name)) => format!("Notes played and sequenced go to {name} too"),
@@ -406,8 +464,10 @@ pub fn activate(m: &mut Model, i: usize) {
         | Row::KeyVelocity
         | Row::TouchVelocity
         | Row::Takeover
+        | Row::Item(_)
         | Row::Look
         | Row::Ease(_) => change(m, i, 1),
+        Row::Bluetooth => m.status = format!("Bluetooth MIDI: {}", super::com::BLUETOOTH),
         Row::Heading | Row::OutputState => m.status = "This row only shows what is in use".into(),
     }
     m.changed();
@@ -467,6 +527,7 @@ pub fn change(m: &mut Model, i: usize, d: i32) {
             m.status = format!("Panel look: {}", next.label());
         }
         Row::Ease(k) => super::ease::toggle(m, k),
+        Row::Item(i) => i.turn(m, d),
         Row::Takeover => {
             let at = Takeover::ALL.iter().position(|t| *t == m.takeover()).unwrap_or(0);
             let next = Takeover::ALL[(at as i64 + d as i64).rem_euclid(3) as usize];

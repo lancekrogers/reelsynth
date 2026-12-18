@@ -12,7 +12,9 @@ impl Model {
         match e {
             MidiEvent::NoteOff { note, .. } if self.seq.entering => super::sequencer::entered(self, note),
             MidiEvent::NoteOn { note, velocity, .. } => {
-                super::record::note(self);
+                if !super::com::controlling(self) {
+                    super::record::note(self);
+                }
                 super::sequencer::played(self, note);
                 self.played = true;
                 self.last_note = Some((note, velocity as f32 / 127.0));
@@ -20,6 +22,9 @@ impl Model {
                     Ok(_) => format!("MIDI {} at velocity {:.0}", note_name(note as i32), velocity as f32 / 1.27),
                     Err(why) => format!("No sound: {why}. MENU, then Settings, chooses an output"),
                 };
+                if let Some(s) = super::com::played(self, note, velocity as f32 / 127.0) {
+                    self.status = s;
+                }
             }
             MidiEvent::ControlChange { controller: n @ 1..=4, value, .. } => {
                 if n == 1 {

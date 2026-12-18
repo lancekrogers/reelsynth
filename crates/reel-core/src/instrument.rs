@@ -63,6 +63,10 @@ pub enum Command {
     Tone(u8, Tone),
     /// For the sequencers and the clock; the instrument itself ignores it.
     Seq(crate::seq::SeqCmd),
+    /// For the MIDI output; the instrument itself ignores it.
+    Midi(crate::midi_out::MidiCmd),
+    /// Semitones every pitched sound is moved by; drum sounds stay.
+    Detune(f32),
     /// Plays the whole recording once from its start (true), or stops it (false).
     Preview(bool),
     /// A command to the tape; the instrument alone ignores it.
@@ -117,6 +121,8 @@ pub struct Instrument {
     gain: f32,
     out: [f32; 2],
     tempo: f64,
+    /// Semitones every pitched sound is moved by.
+    detune: f64,
     mono: Vec<f32>,
     sum: Vec<f32>,
     side: Vec<f32>,
@@ -188,6 +194,7 @@ impl Instrument {
             gain: 1.0,
             out: [1.0; 2],
             tempo: DEFAULT_TEMPO,
+            detune: 0.0,
             mono: vec![0.0; MAX_BLOCK],
             sum: vec![0.0; MAX_BLOCK],
             side: vec![0.0; MAX_BLOCK],
@@ -295,7 +302,7 @@ impl Instrument {
                 self.sampler.shifted = v.engine_shifted;
                 self.sampler.set_env_live(v.env);
                 self.sampler.set_play(v.play);
-                self.sampler.set_pitch_offset(0.0);
+                self.sampler.set_pitch_offset(self.detune);
             }
             Kind::Drums => {
                 self.drums.set_shaper(v.params);
@@ -325,7 +332,7 @@ impl Instrument {
             s.set_env_live(v.env);
         }
         s.set_play(v.play);
-        s.set_pitch_offset(0.0);
+        s.set_pitch_offset(if v.engine.keyed() { 0.0 } else { self.detune });
         s.set_velocity_curve(curve(&v.modulator));
         self.voice = v;
     }
@@ -353,7 +360,7 @@ impl Instrument {
                         if moves_env {
                             self.sampler.set_env_live(a.env);
                         }
-                        self.sampler.set_pitch_offset(a.pitch);
+                        self.sampler.set_pitch_offset(a.pitch + self.detune);
                     }
                     self.sampler.render(sample, sampled);
                 }
@@ -378,7 +385,7 @@ impl Instrument {
                 if moves_env {
                     s.set_env_live(a.env);
                 }
-                s.set_pitch_offset(a.pitch);
+                s.set_pitch_offset(if v.engine.keyed() { a.pitch } else { a.pitch + self.detune });
             }
             if fresh && v.engine.keyed() {
                 let m = &mut self.modulation;
@@ -481,6 +488,9 @@ impl Render for Instrument {
                 self.sampler.note_off(note);
                 self.drums.note_off(note);
             }
+            Command::Detune(semis) => {
+                self.detune = if semis.is_finite() { semis.clamp(-24.0, 24.0) as f64 } else { 0.0 };
+            }
             Command::Bend(b) => {
                 for s in &mut self.synths {
                     s.set_bend(b);
@@ -521,7 +531,7 @@ impl Render for Instrument {
                     self.tempo = bpm.clamp(20.0, 400.0);
                 }
             }
-            Command::Tape(_) | Command::Seq(_) | Command::Mix(_) | Command::Mixdown(_) => {}
+            Command::Tape(_) | Command::Seq(_) | Command::Midi(_) | Command::Mix(_) | Command::Mixdown(_) => {}
         }
     }
 

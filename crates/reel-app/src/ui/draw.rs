@@ -146,11 +146,14 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_h), inner.max);
     let mut pic = l.picture();
     let recording = v.wave.is_some() && v.tempo.is_none() && v.seq.is_none();
-    if l.grid() && (recording || v.tempo.is_some()) {
+    let com = v.com.as_ref();
+    if l.grid() && (recording || v.tempo.is_some() || com.is_some()) {
         // The recording's label and the tempo take the empty strip under the picture.
         pic.max.y = inner.bottom();
     }
-    if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
+    if let Some(c) = com {
+        super::com_pictures::draw(pen, pic, c, l.unit);
+    } else if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
         let top = Rect::from_min_max(pic.min, pos2(pic.right(), l.lanes().top() - 2.0));
         let end = if v.audio_ok { head.right() } else { head.right() - l.unit * 4.0 - 4.0 };
         let counter = Rect::from_min_max(head.min, pos2(end, head.bottom()));

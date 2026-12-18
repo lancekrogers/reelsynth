@@ -81,6 +81,7 @@ pub fn open(m: &mut Model, source: usize) {
         m.changed();
     }
     m.overlay = None;
+    m.com.on.page = None;
     m.help = false;
     m.pages[m.mode.index()] = 0;
     m.sampling = Some(Sampling {

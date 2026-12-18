@@ -54,3 +54,19 @@ fn clock_start_continue_and_stop_are_their_own_messages() {
     use MidiEvent::*;
     assert_eq!(got, vec![Start, Clock, Clock, Stop, Continue]);
 }
+
+#[test]
+fn a_song_position_is_read_whole_and_the_rest_of_its_kind_skipped() {
+    let got = parse(&[0x90, 60, 0xF2, 9, 0xF8, 1, 60, 100, 0xF3, 5, 0xF1, 7, 0xC2, 4, 0xD2, 80, 0xA2, 60, 33]);
+    use MidiEvent::*;
+    assert_eq!(
+        got,
+        vec![
+            Clock,
+            SongPosition(137),
+            Program { channel: 2, program: 4 },
+            Pressure { channel: 2, value: 80 },
+            KeyPressure { channel: 2, note: 60, value: 33 },
+        ]
+    );
+}

@@ -1,6 +1,7 @@
-use super::{DeviceLists, Host, MIDI_OUT_RING, ignored_note, midi_command, on_channel};
-use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Senders};
+use super::{Arrived, DeviceLists, Ear, Gate, Heard, Host, Kinds, MIDI_OUT_RING};
+use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Senders, Sounding};
 use reel_core::intake::{IntakeLink, IntakeShared, Live, intake_link};
+use reel_core::midi_out::{Message, MidiCmd};
 use reel_core::mixdown::{MixdownPanel, MixdownWorker, mixdown_link};
 use reel_core::mixer::MixShared;
 use reel_core::samples::{SampleLink, sample_link};
@@ -33,8 +34,10 @@ pub struct Fake {
     pub midi_open: Option<String>,
     pub midi_channel: Option<u8>,
     pub midi_queue: Vec<MidiEvent>,
-    /// The channel of the last note the chosen channel kept out, until the panel takes it.
-    pub ignored: Option<u8>,
+    gate: Arc<Gate>,
+    ear: Option<(rtrb::Producer<Heard>, Ear)>,
+    /// How many times the MIDI outputs were listed on their own.
+    pub midi_out_lists: usize,
     /// How many times the MIDI inputs were listed.
     pub midi_lists: usize,
     pub sent: Vec<Command>,
@@ -61,10 +64,11 @@ pub struct Fake {
     /// What `input_trouble` reports.
     pub input_trouble: Option<String>,
     shared: Option<Arc<SeqShared>>,
-    midi_from: Option<rtrb::Consumer<[u8; 3]>>,
+    midi_from: Option<rtrb::Consumer<Message>>,
     pub midi_out_open: Option<String>,
     /// What reached the open MIDI output.
-    pub midi_sent: Vec<[u8; 3]>,
+    pub midi_sent: Vec<Message>,
+    sounding: Sounding,
     last_mix: Option<Command>,
     mixdown: Option<Rc<MixdownPanel>>,
     pub mix_worker: Option<MixdownWorker>,
@@ -98,16 +102,7 @@ impl FakeHost {
                 b.pull_into(chunk);
             }
         }
-        let open = f.midi_out_open.is_some();
-        let mut sent = Vec::new();
-        if let Some(from) = f.midi_from.as_mut() {
-            while let Ok(m) = from.pop() {
-                if open {
-                    sent.push(m);
-                }
-            }
-        }
-        f.midi_sent.extend(sent);
+        f.midi_leaves();
         out
     }
 
@@ -130,18 +125,23 @@ impl FakeHost {
     /// A message from the MIDI keyboard: played at once, as the MIDI thread does, and queued
     /// for the panel.
     pub fn midi_in(&self, e: MidiEvent) {
+        self.midi_in_at(0, e);
+    }
+
+    /// As `midi_in`, stamped `micros` by the system.
+    pub fn midi_in_at(&self, micros: u64, e: MidiEvent) {
         let mut f = self.0.borrow_mut();
         if f.midi_open.is_none() {
             return;
         }
-        if !on_channel(&e, f.midi_channel) {
-            f.ignored = ignored_note(&e).or(f.ignored);
-            return;
-        }
-        if let (Some(c), Some(s)) = (midi_command(e), f.senders.as_mut()) {
-            s.aux.send(c);
-        }
-        if !matches!(e, MidiEvent::Clock | MidiEvent::Start | MidiEvent::Continue | MidiEvent::Stop) {
+        let Fake { gate, ear, senders, midi_channel, .. } = &mut *f;
+        let (heard, _) = ear.get_or_insert_with(|| Ear::new(gate.clone()));
+        let shown = gate.hear(*midi_channel, micros, e, heard, |c| {
+            if let Some(s) = senders.as_mut() {
+                s.aux.send(c);
+            }
+        });
+        if shown {
             f.midi_queue.push(e);
         }
     }
@@ -152,6 +152,41 @@ impl FakeHost {
 }
 
 impl Fake {
+    /// What the instrument has sent reaches the MIDI output, if one is open.
+    fn midi_leaves(&mut self) {
+        let open = self.midi_out_open.is_some();
+        while let Some(m) = self.midi_from.as_mut().and_then(|from| from.pop().ok()) {
+            if open {
+                self.sounding.sent(&m);
+                self.midi_sent.push(m);
+            }
+        }
+    }
+
+    fn close_port(&mut self) {
+        if self.midi_out_open.take().is_some() {
+            self.tell_port(false);
+            self.sounding.close(|m| self.midi_sent.push(m));
+        }
+    }
+
+    fn tell_port(&mut self, open: bool) {
+        if let Some(s) = self.senders.as_mut() {
+            s.ui.send(Command::Midi(MidiCmd::Port(open)));
+        }
+    }
+
+    fn close_input_port(&mut self) {
+        self.midi_open = None;
+        let Fake { gate, senders, .. } = self;
+        gate.release(|c| {
+            if let Some(s) = senders.as_mut() {
+                s.ui.send(c);
+            }
+        });
+        self.ear = None;
+    }
+
     /// The open input delivers what it heard while the output played `frames` frames.
     fn input_arrives(&mut self, frames: usize) {
         if self.input_open.is_none() {
@@ -189,6 +224,7 @@ impl Host for FakeHost {
     fn open_output(&mut self, opts: &OutputOptions) -> Result<OutputInfo, String> {
         let mut f = self.0.borrow_mut();
         f.opened.push(opts.clone());
+        f.close_port();
         f.backend = None;
         f.senders = None;
         f.mixdown = None;
@@ -245,6 +281,7 @@ impl Host for FakeHost {
         for s in [f.last_sound, f.last_mix].into_iter().flatten() {
             senders.ui.send(s);
         }
+        senders.ui.send(Command::Midi(MidiCmd::Port(false)));
         f.backend = Some(backend);
         f.senders = Some(senders);
         Ok(OutputInfo {
@@ -262,6 +299,7 @@ impl Host for FakeHost {
 
     fn close_output(&mut self) {
         let mut f = self.0.borrow_mut();
+        f.close_port();
         f.backend = None;
         f.senders = None;
         f.samples = None;
@@ -285,23 +323,29 @@ impl Host for FakeHost {
 
     fn open_midi(&mut self, id: &str, channel: Option<u8>) -> Result<String, String> {
         let mut f = self.0.borrow_mut();
+        f.close_input_port();
         f.midi_channel = channel;
-        f.ignored = None;
+        f.gate.take_ignored();
         let found = f.lists.midi.iter().find(|d| d.id == id).cloned();
         match found {
             Some(d) => {
                 f.midi_open = Some(d.id.clone());
                 Ok(d.label)
             }
-            None => {
-                f.midi_open = None;
-                Err("the chosen MIDI input is not connected".into())
-            }
+            None => Err("the chosen MIDI input is not connected".into()),
         }
     }
 
     fn close_midi(&mut self) {
-        self.0.borrow_mut().midi_open = None;
+        self.0.borrow_mut().close_input_port();
+    }
+
+    fn let_in(&mut self, kinds: Kinds) {
+        self.0.borrow().gate.let_in(kinds);
+    }
+
+    fn take_heard(&mut self) -> Arrived {
+        self.0.borrow_mut().ear.as_mut().map(|(_, e)| e.take()).unwrap_or_default()
     }
 
     fn seq_shared(&self) -> Option<Arc<SeqShared>> {
@@ -310,20 +354,28 @@ impl Host for FakeHost {
 
     fn open_midi_out(&mut self, id: &str) -> Result<String, String> {
         let mut f = self.0.borrow_mut();
+        f.close_port();
         match f.lists.midi_outputs.iter().find(|d| d.id == id).cloned() {
             Some(d) => {
+                if let Some(from) = f.midi_from.as_mut() {
+                    while from.pop().is_ok() {}
+                }
                 f.midi_out_open = Some(d.id);
+                f.tell_port(true);
                 Ok(d.label)
             }
-            None => {
-                f.midi_out_open = None;
-                Err("the chosen MIDI output is not connected".into())
-            }
+            None => Err("the chosen MIDI output is not connected".into()),
         }
     }
 
     fn close_midi_out(&mut self) {
-        self.0.borrow_mut().midi_out_open = None;
+        self.0.borrow_mut().close_port();
+    }
+
+    fn list_midi_outputs(&mut self) -> Result<Vec<DeviceEntry>, String> {
+        let mut f = self.0.borrow_mut();
+        f.midi_out_lists += 1;
+        Ok(f.lists.midi_outputs.clone())
     }
 
     fn send(&mut self, cmd: Command) -> bool {
@@ -344,7 +396,7 @@ impl Host for FakeHost {
     }
 
     fn take_ignored(&mut self) -> Option<u8> {
-        self.0.borrow_mut().ignored.take()
+        self.0.borrow().gate.take_ignored()
     }
 
     fn take_midi(&mut self) -> Vec<MidiEvent> {

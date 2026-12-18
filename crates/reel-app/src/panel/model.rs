@@ -107,6 +107,7 @@ pub struct Model {
     pub seq: super::sequencer::SeqState,
     pub mixer: super::mixer::MixState,
     pub memories: super::memories::Memories,
+    pub com: super::com::State,
     pub mixdown: super::mixdown::MixdownState,
     pub export: Option<super::export::ExportDialog>,
     /// The files the last export wrote.
@@ -176,6 +177,7 @@ impl Model {
             seq: Default::default(),
             mixer: Default::default(),
             memories: Default::default(),
+            com: Default::default(),
             mixdown: Default::default(),
             export: None,
             last_export: Vec::new(),
@@ -282,6 +284,7 @@ impl Model {
         if self.overlay.is_some() {
             super::sequencer::end_entry(self);
         }
+        super::midi_set::apply(self);
     }
 
     fn press(&mut self, c: Control) {
@@ -348,6 +351,9 @@ impl Model {
                 tape_keys::trick(self, i.min(7), shift)
             }
             Control::Sound(i) => self.sound_key_down(i.min(7), shift),
+            Control::OctaveDown | Control::OctaveUp if super::com::controlling(self) => {
+                self.octave_by(if c == Control::OctaveUp { 1 } else { -1 })
+            }
             Control::OctaveDown | Control::OctaveUp if self.tempo.screen && self.overlay.is_none() => {
                 super::sync::nudge(self, if c == Control::OctaveUp { 1 } else { -1 }, shift)
             }
@@ -472,7 +478,7 @@ impl Model {
     }
 
     fn t_key(&mut self, i: usize, shift: bool) {
-        if lists::t_confirms(self, i) {
+        if lists::t_confirms(self, i) || super::com::t_key(self, i) {
             return;
         }
         if self.mode == Mode::Tape || self.tape.erasing {
@@ -557,7 +563,7 @@ impl Model {
         self.changed();
     }
 
-    fn octave_by(&mut self, d: i32) {
+    pub(super) fn octave_by(&mut self, d: i32) {
         let next = self.octave + d;
         if !OCTAVES.contains(&next) {
             self.status = format!("The keyboard is already at its {} octave", if d < 0 { "lowest" } else { "highest" });
@@ -584,7 +590,7 @@ impl Model {
         if lists::turn(self, i, steps) {
             return;
         }
-        if super::intake::turn(self, i, steps) {
+        if super::com::turn(self, i, steps) || super::intake::turn(self, i, steps) {
             return;
         }
         if self.sampling.is_some() {
@@ -679,7 +685,9 @@ impl Model {
                 return;
             }
         }
-        super::record::note(self);
+        if !super::com::controlling(self) {
+            super::record::note(self);
+        }
         let velocity = self.velocity(source, position);
         let sounded = self.send(Command::NoteOn { note, velocity });
         self.held.push((source, note));
@@ -690,6 +698,9 @@ impl Model {
             Ok(_) => "No sound: the audio queue is full".into(),
             Err(why) => format!("No sound: {why}. MENU, then Settings, chooses an output"),
         };
+        if let Some(s) = super::com::played(self, note, velocity) {
+            self.status = s;
+        }
     }
 
     fn key_up(&mut self, source: Source) {
@@ -746,6 +757,7 @@ impl Model {
             super::settings_page::tell_ignored(self, c);
         }
         super::settings_page::follow_midi(self);
+        super::com::tick(self);
         tape::tick(self);
         super::mixer::tick(self);
         super::mixdown::tick(self);

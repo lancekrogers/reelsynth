@@ -19,10 +19,10 @@ pub(crate) fn volume(m: &mut Model, steps: i32) {
     super::mixer::stored(m);
 }
 
-/// The output key: the mixdowns; with SHIFT, settings.
+/// The output key: the mixdowns; with SHIFT, the system settings, the controller and the MIDI devices.
 pub(crate) fn output(m: &mut Model, shift: bool) {
     if shift {
-        super::settings_page::open(m);
+        super::com::press(m);
     } else {
         super::mixdown::open(m);
     }

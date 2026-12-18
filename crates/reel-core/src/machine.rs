@@ -2,10 +2,11 @@ use crate::click_sync::ClickSync;
 use crate::clock::Clock;
 use crate::instrument::{Command, Instrument, MAX_BLOCK, Render};
 use crate::intake::IntakeFeed;
+use crate::midi_out::{MidiOut, Origin};
 use crate::mixdown::MixdownAudio;
 use crate::mixer::{Master, Mix, MixShared};
 use crate::samples::SampleFeed;
-use crate::seq::{PULSES_PER_STEP, SeqCmd, SeqShared, Sequencer};
+use crate::seq::{PULSES_PER_STEP, STEPS_PER_BEAT, SeqCmd, SeqShared, Sequencer};
 use crate::tape_follow::TapeFollow;
 use reel_dsp::Frame;
 use reel_tape::live::LiveAudio;
@@ -35,7 +36,7 @@ pub struct Machine {
     /// The beat count when a MIDI stop paused the sequence.
     paused_steps: Option<f64>,
     shared: Arc<SeqShared>,
-    midi_out: Option<Producer<[u8; 3]>>,
+    midi_out: MidiOut,
     mix: Mix,
     master: Master,
     mix_shared: Arc<MixShared>,
@@ -47,21 +48,10 @@ pub struct Machine {
 }
 
 /// Plays `c` and passes notes to the MIDI output.
-fn emit(instrument: &mut Instrument, midi: &mut Option<Producer<[u8; 3]>>, c: Command) {
-    if let Some(p) = midi {
-        let msg = match c {
-            Command::NoteOn { note, velocity } => {
-                Some([0x90, note.min(127), (velocity * 127.0).round().clamp(1.0, 127.0) as u8])
-            }
-            Command::NoteOff { note } => Some([0x80, note.min(127), 0]),
-            Command::AllNotesOff => Some([0xB0, 123, 0]),
-            _ => None,
-        };
-        if let Some(m) = msg {
-            let _ = p.push(m);
-        }
+fn emit(instrument: &mut Instrument, midi: &mut MidiOut, c: Command) {
+    if midi.pass(&c) {
+        instrument.apply(c);
     }
-    instrument.apply(c);
 }
 
 impl Machine {
@@ -81,7 +71,7 @@ impl Machine {
             seq_was_playing: false,
             paused_steps: None,
             shared: SeqShared::new(),
-            midi_out: None,
+            midi_out: MidiOut::new(None),
             mix: Mix::default(),
             master: Master::new(rate),
             mix_shared: MixShared::new(),
@@ -107,7 +97,7 @@ impl Machine {
 
     /// The same machine sending the notes it plays to a MIDI output through `out`.
     pub fn with_midi_out(mut self, out: Producer<[u8; 3]>) -> Machine {
-        self.midi_out = Some(out);
+        self.midi_out = MidiOut::new(Some(out));
         self
     }
 
@@ -213,6 +203,7 @@ impl Machine {
         seq.advance(steps, &mut |c| emit(inst, midi, c));
         self.clock.count(steps);
         self.click.shift(pulses / PULSES_PER_STEP);
+        self.midi_out.nudge(pulses / PULSES_PER_STEP);
         if !clocked || self.leads_tape {
             let (beat, _) = self.clock.heard_beat(self.clock.effective(self.tape.speed()), self.tape.speed());
             self.tape.nudge(beat * pulses / 24.0);
@@ -253,6 +244,7 @@ impl Machine {
                 }
             }
             let at = from + done;
+            self.midi_out.clocks(n, per_frame);
             self.instrument.render(&mut self.live[at * 2..(at + n) * 2], 2);
             if !self.clock.tape_grid {
                 self.clock.mix_click(&mut self.clicks[at..at + n]);
@@ -278,7 +270,21 @@ impl Machine {
         self.seq_was_playing = playing;
         self.clock.run(playing || self.tape.playing());
         self.click.run(self.clock.running());
+        let leads = self.clock.follows_tape && !self.clock.midi_clock;
+        self.midi_out.follow(leads, self.clock.running(), self.song_place());
         self.shared.beats.store(self.clock.beats(), Ordering::Relaxed);
+    }
+
+    /// Steps from the song's origin to the tape's head; with the tape still, the steps counted.
+    fn song_place(&self) -> f64 {
+        if !self.tape.playing() {
+            return self.clock.steps();
+        }
+        let origin = match self.midi_out.send.origin {
+            Origin::TapeStart => None,
+            Origin::LoopIn => self.tape.loop_in(),
+        };
+        (self.tape.head() - origin.unwrap_or(0) as f64) / self.clock.tape_beat() * STEPS_PER_BEAT
     }
 
     /// The same machine taking recordings for its samplers from `feed`.
@@ -321,6 +327,11 @@ impl Render for Machine {
                 }
             }
             Command::Seq(c) => self.seq_cmd(c),
+            Command::Midi(c) => {
+                if self.midi_out.apply(c) {
+                    self.instrument.apply(Command::AllNotesOff);
+                }
+            }
             Command::Tempo(bpm) => self.seq_cmd(SeqCmd::Tempo {
                 bpm,
                 follows_tape: self.clock.follows_tape,
