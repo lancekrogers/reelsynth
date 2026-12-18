@@ -1,10 +1,7 @@
 use crate::decimate::Decimator;
-use crate::dual::DualVoice;
 use crate::env::{Adsr, Env, Stage};
-use crate::fm::FmVoice;
-use crate::phase::PhaseVoice;
+use crate::osc::Osc;
 use crate::play::{Play, PlayMode};
-use crate::string::StringVoice;
 
 pub const MAX_VOICES: usize = 8;
 pub const MAX_OVERSAMPLE: usize = 16;
@@ -79,15 +76,6 @@ impl Kind {
 
 pub type Params = [f32; 4];
 
-// Voices live inline in a fixed pool; boxing would allocate on every note.
-#[allow(clippy::large_enum_variant)]
-enum Osc {
-    Fm(FmVoice),
-    String(StringVoice),
-    Phase(PhaseVoice),
-    Dual(DualVoice),
-}
-
 struct Slot {
     osc: Osc,
     env: Adsr,
@@ -107,38 +95,10 @@ struct Slot {
     applied: f64,
 }
 
-impl Osc {
-    fn offset(&mut self, cycles: f64) {
-        match self {
-            Osc::Fm(v) => v.offset(cycles),
-            Osc::Phase(v) => v.offset(cycles),
-            Osc::Dual(v) => v.offset(cycles),
-            Osc::String(v) => v.offset(cycles),
-        }
-    }
-
-    fn set_pitch(&mut self, base: f64, pitch: f64) {
-        let ratio = 2f64.powf((pitch - base) / 12.0);
-        match self {
-            Osc::Fm(v) => v.set_ratio(ratio),
-            Osc::Phase(v) => v.set_ratio(ratio),
-            Osc::Dual(v) => v.set_ratio(ratio),
-            Osc::String(v) => v.retune(note_hz(base as f32) as f64 * ratio),
-        }
-    }
-}
-
 impl Slot {
     fn idle(kind: Kind, env: Env, sr: f32) -> Self {
-        let p = [0.0; 4];
-        let osc = match kind {
-            Kind::Fm | Kind::Sampler | Kind::Drums => Osc::Fm(FmVoice::new(60, &p, sr)),
-            Kind::String => Osc::String(StringVoice::with_capacity(sr)),
-            Kind::Phase => Osc::Phase(PhaseVoice::new(60, &p, sr)),
-            Kind::Dual => Osc::Dual(DualVoice::new(60, &p, sr)),
-        };
         Slot {
-            osc,
+            osc: Osc::idle(kind, sr),
             env: Adsr::new(env, sr),
             note: 0,
             gain: 0.0,
@@ -355,12 +315,7 @@ impl Synth {
         };
         let clock = self.clock;
         let s = &mut self.slots[i];
-        match &mut s.osc {
-            Osc::Fm(v) => *v = FmVoice::new(note, &p, sr),
-            Osc::String(v) => v.start(note, &p, sr, clock),
-            Osc::Phase(v) => *v = PhaseVoice::new(note, &p, sr),
-            Osc::Dual(v) => *v = DualVoice::new(note, &p, sr),
-        }
+        s.osc.start(note, &p, sr, clock);
         s.env = Adsr::new(self.env, sr);
         s.env.gate_on();
         s.note = note;
@@ -442,12 +397,7 @@ impl Synth {
             let seed = clock ^ ((k as u64) << 32);
             if !s.sounding() {
                 let f = note as f64;
-                match &mut s.osc {
-                    Osc::Fm(v) => *v = FmVoice::new(note, &p, sr),
-                    Osc::String(v) => v.start(note, &p, sr, seed),
-                    Osc::Phase(v) => *v = PhaseVoice::new(note, &p, sr),
-                    Osc::Dual(v) => *v = DualVoice::new(note, &p, sr),
-                }
+                s.osc.start(note, &p, sr, seed);
                 if n > 1 {
                     s.osc.offset(phase);
                 }
@@ -462,16 +412,8 @@ impl Synth {
                 if retrigger {
                     s.env.gate_on();
                     s.gain = gain;
-                    match &mut s.osc {
-                        Osc::Fm(v) => v.retrigger(),
-                        Osc::Phase(v) => v.retrigger(),
-                        Osc::Dual(_) => {}
-                        Osc::String(v) => v.retrigger(
-                            note_hz(s.base as f32) as f64 * 2f64.powf((s.applied - s.base) / 12.0),
-                            &p,
-                            seed,
-                        ),
-                    }
+                    let hz = note_hz(s.base as f32) as f64 * 2f64.powf((s.applied - s.base) / 12.0);
+                    s.osc.retrigger(hz, &p, seed);
                 }
             }
             s.note = note;
@@ -527,12 +469,7 @@ impl Synth {
                 s.advance(chunk.len());
                 s.apply_pitch(bend);
                 for (o, so) in scratch.iter_mut().zip(side_scratch.iter_mut()) {
-                    let (x, y) = match &mut s.osc {
-                        Osc::Fm(v) => (v.tick(&p), 0.0),
-                        Osc::String(v) => (v.tick(&p), 0.0),
-                        Osc::Phase(v) => (v.tick(&p), 0.0),
-                        Osc::Dual(v) => v.tick(&p),
-                    };
+                    let (x, y) = s.osc.tick(&p);
                     let g = s.env.step() * s.gain;
                     *o += x * g;
                     *so += y * g;
