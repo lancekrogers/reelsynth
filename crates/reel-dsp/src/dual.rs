@@ -34,7 +34,13 @@ pub fn wave(w: f32, ph: f64, dt: f64) -> f64 {
     let pos = w.clamp(0.0, 1.0) as f64 * 3.0;
     let i = (pos.floor() as usize).min(2);
     let frac = pos - i as f64;
-    let shape = |k: usize| match k {
+    let shape = |k| plain_wave(k, ph, dt);
+    if frac <= 0.0 { shape(i) } else { (1.0 - frac) * shape(i) + frac * shape(i + 1) }
+}
+
+/// One of `WAVES` at phase `ph`, band-limited for a phase step of `dt`.
+pub(crate) fn plain_wave(k: usize, ph: f64, dt: f64) -> f64 {
+    match k {
         0 => (std::f64::consts::TAU * ph).sin(),
         1 => 1.0 - 4.0 * (ph - 0.5).abs(),
         2 => 2.0 * ph - 1.0 - blep(ph, dt),
@@ -42,8 +48,7 @@ pub fn wave(w: f32, ph: f64, dt: f64) -> f64 {
             let sq = if ph < 0.5 { 1.0 } else { -1.0 };
             sq + blep(ph, dt) - blep((ph + 0.5).fract(), dt)
         }
-    };
-    if frac <= 0.0 { shape(i) } else { (1.0 - frac) * shape(i) + frac * shape(i + 1) }
+    }
 }
 
 /// A state-variable low-pass solved per sample, two channels (mid and side).

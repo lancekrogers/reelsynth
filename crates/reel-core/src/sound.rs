@@ -1,5 +1,5 @@
 use reel_dsp::sampler::{DrumSlice, SLICES};
-use reel_dsp::{Env, Kind, Params, Play, Synth};
+use reel_dsp::{Env, Kind, Params, Play, Synth, Values};
 
 pub const NAME_LIMIT: usize = 40;
 /// Longest envelope stage in seconds.
@@ -130,7 +130,7 @@ pub struct Sound {
     pub name: String,
     pub engine: Kind,
     pub params: Params,
-    /// The synth sampler's SHIFT row: direction, fine tune, loop fade, gain.
+    /// The engine's SHIFT row, named by `Kind::shift_names`.
     pub engine_shifted: Params,
     pub env: Env,
     pub effect: Module<EffectKind>,
@@ -150,7 +150,7 @@ impl Sound {
             name: name.to_string(),
             engine,
             params,
-            engine_shifted: SAMPLER_SHIFTED,
+            engine_shifted: engine.starting_shifted(),
             env,
             effect: Module::off(EffectKind::Delay),
             modulator: Module::off(ModKind::Value),
@@ -176,14 +176,15 @@ impl Sound {
 
     /// A voice pool playing this sound at `sr`.
     pub fn synth(&self, sr: f32) -> Synth {
-        let mut s = Synth::new(self.engine, self.params, self.env, sr);
+        let values = Values { params: self.params, shifted: Some(self.engine_shifted) };
+        let mut s = Synth::new(self.engine, values, self.env, sr);
         s.set_play(self.play);
         s
     }
 
-    /// Replaces the engine and its four values, keeping envelope, effect, modulator and play mode.
+    /// Replaces the engine and its values, SHIFT row included, keeping envelope, effect, modulator and play mode.
     pub fn with_engine(&self, engine: Kind) -> Sound {
-        Sound { engine, params: default_params(engine), ..self.clone() }
+        Sound { engine, params: default_params(engine), engine_shifted: engine.starting_shifted(), ..self.clone() }
     }
 
     /// The same sound with every value inside the range a sound file holds: values 0 to 1,
@@ -221,6 +222,8 @@ impl Sound {
             let loop_in = start + (1.0 - start) * 0.5 * rng.unit();
             let loop_out = loop_in + (1.0 - loop_in) * (0.3 + 0.7 * rng.unit());
             s.params = [start, loop_in, loop_out, loop_out.max(1.0 - 0.3 * rng.unit())];
+        } else if s.engine.shift_names().is_some() {
+            s.engine_shifted = std::array::from_fn(|_| rng.unit());
         }
         s
     }
@@ -238,13 +241,12 @@ pub fn default_params(engine: Kind) -> Params {
         Kind::PulsePair => [0.7, 0.6, 0.0, 0.5],
         Kind::Spectral => [0.1, 0.8, 0.0, 0.4],
         Kind::Bits => [0.7, 0.2, 0.5, 0.1],
+        Kind::Layers => [0.4, 0.5, 0.5, 0.1],
+        Kind::Noisy => [0.35, 0.15, 0.3, 0.35],
         Kind::Sampler => [0.0, 0.0, 1.0, 1.0],
         Kind::Drums => [0.5, 0.5, 0.5, 0.5],
     }
 }
-
-/// The synth sampler's SHIFT row at the start: forward, in tune, no loop fade, unity gain.
-pub const SAMPLER_SHIFTED: Params = [0.0, 0.5, 0.0, 0.5];
 
 /// A sound name: control characters become spaces, ends trimmed, at most `NAME_LIMIT` characters.
 pub fn clean_name(name: &str) -> Option<String> {

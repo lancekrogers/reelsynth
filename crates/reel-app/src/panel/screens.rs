@@ -20,7 +20,8 @@ pub struct Row {
     pub shifted: Option<[Slot; 4]>,
 }
 
-/// The encoders of `mode`'s page for sound `s`: the modulator's SHIFT row depends on its kind.
+/// The encoders of `mode`'s page for sound `s`: the engine's and the modulator's
+/// SHIFT rows depend on their kind.
 pub fn row_for(mode: Mode, page: usize, s: &Sound, slice: usize) -> Row {
     if mode.has_sounds()
         && let Some(r) = super::sampler::row(s, page, slice)
@@ -28,6 +29,9 @@ pub fn row_for(mode: Mode, page: usize, s: &Sound, slice: usize) -> Row {
         return r;
     }
     let mut r = row(mode, page);
+    if mode.has_sounds() && page == 0 && s.engine.shift_names().is_some() {
+        r.shifted = Some([0, 1, 2, 3].map(|i| Slot::Param(Param::EngineShift(i))));
+    }
     if mode.has_sounds() && page == 3 && super::modules::modulator_shift_names(s.modulator.kind).is_some() {
         let unused = Slot::Dead { name: "-", why: "nothing on this encoder with SHIFT" };
         r.shifted = Some([
@@ -113,8 +117,9 @@ fn help(slot: &Slot, r: &Row, i: usize, s: &Sound) -> String {
             let what = describe(*p, s);
             match &r.shifted {
                 Some(sh) => {
-                    let Slot::Param(o) = &sh[i] else { return what.into() };
-                    format!("{what}; with SHIFT: {}", o.name(s))
+                    let (other, how) = if slot == &sh[i] { (&r.main[i], "without") } else { (&sh[i], "with") };
+                    let Slot::Param(o) = other else { return what.into() };
+                    format!("{what}; {how} SHIFT: {}", o.name(s))
                 }
                 None if p.stepped(s) => format!("{what}; each step is the next choice"),
                 None => format!("{what}; with SHIFT it moves in fine steps"),
@@ -142,10 +147,8 @@ pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
             (Kind::Dual, 1) => "pulls the two waves apart in pitch and spreads them left and right",
             (Kind::Dual, 2) => "where the filter starts cutting the highs",
             (Kind::Dual, _) => "a peak at the cutoff: a ringing, vocal tone",
-            (Kind::Stack | Kind::Shaper | Kind::PulsePair | Kind::Spectral | Kind::Bits, i) => {
-                super::oscillators::describe(s.engine, i)
-            }
             (Kind::Sampler | Kind::Drums, _) => super::sampler::describe(p, s),
+            (kind, i) => super::oscillators::describe(kind, i),
         },
         Param::Attack => "how fast a note rises",
         Param::Decay => "how fast it falls to the sustain level",
@@ -156,6 +159,7 @@ pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
         Param::BendRange => "how far pitch bend reaches",
         Param::Volume => "the sound's level",
         Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_) => super::modules::describe(p, s),
+        Param::EngineShift(i) if !s.engine.samples() => super::oscillators::describe_shifted(s.engine, i),
         Param::EngineShift(_) | Param::Slice(..) => super::sampler::describe(p, s),
     }
 }

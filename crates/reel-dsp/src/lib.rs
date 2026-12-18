@@ -8,9 +8,11 @@ mod env;
 mod fm;
 pub mod fx;
 pub mod interp;
+pub mod layers;
 pub mod lfo;
 pub mod measure;
 pub mod mix;
+pub mod noisy;
 mod osc;
 mod phase;
 mod play;
@@ -32,7 +34,7 @@ pub use phase::PhaseVoice;
 pub use play::{Play, PlayMode};
 pub use shape::{follow_hz, state};
 pub use synth::{
-    Event, Kind, MAX_OVERSAMPLE, MAX_VOICES, Params, Synth, VELOCITY_CURVE, note_hz, render, render_frames,
+    Event, Kind, MAX_OVERSAMPLE, MAX_VOICES, Params, Synth, VELOCITY_CURVE, Values, note_hz, render, render_frames,
     render_with, seconds,
 };
 

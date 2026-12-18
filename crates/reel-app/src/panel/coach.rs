@@ -32,6 +32,9 @@ pub fn line(m: &Model) -> String {
         if m.mode.has_sounds() && m.page() == 1 {
             return "SHIFT on: encoders set play mode; T1 swaps the engine; SHIFT ends".into();
         }
+        if m.mode.has_sounds() && m.page() == 0 && m.sound().engine.shift_names().is_some() {
+            return "SHIFT on: encoders turn the second row; T1 swaps the engine; SHIFT ends".into();
+        }
         if m.mode.has_sounds() {
             return "SHIFT on: T1 engine, T3 effect, T4 modulator, 1-8 load, SAMPLE a file".into();
         }
@@ -77,6 +80,9 @@ pub fn line(m: &Model) -> String {
         }
     }
     match page {
+        0 if s.engine.shift_names().is_some() => {
+            "Hold SHIFT and turn for the second layer and the filter; T2 is the envelope".into()
+        }
         0 => "T2 is the envelope, T3 the effect, T4 the modulator; keys 1-8 pick sounds".into(),
         1 => "SHIFT then T1 changes the engine; keys 1-8 pick sounds".into(),
         2 if s.effect.kind == reel_core::EffectKind::Delay && super::modules::delay_synced(s) => {

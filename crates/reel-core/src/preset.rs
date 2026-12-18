@@ -11,7 +11,7 @@ pub const FORMAT_VERSION: u32 = 1;
 pub const EXTENSION: &str = "sound";
 const MAGIC: &str = "reelsynth sound";
 const KNOWN: [&str; 8] = ["name", "engine", "params", "envelope", "effect", "modulator", "play", "end"];
-/// Lines a file may leave out: the SHIFT rows of the effect and the modulator.
+/// Lines a file may leave out: the SHIFT rows of the effect, the modulator and the engine.
 const OPTIONAL: [&str; 3] = ["effect-shifted", "modulator-shifted", "engine-shifted"];
 
 #[derive(Debug)]
@@ -260,7 +260,7 @@ pub fn parse(text: &str) -> Result<Sound, (usize, String)> {
     }
     s.effect.shifted = shifted[0].unwrap_or(s.effect.shifted);
     s.modulator.shifted = shifted[1].unwrap_or(s.modulator.shifted);
-    s.engine_shifted = shifted[2].unwrap_or(s.engine_shifted);
+    s.engine_shifted = shifted[2].unwrap_or(s.engine.starting_shifted());
     Ok(s)
 }
 

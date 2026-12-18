@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use egui::Event;
+use egui::{Color32, Event, Shape};
 use reel_app::dirs::Dirs;
 use reel_app::host::{DeviceLists, FakeHost};
 use reel_app::panel::{Action, Control, Model};
@@ -275,6 +275,54 @@ pub fn texts_in(shapes: &[egui::Shape]) -> Vec<(String, egui::Rect)> {
         .iter()
         .filter_map(|s| match s {
             egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.visual_bounding_rect())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The encoders' colours on the hardware layout's screen: blue, ochre, gray, orange.
+pub const HUES: [Color32; 4] = [
+    Color32::from_rgb(86, 128, 255),
+    Color32::from_rgb(226, 182, 96),
+    Color32::from_rgb(208, 208, 210),
+    Color32::from_rgb(255, 108, 52),
+];
+
+/// A panel whose sound has had its engine changed to `kind` in the chooser.
+pub fn with_engine(tmp: &TempDir, host: &FakeHost, kind: reel_dsp::Kind) -> Panel {
+    let mut p = open(tmp, host);
+    p.model.act(Action::Press(Control::Shift));
+    press(&mut p.model, Control::T(0));
+    p.model.act(Action::Release(Control::Shift));
+    let row = reel_dsp::Kind::ALL.iter().position(|k| *k == kind).unwrap() as i32;
+    p.model.act(Action::Turn { encoder: 0, steps: row });
+    press(&mut p.model, Control::T(0));
+    assert_eq!(p.model.sound().engine, kind, "{}", p.model.status);
+    p
+}
+
+/// Turns an encoder to its start, then up by `steps`.
+pub fn set(p: &mut Panel, encoder: usize, steps: i32) {
+    p.model.act(Action::Turn { encoder, steps: -200 });
+    p.model.act(Action::Turn { encoder, steps });
+}
+
+/// The shapes inside the picture drawn in one encoder's colour, as text to compare.
+pub fn drawn_in(p: &mut Panel, size: [f32; 2], hue: Color32) -> Vec<String> {
+    let shapes = shapes_of(p, size);
+    let picture = p.layout.as_ref().unwrap().picture().expand(2.0);
+    let same = |c: Color32| c.r() == hue.r() && c.g() == hue.g() && c.b() == hue.b();
+    shapes
+        .into_iter()
+        .filter(|s| picture.contains_rect(s.visual_bounding_rect()))
+        .filter_map(|s| match s {
+            Shape::Path(path) => {
+                let egui::epaint::ColorMode::Solid(c) = path.stroke.color else { return None };
+                same(c).then(|| format!("{:?}", path.points))
+            }
+            Shape::LineSegment { points, stroke } => same(stroke.color).then(|| format!("{points:?}")),
+            Shape::Circle(c) => same(c.fill).then(|| format!("{:?} {}", c.center, c.radius)),
+            Shape::Rect(r) => (same(r.fill) || same(r.stroke.color)).then(|| format!("{:?}", r.rect)),
             _ => None,
         })
         .collect()

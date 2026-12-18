@@ -184,7 +184,7 @@ fn starting(kind: Kind, index: usize, decay: Option<f32>) -> Sound {
         env.release = env.release.min(d);
         name = format!("{name} short");
     }
-    Sound::new(&name, kind, s.params, env)
+    Sound { engine_shifted: s.shifted, ..Sound::new(&name, kind, s.params, env) }
 }
 
 /// The sounds of synth and drum mode.
