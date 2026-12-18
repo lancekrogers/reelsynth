@@ -39,7 +39,7 @@ fn turns(hz: f64, t: f64) -> f64 {
 
 /// Four tracks of `beats` beats at 120 BPM: a kick, a hat, a bass line and a climbing melody
 /// that never repeats inside two bars, so what a repeat brings back can be told by ear.
-fn tracks(beats: usize) -> [Vec<Frame>; 4] {
+pub(crate) fn tracks(beats: usize) -> [Vec<Frame>; 4] {
     let scale = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 22, 19, 15, 12, 7];
     let note = |n: i32| 220.0 * 2f64.powf(n as f64 / 12.0);
     let halves = move |k: usize| k as f64 * 0.5;

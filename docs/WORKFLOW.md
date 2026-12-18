@@ -270,6 +270,20 @@ Test: `walk_tape_tricks.rs` `chop_remember_merge_resample_and_keep_a_sound_on_ta
 8. Press the output key. T3 turns to mixdown 2 (side B), T4 records, T2 completes, T1 plays.
    In the studio look open the list from MENU and tap its rows.
 
+## Each track on outputs of its own
+
+Test: `walk_channels_out.rs` `give_each_track_a_pair_of_its_own_and_come_back`. Pictures:
+`walk-outs-hardware` and `walk-outs-studio`.
+
+1. SHIFT, the output key, T1; or MENU, then System. Turn blue to the last setting, system.
+2. Turn orange: on the system's default output it says to choose the output by name first.
+3. Press orange for all settings, tap the interface, tap it again, and close the list.
+4. Turn orange to 8: the display shows track 3 on 5-6. Turn on to 10: it is on 7-8, with the
+   main out on 1-2. Turn back to 2.
+
+Proven: the choice on the display is what the output carries; `channels_out.rs` reads the
+channels back.
+
 ## 9. Quit and come back
 
 Tests in `quit_and_return.rs`:

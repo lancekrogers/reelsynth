@@ -7,6 +7,7 @@ use super::params::{Param, effect_label};
 use super::screens::Encoder;
 use super::types::{Chooser, Hue, Mode};
 use reel_core::mixer::Mix;
+use reel_core::outs::Layout;
 use reel_core::{Command, EffectKind, Module, Sound};
 use reel_dsp::mix::{EQ_RANGE_DB, MAX_LEVEL, UNITY_LEVEL, level_db, release_seconds};
 use reel_tape::TRACKS;
@@ -575,7 +576,8 @@ pub fn stages(m: &Model) -> Vec<Stage> {
     v.push(st("master out".into(), out, o.left <= 0.0 && o.right <= 0.0));
     v.push(st("volume".into(), format!("{:.0}", mix.volume), mix.volume <= 0.0));
     let device = match &m.audio {
-        Ok(info) => info.device.clone(),
+        Ok(info) if super::outs::laid(m) == Layout::Main => info.device.clone(),
+        Ok(info) => format!("{}, {} channels", info.device, super::outs::text(m)),
         Err(_) => "none chosen".into(),
     };
     v.push(st("sound output".into(), device, m.audio.is_err()));
@@ -592,6 +594,9 @@ pub fn problems(m: &Model) -> Vec<String> {
     }
     if now.level <= 0.0 {
         out.push("the record level is 0: the keys are not heard or recorded".into());
+    }
+    if m.audio.is_ok() && super::outs::laid(m) == Layout::Tracks {
+        return out;
     }
     for (t, tr) in mix.tracks.iter().enumerate() {
         if tr.mute {
@@ -639,6 +644,9 @@ pub fn coach(m: &Model) -> Option<String> {
         return None;
     }
     if let Some(line) = super::memories::coach(m).filter(|_| !m.mixer.path) {
+        return Some(line);
+    }
+    if let Some(line) = super::outs::past_mixer(m) {
         return Some(line);
     }
     if m.mixer.path {

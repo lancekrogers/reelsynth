@@ -3,6 +3,7 @@
 
 use super::model::Model;
 use super::types::{Control, Mode};
+use reel_core::outs::Layout;
 use reel_dsp::mix::MAX_LEVEL;
 
 /// The volume knob: what reaches the speakers, after the master out; mixdowns are not changed.
@@ -15,7 +16,11 @@ pub(crate) fn volume(m: &mut Model, steps: i32) {
         return;
     }
     m.mixer.mix.volume = next;
-    m.status = format!("Volume {next:.0} (80 is as mixed; mixdowns are not changed)");
+    m.status = match super::outs::laid(m) {
+        Layout::Main => format!("Volume {next:.0} (80 is as mixed; mixdowns are not changed)"),
+        Layout::Tracks => format!("Volume {next:.0}, unused: 8 channels send the tracks as on the tape"),
+        Layout::MainAndTracks => format!("Volume {next:.0}, main out on 1-2 only; the tracks keep theirs"),
+    };
     super::mixer::stored(m);
 }
 

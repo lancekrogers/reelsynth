@@ -51,7 +51,8 @@ impl Setting {
                 Item::Filter(Kind::Other),
                 Item::Origin,
             ],
-            Setting::Monitor | Setting::System => &[],
+            Setting::System => &[Item::Channels],
+            Setting::Monitor => &[],
         }
     }
 }
@@ -396,10 +397,7 @@ pub(super) fn turn(m: &mut Model, i: usize, steps: i32) -> bool {
             m.com.monitor.set_hold(steps > 0);
             m.status = if steps > 0 { "The list is held still" } else { "The list runs" }.into();
         }
-        (Page::System, 1 | 3) if setting == Setting::System => {
-            m.status = "Press an encoder, or Enter, for the list of all settings".into();
-        }
-        (Page::System, 1) if !setting.items().is_empty() => {
+        (Page::System, 1) if setting.items().len() > 1 => {
             m.com.on.item = pick(m.com.on.item, steps, setting.items().len());
             let item = setting.items()[m.com.on.item];
             m.status = format!("{}: {}", item.name(), item.help());
@@ -501,6 +499,10 @@ pub(super) fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
                     let held = e(3, "hold", text.into(), f32::from(u8::from(hold)), "holds the list still to read it");
                     [first, none(1), none(2), held]
                 }
+                (Setting::System, Some(i)) => {
+                    let channels = e(3, i.name(), i.text(m), i.position(m), i.help());
+                    [first, none(1), none(2), channels]
+                }
                 (_, Some(item)) => [
                     first,
                     e(
@@ -513,10 +515,7 @@ pub(super) fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
                     none(2),
                     e(3, item.name(), item.text(m), item.position(m), item.help()),
                 ],
-                _ => {
-                    let open = e(3, "press:", "all settings".into(), 0.0, "a press opens the list of all settings");
-                    [first, none(1), none(2), open]
-                }
+                _ => [first, none(1), none(2), none(3)],
             }
         }
         Page::Control if shift => {
@@ -597,9 +596,9 @@ pub(super) fn lights(m: &Model) -> Vec<(Control, super::view::Light)> {
 
 pub(super) fn coach(m: &Model) -> Option<String> {
     let line = match shown(m)? {
+        Page::System if Setting::ALL[m.com.on.setting] == Setting::System => return Some(super::outs::coach()),
         Page::Home => "T1 system settings, T2 MIDI controller, T3 MIDI devices; BACK closes",
         Page::System => match Setting::ALL[m.com.on.setting] {
-            Setting::System => "Press any encoder for the list of all settings; T1 goes back",
             Setting::Monitor => "Play the MIDI keyboard to see what it sends; orange holds the list; T1 goes back",
             _ => "Blue picks a setting, green a value of it, orange changes it; T1 goes back",
         },
@@ -638,6 +637,7 @@ pub enum ComView {
         output: String,
     },
     Table(Table),
+    Outs(super::outs::OutsView),
     Monitor {
         names: Vec<String>,
         at: usize,
@@ -702,18 +702,12 @@ pub(super) fn view(m: &Model) -> Option<ComView> {
             if setting == Setting::Monitor {
                 return Some(ComView::Monitor { names, at: c.setting, monitor: super::monitor::view(m) });
             }
-            let mut rows: Vec<(String, String)> =
-                setting.items().iter().map(|i| (i.name().into(), i.text(m))).collect();
-            let mut foot = [String::new(), String::new()];
-            if setting == Setting::System {
-                let out = m.audio.as_ref().map_or("none".into(), |a| a.device.clone());
-                let input = m.settings.get("input.label").unwrap_or("none").to_string();
-                rows = vec![("sound out".into(), out), ("sound in".into(), input)];
-                foot = ["press an encoder for the list of all settings", "press: all settings"].map(String::from);
-            }
             let names = names.into_iter().map(|n| (n, Mark::None)).collect();
-            let row = (!setting.items().is_empty()).then_some(c.item);
-            ComView::Table(Table { names, at: c.setting, rows, row, foot })
+            if setting == Setting::System {
+                return Some(ComView::Outs(super::outs::view(m, names, c.setting)));
+            }
+            let rows = setting.items().iter().map(|i| (i.name().into(), i.text(m))).collect();
+            ComView::Table(Table { names, at: c.setting, rows, row: Some(c.item), foot: Default::default() })
         }
         Page::Devices => {
             let all = devices(m);

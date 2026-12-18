@@ -75,6 +75,8 @@ pub enum Command {
     Mix(crate::mixer::Mix),
     /// Records or plays back a mixdown; the instrument alone ignores it.
     Mixdown(crate::mixdown::MixdownCmd),
+    /// What each channel of the output carries; the instrument alone ignores it.
+    Outs(crate::outs::Outs),
     /// How the sound input is heard by the engines that work on it.
     Hearing(Hearing),
     /// MIDI controller 1 to 4 moved (0 to 127), for the modulator that listens to them.
@@ -531,7 +533,12 @@ impl Render for Instrument {
                     self.tempo = bpm.clamp(20.0, 400.0);
                 }
             }
-            Command::Tape(_) | Command::Seq(_) | Command::Midi(_) | Command::Mix(_) | Command::Mixdown(_) => {}
+            Command::Tape(_)
+            | Command::Seq(_)
+            | Command::Midi(_)
+            | Command::Mix(_)
+            | Command::Mixdown(_)
+            | Command::Outs(_) => {}
         }
     }
 

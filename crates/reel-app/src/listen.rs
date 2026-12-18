@@ -278,6 +278,7 @@ pub fn write(dir: &Path) -> Result<Vec<String>, String> {
         .chain(crate::listen_seq::render())
         .chain(crate::listen_tape::render())
         .chain(crate::listen_tempo::render())
+        .chain(crate::listen_outs::render())
     {
         let peak = l.frames.iter().fold(0.0f32, |m, f| m.max(f[0].abs()).max(f[1].abs()));
         wav::write(&dir.join(&l.file), &l.frames, RATE).map_err(|e| format!("{}: {e}", l.file))?;

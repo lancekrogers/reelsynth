@@ -88,6 +88,8 @@ pub enum Item {
     InChannel,
     Filter(Kind),
     Origin,
+    /// How many channels go out.
+    Channels,
 }
 
 impl Item {
@@ -113,6 +115,7 @@ impl Item {
             Item::InChannel => "channel in",
             Item::Filter(k) => k.name(),
             Item::Origin => "song origin",
+            Item::Channels => "channels",
         }
     }
 
@@ -124,6 +127,7 @@ impl Item {
             Item::Origin => "Song position counts from".into(),
             Item::Cents => "Detune, cents".into(),
             Item::Semitones => "Detune, notes".into(),
+            Item::Channels => "Channels out".into(),
             _ => self.name().into(),
         }
     }
@@ -140,6 +144,7 @@ impl Item {
             Item::Filter(k) => filter(m, k).name().into(),
             Item::Origin if origin(m) == Origin::LoopIn => "loop".into(),
             Item::Origin => "tape".into(),
+            Item::Channels => super::outs::text(m),
         }
     }
 
@@ -155,6 +160,7 @@ impl Item {
             Item::InChannel => super::settings_page::midi_channel(m).map_or(0.0, |c| (c + 1) as f32 / 16.0),
             Item::Filter(k) => Flow::ALL.iter().position(|f| *f == filter(m, k)).unwrap_or(0) as f32 / 3.0,
             Item::Origin => f32::from(u8::from(origin(m) == Origin::LoopIn)),
+            Item::Channels => super::outs::position(m),
         }
     }
 
@@ -170,12 +176,14 @@ impl Item {
             Item::Filter(Kind::Notes) => "which way notes may go",
             Item::Filter(Kind::Other) => "which way controllers and the rest may go",
             Item::Origin => "where on the tape song position 0 is, for what follows this clock",
+            Item::Channels => "2: the main out; 8: each track on its own pair; 10: the main out, then the tracks",
         }
     }
 
     pub fn turn(self, m: &mut Model, d: i32) {
         let toggled = |on: bool, yes: &'static str| on.then_some(yes);
         match self {
+            Item::Channels => return super::outs::turn(m, d),
             Item::Touch => {
                 m.settings.set("touch.velocity", Some(if d > 0 { "position" } else { "full" }));
             }
@@ -228,7 +236,7 @@ impl Item {
             Item::Origin => {
                 format!("Song position 0 is the {}", if text == "loop" { "loop's start" } else { "tape's start" })
             }
-            Item::Touch => self.help().into(),
+            Item::Touch | Item::Channels => self.help().into(),
             Item::KeyLevel => format!("Computer keys play at velocity {text}"),
         }
     }
@@ -316,6 +324,7 @@ pub struct Told {
     kinds: Kinds,
     send: MidiSend,
     detune: f32,
+    outs: reel_core::outs::Outs,
 }
 
 fn wanted(m: &Model) -> Told {
@@ -334,6 +343,7 @@ fn wanted(m: &Model) -> Told {
             origin: origin(m),
         },
         detune: semitones(m) as f32 + cents(m) as f32 / 100.0,
+        outs: super::outs::wanted(m),
     }
 }
 
@@ -349,6 +359,9 @@ pub fn apply(m: &mut Model) {
     }
     if want.detune != told.detune {
         m.send(Command::Detune(want.detune));
+    }
+    if want.outs != told.outs {
+        m.send(Command::Outs(want.outs));
     }
 }
 

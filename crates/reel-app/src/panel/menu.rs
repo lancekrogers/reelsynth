@@ -270,7 +270,7 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     }
     head(&mut out, "MIDI and system");
     let com = [
-        (super::com::Page::System, "System: keyboard, MIDI, the MIDI monitor"),
+        (super::com::Page::System, "System: keyboard, MIDI, monitor, channels out"),
         (super::com::Page::Control, "Play other instruments over MIDI (controller)"),
         (super::com::Page::Devices, "MIDI devices: which play here, which are played"),
     ];

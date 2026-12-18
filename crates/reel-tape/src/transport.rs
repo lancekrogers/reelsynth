@@ -1,9 +1,11 @@
 use crate::bend::Bend;
 use crate::chop::{Beat, Chop};
 use crate::deck::Deck;
+use crate::held::{Held, RingSink};
 use crate::interp::Interp;
 use crate::live::{COUNT_IN, EDGE_END, EDGE_START, FromAudio, LiveAudio, NONE, PLAYING, Rec, STOPPED, ToAudio};
-use crate::recorder::{Recorder, Sink, WriteModel};
+use crate::recorder::{Recorder, WriteModel};
+use crate::stems::Stems;
 use crate::style::Style;
 use crate::tape::RATE;
 use reel_dsp::Frame;
@@ -26,8 +28,6 @@ pub const SCRUB_TIME: f64 = 0.03;
 /// Most frames processed at once; longer blocks are split.
 pub const MAX_FRAMES: usize = 1024;
 const FLUSH_PER_BLOCK: usize = 1024;
-/// Ring slots kept free of frames so the start, end and loop marks of a pass always fit.
-const CONTROL_ROOM: usize = 16;
 /// Shortest loop that plays as a loop, in tape frames (50 ms).
 pub const MIN_LOOP: i64 = RATE as i64 / 20;
 const BREAK_FADE: f64 = 0.005;
@@ -100,54 +100,6 @@ pub fn glide(now: f64, target: f64, a: f64) -> f64 {
 /// The glide coefficient per frame at `rate` frames a second.
 pub fn glide_coef(rate: f64) -> f64 {
     1.0 - (-1.0 / (GLIDE * rate)).exp()
-}
-
-/// Start, end and loop marks the ring had no room for, sent before anything else.
-struct Held {
-    q: [Rec; 8],
-    len: usize,
-    lost: u64,
-}
-
-impl Held {
-    fn retry(&mut self, tx: &mut rtrb::Producer<Rec>) {
-        let mut sent = 0;
-        while sent < self.len && tx.push(self.q[sent]).is_ok() {
-            sent += 1;
-        }
-        self.q.copy_within(sent..self.len, 0);
-        self.len -= sent;
-    }
-
-    fn send(&mut self, tx: &mut rtrb::Producer<Rec>, r: Rec) {
-        self.retry(tx);
-        if self.len == 0 && tx.push(r).is_ok() {
-            return;
-        }
-        if self.len < self.q.len() {
-            self.q[self.len] = r;
-            self.len += 1;
-        } else {
-            self.lost += 1;
-        }
-    }
-}
-
-struct RingSink<'a> {
-    tx: &'a mut rtrb::Producer<Rec>,
-    held: &'a mut Held,
-}
-
-impl Sink for RingSink<'_> {
-    fn put(&mut self, p: i64, f: Frame) {
-        if self.held.len > 0 || self.tx.slots() <= CONTROL_ROOM || self.tx.push(Rec::Frame(p, f)).is_err() {
-            self.held.lost += 1;
-        }
-    }
-
-    fn mark(&mut self) {
-        self.held.send(self.tx, Rec::Boundary);
-    }
 }
 
 enum Event {
@@ -255,7 +207,7 @@ impl Transport {
             heads: vec![0.0; MAX_FRAMES],
             rec_in: vec![[0.0; 2]; MAX_FRAMES],
             tape: vec![[0.0; 2]; MAX_FRAMES],
-            held: Held { q: [Rec::End; 8], len: 0, lost: 0 },
+            held: Held::new(),
             peak: 0.0,
             chop: Chop::new(rate),
             chop_note: 0.25,
@@ -286,6 +238,21 @@ impl Transport {
 
     pub fn recording(&self) -> bool {
         self.recording.is_some()
+    }
+
+    /// The track being recorded.
+    pub fn recording_on(&self) -> Option<usize> {
+        self.recording
+    }
+
+    /// Makes each track by itself too, beside the sum, from the next `process` on.
+    pub fn set_apart(&mut self, on: bool) {
+        self.deck.stems.set(on);
+    }
+
+    /// Each track by itself, and the keys, as the last `process` made them.
+    pub fn stems(&self) -> &Stems {
+        &self.deck.stems
     }
 
     /// Runs the playing tape on by `frames` (back when negative), a little fast or slow on the way.
@@ -616,6 +583,7 @@ impl Transport {
     pub fn process_apart(&mut self, input: &[Frame], out: &mut [Frame], mut clicks: Option<&mut [Frame]>) {
         self.messages();
         self.held.retry(&mut self.link.rec);
+        self.deck.stems.begin();
         let n = out.len().min(input.len()).min(MAX_FRAMES);
         let counting = self.state == COUNT_IN;
         for k in 0..n {
@@ -645,6 +613,7 @@ impl Transport {
             } else {
                 self.deck.settle_gains();
                 self.tape[i..end].fill([0.0; 2]);
+                self.deck.stems.skip(end - i);
             }
             if taking {
                 self.owed = end;
@@ -689,7 +658,7 @@ impl Transport {
         }
         if self.state == PLAYING || !self.chop.idle() {
             let every = self.chop_every();
-            self.chop.process(&mut self.tape[..n], every);
+            self.chop.process(&mut self.tape[..n], self.deck.stems.lanes(n), every);
         }
         for (k, o) in out[..n].iter_mut().enumerate() {
             let target = if self.brk { 0.0 } else { 1.0 };
@@ -702,7 +671,9 @@ impl Transport {
             let c = self.count_click() as f32;
             let t = self.tape[k];
             let x = input[k];
-            *o = [t[0] * g + x[0] * monitor, t[1] * g + x[1] * monitor];
+            let live = [x[0] * monitor, x[1] * monitor];
+            *o = [t[0] * g + live[0], t[1] * g + live[1]];
+            self.deck.stems.mix(k, g, live);
             match clicks.as_deref_mut().and_then(|cl| cl.get_mut(k)) {
                 Some(cl) => {
                     cl[0] += c;

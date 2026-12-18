@@ -11,6 +11,7 @@ pub mod mixdown;
 pub mod mixer;
 pub mod modulation;
 pub mod on_tape;
+pub mod outs;
 pub mod preset;
 pub mod samples;
 pub mod seq;
