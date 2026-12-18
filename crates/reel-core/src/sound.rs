@@ -78,10 +78,20 @@ pub enum ModKind {
     Value,
     Tremolo,
     Velocity,
+    Follower,
+    Randomiser,
+    MidiControllers,
 }
 
 impl ModKind {
-    pub const ALL: [ModKind; 3] = [ModKind::Value, ModKind::Tremolo, ModKind::Velocity];
+    pub const ALL: [ModKind; 6] = [
+        ModKind::Value,
+        ModKind::Tremolo,
+        ModKind::Velocity,
+        ModKind::Follower,
+        ModKind::Randomiser,
+        ModKind::MidiControllers,
+    ];
 
     /// Identifier in sound files; never changes.
     pub fn id(self) -> &'static str {
@@ -89,6 +99,9 @@ impl ModKind {
             ModKind::Value => "value",
             ModKind::Tremolo => "tremolo",
             ModKind::Velocity => "velocity",
+            ModKind::Follower => "follower",
+            ModKind::Randomiser => "randomiser",
+            ModKind::MidiControllers => "midi-controllers",
         }
     }
 }
@@ -142,6 +155,9 @@ impl Starting for ModKind {
             ModKind::Value => ([0.45, 0.8, 0.0, 0.0], [0.0; 4]),
             ModKind::Tremolo => ([0.75, 0.5, 0.9, 0.0], [0.0; 4]),
             ModKind::Velocity => ([0.8, 0.7, 0.0, 0.0], [0.0; 4]),
+            ModKind::Follower => ([0.5, 0.8, 0.0, 0.0], [0.0; 4]),
+            ModKind::Randomiser => ([0.7, 0.5, 0.0, 0.5], [0.0; 4]),
+            ModKind::MidiControllers => ([0.125, 0.375, 0.625, 0.875], [0.0; 4]),
         }
     }
 }
@@ -247,6 +263,9 @@ impl Sound {
         let mut s = self.clone();
         for v in s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params) {
             *v = rng.unit();
+        }
+        if s.modulator.kind == ModKind::Follower {
+            s.modulator.params[0] = self.modulator.params[0];
         }
         if s.engine == Kind::InputProcessor {
             // A live input is never made louder by chance.

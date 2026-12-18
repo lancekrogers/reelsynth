@@ -205,8 +205,10 @@ fn basics_each_built_engine_names_and_turns_its_encoders_as_in_the_guide() {
 #[test]
 fn basics_each_built_effect_and_modulator_turns_its_encoders() {
     let mut g = Glue::new("gb-modules");
-    for (t, labels) in [(2, ["Delay", "Reverb", "Low-pass drive"]), (3, ["Value", "Tremolo", "Velocity"])] {
-        for label in labels {
+    let effects = &["Delay", "Reverb", "Low-pass drive"][..];
+    let modulators = &["Value", "Tremolo", "Velocity", "Follower", "Randomiser", "MIDI controllers"][..];
+    for (t, labels) in [(2, effects), (3, modulators)] {
+        for &label in labels {
             choose(&mut g, t, label);
             each_encoder_turns(&mut g, label);
         }
@@ -227,4 +229,28 @@ fn basics_shift_and_the_mixer_encoders_pan_the_tracks() {
         g.status()
     );
     assert_ne!(before, g.view().encoders[0].value);
+}
+
+#[test]
+fn basics_the_modulators_taps_and_shift_presses_step_what_the_guide_says() {
+    let mut g = Glue::new("gb-mod-taps");
+    let value = |g: &Glue, i: usize| g.view().encoders[i].value.clone();
+    choose(&mut g, 3, "Value");
+    let shape = |g: &Glue| reel_core::modulation::options(&g.app.panel.model.sound().modulator).shape;
+    let before = shape(&g);
+    let at = g.encoder(0);
+    g.click(at);
+    assert_ne!(shape(&g), before, "blue tapped: {}", g.status());
+    let before = value(&g, 3);
+    let at = g.encoder(3);
+    g.click(at);
+    assert_ne!(value(&g, 3), before, "orange tapped: {}", g.status());
+    for (label, e) in [("Value", 0), ("Tremolo", 0), ("Tremolo", 3), ("Randomiser", 0)] {
+        choose(&mut g, 3, label);
+        g.press(Control::Shift);
+        let before = value(&g, e);
+        g.turn_drag(e, 3);
+        assert_ne!(value(&g, e), before, "{label}: SHIFT and encoder {e}: {}", g.status());
+        g.press(Control::Shift);
+    }
 }

@@ -81,6 +81,7 @@ impl Machine {
 
     fn shared_now(mut self) -> Machine {
         self.seq.share(self.shared.clone());
+        self.instrument.mixed_later();
         self
     }
 
@@ -306,6 +307,7 @@ impl Render for Machine {
                 m.record(&self.mixed[..frames]);
                 m.play(&mut self.mixed[..frames]);
             }
+            self.instrument.hear_main(&self.mixed[..frames]);
             if self.clock.tape_grid {
                 let (heads, speeds) = self.tape.last_motion(frames);
                 self.clock.tape_clicks(heads, speeds, &mut self.clicks[..frames]);

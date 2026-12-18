@@ -35,14 +35,8 @@ pub fn row_for(mode: Mode, page: usize, s: &Sound, slice: usize) -> Row {
     if mode.has_sounds() && page == 0 && s.engine.shift_names().is_some() {
         r.shifted = Some([0, 1, 2, 3].map(|i| Slot::Param(Param::EngineShift(i))));
     }
-    if mode.has_sounds() && page == 3 && super::modules::modulator_shift_names(s.modulator.kind).is_some() {
-        let unused = Slot::Dead { name: "-", why: "nothing on this encoder with SHIFT" };
-        r.shifted = Some([
-            Slot::Param(Param::ModShift(0)),
-            Slot::Param(Param::ModShift(1)),
-            Slot::Param(Param::ModShift(2)),
-            unused,
-        ]);
+    if mode.has_sounds() && page == 3 {
+        r.shifted = super::modulators::shift_row(s.modulator.kind);
     }
     r
 }
@@ -122,7 +116,7 @@ fn help(slot: &Slot, r: &Row, i: usize, s: &Sound) -> String {
                 Some(sh) => {
                     let (other, how) = if slot == &sh[i] { (&r.main[i], "without") } else { (&sh[i], "with") };
                     let Slot::Param(o) = other else { return what.into() };
-                    format!("{what}; {how} SHIFT: {}", o.name(s))
+                    format!("{what}; {how} SHIFT: {}", super::modulators::shifted_help(*o, s))
                 }
                 None if p.stepped(s) => format!("{what}; each step is the next choice"),
                 None => format!("{what}; with SHIFT it moves in fine steps"),
@@ -161,7 +155,8 @@ pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
         Param::Portamento => "glide time between notes (mono, legato, unison)",
         Param::BendRange => "how far pitch bend reaches",
         Param::Volume => "the sound's level",
-        Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_) => super::modules::describe(p, s),
+        Param::Effect(_) => super::modules::describe(p, s),
+        Param::Modulator(_) | Param::ModShift(_) | Param::ModFine => super::modulators::describe(p, s),
         Param::EngineShift(i) if !s.engine.samples() => super::oscillators::describe_shifted(s.engine, i),
         Param::EngineShift(_) | Param::Slice(..) => super::sampler::describe(p, s),
     }
@@ -171,7 +166,9 @@ pub(super) fn describe(p: Param, s: &Sound) -> &'static str {
 pub fn off_note(s: &Sound, p: Param) -> &'static str {
     match p {
         Param::Effect(_) if !s.effect.on => " (the effect is off: tap T3 to hear it)",
-        Param::Modulator(_) | Param::ModShift(_) if !s.modulator.on => " (the modulator is off: tap T4 to hear it)",
+        Param::Modulator(_) | Param::ModShift(_) | Param::ModFine if !s.modulator.on => {
+            " (the modulator is off: tap T4 to hear it)"
+        }
         _ => "",
     }
 }

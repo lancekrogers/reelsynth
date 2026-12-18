@@ -1,12 +1,12 @@
 use crate::intake::{Hearing, Intake, IntakeFeed, IntakeShared};
-use crate::modulation::{Base, Modulation, Target, destination};
+use crate::modulation::{Applied, Base, Modulation, moves_env};
 use crate::sound::{EffectKind, ModKind, Module};
 use reel_dsp::fx::Effects;
 use reel_dsp::input_proc::InputProcessor;
 use reel_dsp::sample::Sample;
 use reel_dsp::sampler::{DrumSampler, DrumSlice, SLICES, SynthSampler};
 use reel_dsp::vocoder::Vocoder;
-use reel_dsp::{Env, Frame, Kind, Params, Play, Synth};
+use reel_dsp::{Env, Frame, Kind, Params, Play, PlayMode, Synth};
 use std::sync::Arc;
 
 /// What a real-time audio callback drives: commands arrive between blocks, then a block of
@@ -66,6 +66,11 @@ pub enum Command {
     Mixdown(crate::mixdown::MixdownCmd),
     /// How the sound input is heard by the engines that work on it.
     Hearing(Hearing),
+    /// MIDI controller 1 to 4 moved (0 to 127), for the modulator that listens to them.
+    Controller {
+        number: u8,
+        value: u8,
+    },
 }
 
 /// Largest block rendered at once; longer device buffers are rendered in pieces.
@@ -97,8 +102,13 @@ pub struct Instrument {
     current: usize,
     voice: Voice,
     modulation: Modulation,
+    /// What the modulator makes of the sound's values now, and for how many more frames.
+    applied: Option<(Applied, usize)>,
+    /// Nothing is mixed in after the instrument: its own sound is the main out.
+    alone: bool,
     effects: Effects,
     gain: f32,
+    out: [f32; 2],
     tempo: f64,
     mono: Vec<f32>,
     sum: Vec<f32>,
@@ -106,11 +116,6 @@ pub struct Instrument {
     side_sum: Vec<f32>,
     stereo: Vec<Frame>,
     rate: f32,
-}
-
-/// Whether modulator `m` moves the envelope of sounding notes.
-fn moves_env(m: &Module<ModKind>) -> bool {
-    m.on && matches!(m.kind, ModKind::Value | ModKind::Velocity) && destination(m).0 == Target::Envelope
 }
 
 /// How much velocity changes a note's level under modulator `m`.
@@ -166,9 +171,12 @@ impl Instrument {
             settings: crate::sound::default_params(Kind::InputProcessor),
             current: 0,
             voice,
-            modulation: Modulation::default(),
+            modulation: Modulation::new(rate),
+            applied: None,
+            alone: true,
             effects: Effects::new(rate),
             gain: 1.0,
+            out: [1.0; 2],
             tempo: DEFAULT_TEMPO,
             mono: vec![0.0; MAX_BLOCK],
             sum: vec![0.0; MAX_BLOCK],
@@ -197,6 +205,16 @@ impl Instrument {
     pub fn with_intake(mut self, feed: IntakeFeed) -> Self {
         self.set_intake(feed);
         self
+    }
+
+    /// From now on the main out is what `hear_main` is given, not the instrument's own sound.
+    pub(crate) fn mixed_later(&mut self) {
+        self.alone = false;
+    }
+
+    /// The main out, for a modulator that follows it.
+    pub(crate) fn hear_main(&mut self, frames: &[Frame]) {
+        self.modulation.hear_main(frames.iter());
     }
 
     pub fn set_intake(&mut self, feed: IntakeFeed) {
@@ -255,6 +273,7 @@ impl Instrument {
     }
 
     fn set_voice(&mut self, v: Voice) {
+        self.applied = None;
         if v.engine != self.voice.engine && self.voice.engine.samples() {
             self.sampler.all_notes_off();
             self.drums.all_notes_off();
@@ -304,12 +323,15 @@ impl Instrument {
     /// the effect, one modulator block at a time.
     fn render_block(&mut self, frames: usize) {
         let v = self.voice;
-        let base = Base { params: v.params, env: v.env, effect: v.effect.params };
+        let live = v.engine == Kind::InputProcessor;
+        let base = Base { params: v.params, env: v.env, effect: v.effect.params, live };
         let moves_env = moves_env(&v.modulator);
         let mut at = 0;
         while at < frames {
-            let n = (frames - at).min(MOD_BLOCK);
-            let a = self.modulation.block(&v.modulator, &base, n, self.rate, self.tempo);
+            let (a, left) =
+                self.applied.unwrap_or_else(|| (self.modulation.values(&v.modulator, &base, self.tempo), MOD_BLOCK));
+            let n = (frames - at).min(left);
+            self.applied = (n < left).then_some((a, left - n));
             let sampled = &mut self.sampled[..n];
             sampled.fill([0.0; 2]);
             if let Some(sample) = &self.sample {
@@ -389,17 +411,28 @@ impl Instrument {
                 }
             }
             let out = &mut self.stereo[at..at + n];
-            let (from, to) = (self.gain, a.gain);
+            self.modulation.play(&v.modulator, n, input);
+            let (from, to) = (self.gain, self.gain + (a.gain - self.gain) * n as f32 / left as f32);
             for (k, (((f, x), d), y)) in
                 out.iter_mut().zip(sum.iter()).zip(side_sum.iter()).zip(self.sampled.iter()).enumerate()
             {
                 let g = if from == to { to } else { from + (to - from) * (k + 1) as f32 / n as f32 };
                 *f = [(*x + *d + y[0]) * g, (*x - *d + y[1]) * g];
             }
-            self.gain = to;
+            self.gain = if n == left { a.gain } else { to };
             let kind = v.effect.on.then(|| v.effect.kind.fx());
             let synced = v.effect.shifted[0] >= 0.5;
             self.effects.process(kind, a.effect, self.tempo, synced, out);
+            if self.out != [1.0; 2] || a.out != [1.0; 2] {
+                let step = [0, 1].map(|c| (a.out[c] - self.out[c]) / left as f32);
+                for (k, f) in out.iter_mut().enumerate() {
+                    for c in 0..2 {
+                        f[c] *= self.out[c] + step[c] * (k + 1) as f32;
+                    }
+                }
+                let to = [0, 1].map(|c| self.out[c] + step[c] * n as f32);
+                self.out = if n == left { a.out } else { to };
+            }
             at += n;
         }
     }
@@ -413,7 +446,9 @@ impl Render for Instrument {
             Command::NoteOn { note, velocity } => {
                 let v = if velocity.is_finite() { velocity.clamp(0.0, 1.0) } else { 1.0 };
                 let note = note.min(127);
-                self.modulation.note_on(&self.voice.modulator, v);
+                let legato = self.voice.play.mode == PlayMode::Legato;
+                self.modulation.note_on(&self.voice.modulator, note, v, legato);
+                self.applied = None;
                 match self.voice.engine {
                     Kind::Sampler => self.sampler.note_on(note, v, self.sample.as_ref().map_or(0, |s| s.len())),
                     Kind::Drums => self.drums.note_on(note, v, self.sample.as_ref().map_or(0, |s| s.len())),
@@ -423,6 +458,7 @@ impl Render for Instrument {
             }
             Command::NoteOff { note } => {
                 self.down &= !(1 << note.min(127));
+                self.modulation.note_off(note);
                 for s in &mut self.synths {
                     s.note_off(note);
                 }
@@ -438,6 +474,7 @@ impl Render for Instrument {
             Command::Sound(v) => self.set_voice(v),
             Command::AllNotesOff => {
                 self.down = 0;
+                self.modulation.all_notes_off();
                 for s in &mut self.synths {
                     s.all_notes_off();
                 }
@@ -447,6 +484,9 @@ impl Render for Instrument {
             Command::Hearing(h) => {
                 let gain = if h.gain.is_finite() { h.gain.clamp(0.0, 16.0) } else { 1.0 };
                 self.intake.hearing = Hearing { gain, ..h };
+            }
+            Command::Controller { number, value } => {
+                self.modulation.controller((number as usize).wrapping_sub(1), value)
             }
             Command::Preview(on) => self.preview = on.then_some(0),
             Command::Slice(i, s) => {
@@ -468,6 +508,9 @@ impl Render for Instrument {
         for chunk in out.chunks_mut(MAX_BLOCK * channels) {
             let frames = chunk.len() / channels;
             self.render_block(frames);
+            if self.alone {
+                self.modulation.hear_main(self.stereo[..frames].iter());
+            }
             for (frame, x) in chunk.chunks_mut(channels).zip(self.stereo.iter()) {
                 if channels == 1 {
                     frame[0] = 0.5 * (x[0] + x[1]);

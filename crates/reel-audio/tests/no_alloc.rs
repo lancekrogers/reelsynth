@@ -163,6 +163,42 @@ fn sound_cmd_of(v: &Voice) -> Command {
     Command::Sound(*v)
 }
 
+#[test]
+fn followers_of_the_input_and_the_sum_and_controllers_allocate_nothing() {
+    use reel_core::intake::{Hearing, intake_link, live};
+    let (_panel, audio, _workers) = link(LiveConfig::default());
+    let (mut intake, feed) = intake_link();
+    let (mut tx, mut backend) = NullBackend::new(Machine::new(48_000.0, audio).with_intake(feed), 2, 48_000);
+    let (mut from_input, frames) = live(48_000, 1.0);
+    intake.send(Some(frames));
+    tx.ui.send(Command::Hearing(Hearing::default()));
+    let base = Sounds::default().synth.slot(0).sound.clone_params();
+    let mut out = vec![0.0f32; 700 * 2];
+    let (peak, n) = counted(|| {
+        let mut peak = 0.0f32;
+        for kind in [ModKind::Follower, ModKind::MidiControllers, ModKind::Randomiser] {
+            for j in 0..24u8 {
+                let f = (j % 4) as f32 / 3.0;
+                let params = [(j % 3) as f32 / 2.0, 0.9, (j / 6) as f32 / 3.0, f];
+                let mut v = base;
+                v.modulator = Module { kind, params, shifted: [f, 1.0, 0.6, 0.3], on: true };
+                tx.ui.send(sound_cmd_of(&v));
+                tx.ui.send(Command::NoteOn { note: 48 + j, velocity: 0.8 });
+                tx.aux.send(Command::Controller { number: 1 + j % 4, value: j * 5 });
+                for i in 0..700 {
+                    let _ = from_input.push([(i as f32 * 0.05).sin() * 0.5; 2]);
+                }
+                backend.pull_into(&mut out);
+                tx.ui.send(Command::NoteOff { note: 48 + j });
+                peak = out.iter().fold(peak, |p, x| p.max(x.abs()));
+            }
+        }
+        peak
+    });
+    assert_eq!(n, 0, "allocations in the callback");
+    assert!(peak > 0.01 && peak.is_finite(), "{peak}");
+}
+
 /// Keys played into the tape through the whole callback: a note recorded on track 1 comes back
 /// on playback, and nothing in the callback allocates, counted around each pull only.
 #[test]

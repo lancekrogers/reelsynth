@@ -1,4 +1,4 @@
-//! The sound input as the input engines use it: choosing it, turning it on and off, how it is
+//! The sound input as the input engines and the follower use it: choosing it, turning it on and off, how it is
 //! heard, the tuner, and what to say when nothing comes in. The input opens only when it is
 //! confirmed on its screen, and closes when the sound played no longer uses it.
 
@@ -8,6 +8,7 @@ use super::screens::Encoder;
 use super::types::{Control, Hue};
 use reel_core::Command;
 use reel_core::intake::Hearing;
+use reel_core::modulation::follows_input;
 use reel_dsp::tuner::{self, Pitch};
 use reel_dsp::{Frame, Kind};
 
@@ -93,8 +94,24 @@ pub struct InputView {
     pub tuner: Option<Option<Pitch>>,
 }
 
-fn uses(m: &Model) -> bool {
+/// Whether the sound's engine works on the input.
+fn plays(m: &Model) -> bool {
     m.sound().engine.takes_input()
+}
+
+/// Whether the sound's modulator follows the input, which does not make it heard.
+fn follows(m: &Model) -> bool {
+    follows_input(&m.sound().modulator)
+}
+
+/// Whether anything in the sound uses the input.
+pub(super) fn uses(m: &Model) -> bool {
+    plays(m) || follows(m)
+}
+
+/// The screen of a follower of the input is shown.
+fn following(m: &Model) -> bool {
+    m.mode.has_sounds() && m.page() == 3 && follows(m)
 }
 
 /// Whether the second page is the tuner, not the envelope.
@@ -139,9 +156,11 @@ fn choices(m: &Model) -> Vec<(String, String)> {
 }
 
 /// SAMPLE pressed on a sound that works on the input: opens the input's screen, confirms the
-/// choice on it, or turns the input off. False for any other sound.
+/// choice on it, or turns the input off. A sound that only follows the input samples as any
+/// other does, except with SHIFT or on its modulator's screen. False when this does nothing.
 pub(super) fn press(m: &mut Model, shift: bool) -> bool {
-    if !uses(m) || m.sampling.is_some() {
+    let here = plays(m) || follows(m) && (shift || m.intake.screen || following(m));
+    if !here || m.sampling.is_some() {
         return false;
     }
     if m.intake.screen {
@@ -157,7 +176,8 @@ pub(super) fn press(m: &mut Model, shift: bool) -> bool {
 
 pub(super) fn open_screen(m: &mut Model) {
     if !uses(m) {
-        m.status = "This sound takes no sound input: choose the vocoder or the input processor first".into();
+        m.status =
+            "This sound takes no sound input: choose the vocoder, the input processor or a follower first".into();
         return;
     }
     if !m.mode.has_sounds() {
@@ -197,6 +217,7 @@ fn confirm(m: &mut Model) {
         (Some(why), _, _) => why.clone(),
         (None, _, true) => format!("Listening to {name}: play one note"),
         (None, _, _) if m.intake.always => format!("Listening to {name}: it is heard all the time"),
+        (None, _, _) if !plays(m) => format!("Listening to {name}: it moves the follower and is not heard"),
         (None, Kind::Vocoder, _) => format!("Listening to {name}: hold a key and speak"),
         (None, _, _) => format!("Listening to {name}: hold a key to hear it"),
     };
@@ -362,7 +383,11 @@ pub(super) fn encoders(m: &Model) -> Option<[Encoder; 4]> {
         let source = all.get(i.picked).map_or("none found".into(), |c| cut(&c.1, 14));
         let at = i.picked as f32 / (all.len().max(2) - 1) as f32;
         let can = m.sound().engine == Kind::InputProcessor;
-        let (heard, on) = if can && i.always { ("always", 1.0) } else { ("with a key", 0.0) };
+        let (heard, on) = match (plays(m), can && i.always) {
+            (false, _) => ("never", 0.0),
+            (true, true) => ("always", 1.0),
+            (true, false) => ("with a key", 0.0),
+        };
         return Some([
             Encoder { dead: all.is_empty(), ..readout(0, "source", source, at, "which sound input is listened to") },
             readout(
@@ -442,6 +467,7 @@ pub(super) fn turn(m: &mut Model, i: usize, steps: i32) -> bool {
                 "Stereo: left and right stay apart; an instrument in one socket is on one side only".into()
             };
         }
+        2 if !plays(m) => m.status = "The input only moves the follower: it is never heard".into(),
         2 if m.sound().engine == Kind::Vocoder => {
             m.status = "The vocoder is heard only while keys are held: they are its voice".into();
         }
@@ -479,14 +505,19 @@ pub(super) fn coach(m: &Model) -> Option<String> {
             "Turn the blue encoder to pick an input, then press SAMPLE to turn it on".into()
         });
     }
-    if !uses(m) || !m.mode.has_sounds() || m.page() > 1 || m.page() == 1 && !has_tuner(m) {
+    let on_its_page = plays(m) && m.mode.has_sounds() && (m.page() == 0 || m.page() == 1 && has_tuner(m));
+    if !on_its_page && !following(m) {
         return None;
     }
     if let Some(why) = &i.trouble {
         return Some(why.clone());
     }
     if !i.on {
-        let what = if has_tuner(m) && m.page() == 1 { "The tuner" } else { "This engine" };
+        let what = match m.page() {
+            3 => return Some("The follower needs the sound input, which is off: press SAMPLE to choose one".into()),
+            1 => "The tuner",
+            _ => "This engine",
+        };
         return Some(format!("{what} works on a sound input, which is off: press SAMPLE to choose one"));
     }
     if tuner_shown(m) {
@@ -502,6 +533,7 @@ pub(super) fn coach(m: &Model) -> Option<String> {
     let silent = i.level < 0.001;
     match m.sound().engine {
         _ if silent => Some(format!("Listening to {}: nothing comes in yet. Play or speak into it", short(&i.name))),
+        _ if following(m) => None,
         Kind::Vocoder if m.held_notes().is_empty() => Some(format!("Hold a key and speak into {}", short(&i.name))),
         Kind::InputProcessor if !i.always && m.held_notes().is_empty() => {
             Some(format!("Hold a key to hear {}; T2 is the tuner; SAMPLE turns the input off", short(&i.name)))
@@ -513,7 +545,7 @@ pub(super) fn coach(m: &Model) -> Option<String> {
 /// What a recording that stayed silent may have missed.
 pub(super) fn silent_reason(m: &Model) -> Option<String> {
     let n = m.bank().selected() + 1;
-    (uses(m) && !m.intake.on)
+    (plays(m) && !m.intake.on)
         .then(|| format!("sound {n} works on a sound input, which is off; SAMPLE chooses one and turns it on"))
 }
 
@@ -539,7 +571,8 @@ pub(super) fn view(m: &Model) -> Option<InputView> {
     })
 }
 
-/// SAMPLE is the next press: the engine shown needs the input and it is not on.
+/// SAMPLE is the next press: what is shown needs the input and it is not on.
 pub(super) fn wants_key(m: &Model) -> bool {
-    uses(m) && m.mode.has_sounds() && !m.intake.on && m.page() < 2 && lists::selected(m).is_none()
+    let shown = plays(m) && m.mode.has_sounds() && m.page() < 2 || following(m);
+    shown && !m.intake.on && lists::selected(m).is_none()
 }

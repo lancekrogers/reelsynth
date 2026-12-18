@@ -240,7 +240,8 @@ pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
 }
 
 /// Pressing an encoder confirms a chooser or uses the highlighted row of a list; on an engine's
-/// screen it names the value the encoder turns, with a latched SHIFT left on.
+/// screen it names the value the encoder turns, with a latched SHIFT left on, and on a
+/// modulator's it steps its shape or the value it moves.
 pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
@@ -261,6 +262,7 @@ pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
         };
         m.send_sound();
         m.changed();
+    } else if super::modulators::tap(m, i, shift) {
     } else if i < 4 && m.mode.has_sounds() && m.page() == 0 && !m.sound().engine.samples() {
         m.shift_latched = shift && !m.shift_held;
         if let super::screens::Slot::Param(p) = m.encoder_slot(i) {
@@ -415,7 +417,8 @@ fn confirm(m: &mut Model) {
                     Module { on: true, ..Module::off(kind) }
                 }
             });
-            m.status = format!("Modulator: {} on; play a key to hear it", modulator_label(kind));
+            let hear = if kind == ModKind::MidiControllers { "move a controller" } else { "play a key" };
+            m.status = format!("Modulator: {} on; {hear} to hear it", modulator_label(kind));
             m.pages[m.mode.index()] = 3;
         }
         Chooser::Sound { slot } => {

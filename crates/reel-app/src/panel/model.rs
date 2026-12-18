@@ -71,6 +71,8 @@ pub struct Model {
     pub(super) knob_target: Option<(Mode, usize, bool)>,
     sound_key: Option<(usize, f64)>,
     pub mod_wheel: f32,
+    /// Where MIDI controllers 1 to 4 stand, once each has moved.
+    pub controllers: [Option<u8>; 4],
     pub level: f32,
     /// The newest output frames, for the stereo picture.
     pub scope: Box<[reel_dsp::Frame; reel_audio::SCOPE_FRAMES]>,
@@ -141,6 +143,7 @@ impl Model {
             knob_target: None,
             sound_key: None,
             mod_wheel: 0.0,
+            controllers: [None; 4],
             level: 0.0,
             scope: Box::new([[0.0; 2]; reel_audio::SCOPE_FRAMES]),
             save_error: None,

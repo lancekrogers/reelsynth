@@ -70,6 +70,8 @@ pub struct View {
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
     pub input: Option<super::intake::InputView>,
+    /// What drives the modulator now.
+    pub modulator: super::modulators::ModLive,
     pub mixer: Option<super::mixer::MixerView>,
     /// The volume knob, 0 to 1.
     pub volume: f32,
@@ -182,6 +184,7 @@ impl View {
             seq: super::sequencer::view(m),
             tempo: super::tempo::view(m),
             input: super::intake::view(m),
+            modulator: super::modulators::live(m),
             mixer: super::mixer::view(m),
         }
     }

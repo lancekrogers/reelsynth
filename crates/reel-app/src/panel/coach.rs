@@ -53,6 +53,9 @@ pub fn line(m: &Model) -> String {
         if m.mode.has_sounds() && m.page() == 0 && m.sound().engine.shift_names().is_some() {
             return "SHIFT on: encoders turn the second row; T1 swaps the engine; SHIFT ends".into();
         }
+        if m.mode.has_sounds() && m.page() == 3 && super::modulators::shift_row(m.sound().modulator.kind).is_some() {
+            return "SHIFT on: encoders turn the second row; T4 picks another modulator; SHIFT ends".into();
+        }
         if m.mode.has_sounds() {
             return "SHIFT on: T1 engine, T3 effect, T4 modulator, 1-8 load, SAMPLE a file".into();
         }
@@ -68,6 +71,9 @@ pub fn line(m: &Model) -> String {
         return line;
     }
     if let Some(line) = super::intake::coach(m) {
+        return line;
+    }
+    if let Some(line) = super::modulators::unheard(m) {
         return line;
     }
     let name = &m.sound().name;
@@ -116,7 +122,7 @@ pub fn line(m: &Model) -> String {
             "Tap the blue encoder to follow the tempo; T4 is the modulator, SHIFT then T3 another effect".into()
         }
         2 => "Play a key to hear the effect; T4 is the modulator, SHIFT then T3 another effect".into(),
-        _ => "Play a key to hear it; SHIFT shows shape and clock, SHIFT then T4 another".into(),
+        _ => super::modulators::coach(m),
     }
 }
 
