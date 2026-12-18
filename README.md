@@ -115,7 +115,7 @@ Everything is kept as you go: quit, and the next start opens the same tape, mix 
 
 | | | |
 | --- | --- | --- |
-| <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Eleven engines**: four-operator FM, a plucked or bowed string, phase distortion, two spread waves through a resonant filter, up to six stacked waves, a wave shaper, a pulse pair, a coarse spectral wave, bit patterns that differ on every machine, two layers with an envelope each, and noisy detuned saws; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive, gated space, dynamic low-pass, coil reverb, feedback plate, dual filter, voice codec, sideband delay, phaser, bit reducer; value, tremolo, velocity |
+| <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Thirteen engines**: four-operator FM, a plucked or bowed string, phase distortion, two spread waves through a resonant filter, up to six stacked waves, a wave shaper, a pulse pair, a coarse spectral wave, bit patterns that differ on every machine, two layers with an envelope each, noisy detuned saws, a channel vocoder and an input processor with a tuner for a microphone or an instrument; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive, gated space, dynamic low-pass, coil reverb, feedback plate, dual filter, voice codec, sideband delay, phaser, bit reducer; value, tremolo, velocity |
 | <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Two samplers**: a chromatic sampler and a drum sampler that puts each hit on its own key | <img src="assets/features/sequencer.png" width="260" alt="Sequencer chooser"><br>**Sequencers and tempo**: a note loop, a step grid, an arpeggiator, a note latch, paired loops, a drawn line and bouncing notes, tap tempo, MIDI clock, metronome | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
 | <img src="assets/features/help.png" width="260" alt="Help"><br>**Help on the panel**: hold the speech-bubble key to see every key's name and what each encoder does | <img src="assets/features/menu.png" width="260" alt="MENU"><br>**MENU**: every task in words, with the press that does it on the panel | <img src="assets/features/studio.png" width="260" alt="Studio look"><br>**Studio look**: the other look, and the only one in the build for sale |
 
@@ -168,7 +168,7 @@ What works as written:
   and their colours, keys 1 to 8 and their list with SHIFT, holding a key to save, the engine
   chooser (SHIFT then T1, blue, T1), the envelope and SHIFT for the play settings, and the
   engines that are built (FM, phase, string, dual wave, wave stack,
-  wave shaper, pulse pair, spectral wave, bit pattern, two-layer, noisy saws, sampler) with their
+  wave shaper, pulse pair, spectral wave, bit pattern, two-layer, noisy saws, channel vocoder, input processor, sampler) with their
   encoders as named.
 - **Effects and modulators** (pages 23 to 34): T3 and T4 add and switch the module, SHIFT with
   them chooses; every effect with each encoder doing what the guide names, and the value, tremolo and velocity
@@ -210,7 +210,7 @@ the tape plays records from there at once. One addition changes what a key does,
 off: with "Armed: a key starts recording" on, the first note played while armed and stopped
 starts the recording; with "STOP then an arrow, on any screen" on, a tapped STOP followed
 within three seconds by an arrow goes to the start or end on the synth, drum and mixer screens
-instead of changing the octave (in TAPE it always does). Leaving the input screen without
+instead of changing the octave (in TAPE it always does). Leaving the sampling screen without
 sampling anything gives the sound back its engine. What REC tapped alone, and REC while the tape
 plays, do on the hardware is not stated in its guide; both are marked unconfirmed in
 `PARITY.md`.
@@ -219,7 +219,8 @@ plays, do on the hardware is not stated in its guide; both are marked unconfirme
 beat markers; SHIFT then STOP (grid resolution), SHIFT then DROP (merge drop), chop and the two
 memories (keys 6 to 8) are later. SHIFT then help opens MENU rather than a built-in guide. The count-in
 is switched in MENU (on the hardware in its settings). The input key with
-SHIFT lists WAV files rather than an input screen. Only eleven of the engines,
+SHIFT lists WAV files, except on the vocoder and the input processor, where it opens the input
+screen. Not every engine is built: there are thirteen,
 three modulators and seven sequencers are built; `PARITY.md` lists every behaviour with its status
 and the test that proves it. In a narrow window (portrait) the same keys are drawn in the
 studio arrangement, and the volume knob and output key are left to MENU.
@@ -266,6 +267,14 @@ no sound (a sampler with nothing sampled). If the top line says the record level
 is 0, turn the orange encoder up on the tape screen. Recording adds to what is on the track; the
 coach says so before it starts. For sampling, the input is chosen once in Settings, and a take
 that holds nothing says why (no input, level zero, or nothing above the threshold).
+
+**The vocoder or the input processor is silent.** Both work on a sound input, which is off until
+you choose one: press SAMPLE, turn the blue encoder to the input, press SAMPLE again. SAMPLE once
+more turns it off. Nothing listens before that, and the input closes when you go to another sound.
+The input is heard only while a key is held, because a microphone near loudspeakers howls; with
+headphones on, the gray encoder of the input screen (SHIFT then SAMPLE) makes the input processor
+heard always. If the display says the input sends nothing or only silence, allow the app (or the
+terminal it was started from) to use the microphone in the system's privacy settings.
 
 **The MIDI keyboard is silent.** Choose it in MENU, then Settings. The chosen keyboard is
 followed when it is unplugged and plugged in again, even at another port, and a newly chosen

@@ -69,6 +69,7 @@ pub struct View {
     pub wave: Option<super::wave::WaveView>,
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
+    pub input: Option<super::intake::InputView>,
     pub mixer: Option<super::mixer::MixerView>,
     /// The volume knob, 0 to 1.
     pub volume: f32,
@@ -89,6 +90,7 @@ impl View {
         let page = m.page();
         let s = m.sound().clone();
         let screen = super::sampling::encoders(m)
+            .or_else(|| super::intake::encoders(m))
             .or_else(|| super::tempo::encoders(m))
             .or_else(|| super::sequencer::encoders(m, shift))
             .or_else(|| super::mixer::encoders(m, shift));
@@ -114,8 +116,10 @@ impl View {
             status: m.status.clone(),
             title: if m.sampling.is_some() && m.overlay.is_none() {
                 format!("Sampling into the {}", super::params::engine_label(s.engine).to_lowercase())
-            } else if let Some(t) =
-                super::tempo::title(m).or_else(|| super::sequencer::title(m)).or_else(|| super::mixer::title(m))
+            } else if let Some(t) = super::intake::title(m)
+                .or_else(|| super::tempo::title(m))
+                .or_else(|| super::sequencer::title(m))
+                .or_else(|| super::mixer::title(m))
             {
                 t
             } else {
@@ -130,7 +134,7 @@ impl View {
             ),
             mode: m.mode,
             page,
-            page_names: m.mode.pages(),
+            page_names: super::intake::pages(m),
             help: m.help.then(|| encoders.clone().map(|e| e.help)),
             encoders,
             shift: if m.shift_held {
@@ -177,6 +181,7 @@ impl View {
             wave: super::wave::of(m),
             seq: super::sequencer::view(m),
             tempo: super::tempo::view(m),
+            input: super::intake::view(m),
             mixer: super::mixer::view(m),
         }
     }
@@ -223,7 +228,7 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
     for c in [Control::Lift, Control::Drop, Control::Split] {
         v.push((c, if tape_mode || slices && c != Control::Split { Light::Off } else { Light::Dim }));
     }
-    v.push((Control::Sample, on(m.sampling.is_some())));
+    v.push((Control::Sample, if m.intake.screen { Light::Armed } else { on(m.sampling.is_some() || m.intake.on) }));
     v.push((Control::Tempo, on(m.tempo.screen)));
     v.push((Control::Seq, if m.seq.entering { Light::Armed } else { on(m.seq.on) }));
     if tape_mode || m.mode == Mode::Mixer {

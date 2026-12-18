@@ -33,10 +33,12 @@ pub enum Kind {
     Noisy,
     Sampler,
     Drums,
+    InputProcessor,
+    Vocoder,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 13] = [
+    pub const ALL: [Kind; 15] = [
         Kind::Fm,
         Kind::String,
         Kind::Phase,
@@ -50,6 +52,8 @@ impl Kind {
         Kind::Noisy,
         Kind::Sampler,
         Kind::Drums,
+        Kind::InputProcessor,
+        Kind::Vocoder,
     ];
     /// The engines that make their sound from a model, not from a recording.
     pub const MODELLED: [Kind; 11] = [
@@ -64,6 +68,24 @@ impl Kind {
         Kind::Bits,
         Kind::Layers,
         Kind::Noisy,
+    ];
+
+    /// The engines that work on the sound input.
+    pub const INPUT: [Kind; 2] = [Kind::InputProcessor, Kind::Vocoder];
+    /// The engines that play a note with a [`Synth`].
+    pub const VOICED: [Kind; 12] = [
+        Kind::Fm,
+        Kind::String,
+        Kind::Phase,
+        Kind::Dual,
+        Kind::Stack,
+        Kind::Shaper,
+        Kind::PulsePair,
+        Kind::Spectral,
+        Kind::Bits,
+        Kind::Layers,
+        Kind::Noisy,
+        Kind::Vocoder,
     ];
 
     pub fn name(self) -> &'static str {
@@ -81,11 +103,18 @@ impl Kind {
             Kind::Noisy => "noisy-saws",
             Kind::Sampler => "sampler",
             Kind::Drums => "drum-sampler",
+            Kind::InputProcessor => "input-processor",
+            Kind::Vocoder => "channel-vocoder",
         }
     }
 
     pub fn samples(self) -> bool {
         matches!(self, Kind::Sampler | Kind::Drums)
+    }
+
+    /// Whether the engine needs the sound input.
+    pub fn takes_input(self) -> bool {
+        Kind::INPUT.contains(&self)
     }
 
     pub fn param_names(self) -> [&'static str; 4] {
@@ -103,6 +132,8 @@ impl Kind {
             Kind::Noisy => ["modulation", "ground noise", "phase filter", "detune"],
             Kind::Sampler => ["start", "loop in", "loop out", "end"],
             Kind::Drums => ["attack", "gain", "release", "timing"],
+            Kind::InputProcessor => ["volume", "compressor", "tone", "overdrive"],
+            Kind::Vocoder => ["waveform", "formant", "bands", "mix"],
         }
     }
 
@@ -130,8 +161,8 @@ impl Kind {
     pub fn default_oversample(self) -> usize {
         match self {
             Kind::Fm | Kind::Phase | Kind::Shaper | Kind::Layers => 4,
-            Kind::Dual | Kind::Stack | Kind::PulsePair | Kind::Spectral | Kind::Bits | Kind::Noisy => 2,
-            Kind::String | Kind::Sampler | Kind::Drums => 1,
+            Kind::Dual | Kind::Stack | Kind::PulsePair | Kind::Spectral | Kind::Bits | Kind::Noisy | Kind::Vocoder => 2,
+            Kind::String | Kind::Sampler | Kind::Drums | Kind::InputProcessor => 1,
         }
     }
 
@@ -526,6 +557,11 @@ impl Synth {
             Some((i, _)) => i,
             None => self.order.iter().copied().min_by_key(|&i| self.slots[i].age).unwrap_or(0),
         }
+    }
+
+    /// How open the most open voice's envelope is, 0 to 1.
+    pub fn openness(&self) -> f32 {
+        self.slots.iter().filter(|s| s.sounding()).fold(0.0, |m, s| m.max(s.env.level))
     }
 
     pub fn active_voices(&self) -> usize {

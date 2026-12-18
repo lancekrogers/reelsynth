@@ -35,6 +35,11 @@ pub fn line(m: &Model) -> String {
     if let Some(line) = super::sampling::coach(m) {
         return line;
     }
+    if m.intake.screen
+        && let Some(line) = super::intake::coach(m)
+    {
+        return line;
+    }
     if let Some(line) = super::tempo::coach(m).or_else(|| super::sequencer::coach(m)) {
         return line;
     }
@@ -42,7 +47,7 @@ pub fn line(m: &Model) -> String {
         return "No sound output: tap MENU, then Settings, to choose one".into();
     }
     if m.shift_latched {
-        if m.mode.has_sounds() && m.page() == 1 {
+        if m.mode.has_sounds() && m.page() == 1 && !super::intake::has_tuner(m) {
             return "SHIFT on: encoders set play mode; T1 swaps the engine; SHIFT ends".into();
         }
         if m.mode.has_sounds() && m.page() == 0 && m.sound().engine.shift_names().is_some() {
@@ -60,6 +65,9 @@ pub fn line(m: &Model) -> String {
         return line;
     }
     if let Some(line) = super::sampler::coach(m) {
+        return line;
+    }
+    if let Some(line) = super::intake::coach(m) {
         return line;
     }
     let name = &m.sound().name;
@@ -95,6 +103,9 @@ pub fn line(m: &Model) -> String {
     match page {
         0 if s.engine.shift_names().is_some() => {
             "Hold SHIFT and turn for the second layer and the filter; T2 is the envelope".into()
+        }
+        0 if super::intake::has_tuner(m) => {
+            "T2 is the tuner, T3 the effect, T4 the modulator; SAMPLE turns the input off".into()
         }
         0 => "T2 is the envelope, T3 the effect, T4 the modulator; keys 1-8 pick sounds".into(),
         1 => "SHIFT then T1 changes the engine; keys 1-8 pick sounds".into(),

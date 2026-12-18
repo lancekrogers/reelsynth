@@ -458,7 +458,7 @@ pub fn save_sound(m: &mut Model, i: usize) {
 pub(super) fn back(m: &mut Model) {
     if m.help {
         m.help = false;
-    } else if m.overlay.is_none() && super::sequencer::back(m) {
+    } else if m.overlay.is_none() && (super::sequencer::back(m) || super::intake::back(m)) {
     } else if m.overlay.is_none() && m.mixer.path {
         m.mixer.path = false;
         m.status = "Sound path closed".into();

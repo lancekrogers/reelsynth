@@ -437,3 +437,55 @@ fn the_mixer_master_and_mixdown_allocate_nothing() {
     drop(backend);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The input engines with a live input that arrives, runs dry, and is taken away and handed
+/// back, at rates that differ from the output's.
+#[test]
+fn the_input_engines_allocate_nothing_as_the_input_comes_stops_and_is_swapped() {
+    use reel_core::intake::{Hearing, intake_link, live};
+    let base = Sounds::default().synth.slot(0).sound.clone();
+    for rate in [44_100u32, 48_000] {
+        let (mut link, feed) = intake_link();
+        let (mut tx, mut backend) = NullBackend::new(Instrument::new(rate as f32).with_intake(feed), 2, rate);
+        let mut out = vec![0.0f32; 700 * 2];
+        for input_rate in [48_000u32, 44_100, 16_000] {
+            let (mut mic, frames) = live(input_rate, 1.0);
+            assert!(link.send(Some(frames)));
+            for kind in Kind::INPUT {
+                let mut v = base.with_engine(kind).clone_params();
+                let mut peak = 0.0f32;
+                for j in 0..60usize {
+                    for i in 0..if j % 20 == 19 { 0 } else { 700 * input_rate as usize / rate as usize + 1 } {
+                        let x = 0.4 * ((j * 700 + i) as f32 * 0.07).sin();
+                        let _ = mic.push([x, 0.3 * x]);
+                    }
+                    v.params[j % 4] = (v.params[j % 4] + 0.29) % 1.0;
+                    if j % 30 == 0 {
+                        v.params = reel_core::default_params(kind);
+                    }
+                    let hearing = Hearing { gain: 0.5 + 0.1 * (j % 7) as f32, mono: j % 2 == 0, always: j % 5 == 0 };
+                    let (p, n) = counted(|| {
+                        tx.ui.send(sound_cmd_of(&v));
+                        tx.ui.send(Command::Hearing(hearing));
+                        tx.ui.send(Command::NoteOn { note: 40 + j as u8, velocity: 0.8 });
+                        backend.pull_into(&mut out);
+                        tx.ui.send(Command::NoteOff { note: 40 + j as u8 });
+                        out.iter().fold(0.0f32, |m, x| m.max(x.abs()))
+                    });
+                    assert_eq!(n, 0, "{kind:?} from {input_rate} to {rate} Hz, block {j}");
+                    peak = peak.max(p);
+                }
+                assert!(peak > 0.01 && peak < 1.0, "{kind:?} is heard: {peak}");
+            }
+            assert!(link.send(None));
+            let ((), n) = counted(|| {
+                backend.pull_into(&mut out);
+                backend.pull_into(&mut out);
+            });
+            assert_eq!(n, 0, "the closed input is handed back, not freed");
+            assert!(!mic.is_abandoned());
+            link.send(None);
+            assert!(mic.is_abandoned(), "and the panel frees it");
+        }
+    }
+}

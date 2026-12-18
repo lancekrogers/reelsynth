@@ -157,7 +157,10 @@ pub(super) fn silent_reason(m: &Model) -> String {
     if s.engine.samples() && s.sample.is_none() {
         return format!("sound {n} is a sampler with nothing sampled; keys 1-8 pick another sound");
     }
-    if s.play.volume <= 0.0 {
+    if let Some(why) = super::intake::silent_reason(m) {
+        return why;
+    }
+    if s.play.volume <= 0.0 && s.engine != reel_dsp::Kind::InputProcessor {
         return format!("sound {n}'s volume is 0 (SHIFT on its envelope screen)");
     }
     "the keys played made no sound".into()
@@ -208,6 +211,9 @@ pub fn pulsing(m: &Model) -> Vec<Control> {
     }
     if l.armed.is_some() && l.state == STOPPED {
         return vec![Control::Rec, Control::Play];
+    }
+    if super::intake::wants_key(m) {
+        return vec![Control::Sample];
     }
     Vec::new()
 }

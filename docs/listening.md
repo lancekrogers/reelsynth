@@ -4,7 +4,7 @@ These files are for judging the sound by ear. Nothing in the test suite can make
 
 ```sh
 just demos <dir>     # each engine at its starting sounds, the tape at each speed, style and edit
-just listen <dir>    # each effect, each modulator, both samplers, the sequencers and a mixdown
+just listen <dir>    # each effect, each modulator, both samplers, the input engines, the sequencers and a mixdown
 ```
 
 Both render offline and open no device. Every file comes from the code the app plays through.
@@ -40,6 +40,20 @@ Both render offline and open no device. Every file comes from the code the app p
 | `sampler_0_source.wav` | A plucked string held on C4: what the synth sampler records | |
 | `sampler_1_melody.wav` | The recording played on keys. It is in tune, C4 sounds exactly as recorded, and higher keys are shorter and brighter | |
 | `drums_beat.wav` | Three slices of one recording played as kick, snare and hat. Each starts cleanly, with no clicks | |
+
+### Input engines
+
+Their input is made up in code: a voice of five vowels, and plucked notes.
+
+| File | Listen for | Verdict |
+| --- | --- | --- |
+| `input_0_voice.wav` | Five vowels from a made-up voice: what the vocoder is fed | |
+| `vocoder_chords.wav` | Three chords speaking the vowels. Can the vowels be told apart, and do the breaths come through? | |
+| `vocoder_noise_whisper.wav` | The vowels whispered by noise | |
+| `vocoder_few_bands_low.wav` | Six bands with the colour moved down: a coarse, large robot | |
+| `input_1_plucks.wav` | Plucked notes, hard and soft in turn: what the input processor is fed | |
+| `processor_compressed.wav` | The plucks evened out, the soft ones nearly as loud as the hard, without pumping | |
+| `processor_driven_dark.wav` | The plucks driven until they break up, the tone turned down | |
 
 ### Sequencers
 

@@ -102,6 +102,8 @@ pub fn engine_label(kind: Kind) -> &'static str {
         Kind::Noisy => "Noisy saws",
         Kind::Sampler => "Sampler",
         Kind::Drums => "Drum sampler",
+        Kind::InputProcessor => "Input processor",
+        Kind::Vocoder => "Channel vocoder",
     }
 }
 

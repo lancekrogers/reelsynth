@@ -3,6 +3,7 @@
 pub mod bounce;
 pub mod clock;
 mod instrument;
+pub mod intake;
 mod machine;
 pub mod mixdown;
 pub mod mixer;

@@ -1,5 +1,6 @@
 use crate::clock::Clock;
 use crate::instrument::{Command, Instrument, MAX_BLOCK, Render};
+use crate::intake::IntakeFeed;
 use crate::mixdown::MixdownAudio;
 use crate::mixer::{Master, Mix, MixShared};
 use crate::samples::SampleFeed;
@@ -227,6 +228,12 @@ impl Machine {
     /// The same machine taking recordings for its samplers from `feed`.
     pub fn with_samples(mut self, feed: SampleFeed) -> Machine {
         self.samples = Some(feed);
+        self
+    }
+
+    /// The same machine taking the sound input for its engines from `feed`.
+    pub fn with_intake(mut self, feed: IntakeFeed) -> Machine {
+        self.instrument.set_intake(feed);
         self
     }
 

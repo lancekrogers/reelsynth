@@ -5,7 +5,7 @@ mod glue;
 
 use egui::{Key, Modifiers};
 use glue::*;
-use reel_app::panel::{Cmd, Control, Mode, View, menu_entries};
+use reel_app::panel::{Action, Cmd, Control, Mode, View, menu_entries};
 
 /// What a hand can see or hear changed, leaving out the status and coach lines and the clock.
 fn observable(g: &Glue) -> String {
@@ -130,6 +130,23 @@ fn every_menu_row_in_every_mode_does_something_you_can_see() {
             close(&mut g);
         }
     }
+    let mut g = Glue::new("rw-menu-vocoder");
+    let m = &mut g.app.panel.model;
+    m.act(Action::Press(Control::Shift));
+    m.act(Action::Press(Control::T(0)));
+    m.act(Action::Release(Control::Shift));
+    m.act(Action::Turn { encoder: 0, steps: 100 });
+    m.act(Action::Press(Control::T(0)));
+    assert!(m.sound().engine.takes_input(), "{}", m.status);
+    let before = observable(&g);
+    open_menu(&mut g);
+    let i = menu_entries(&g.app.panel.model).iter().position(|(c, _)| *c == Cmd::Input).expect("the input's row");
+    g.row_index(i);
+    g.idle(2);
+    assert_ne!(before, observable(&g), "the sound input's row changes nothing");
+    assert!(g.app.panel.model.intake.screen);
+    done.push(Cmd::Input);
+
     let missed: Vec<Cmd> = Cmd::all().into_iter().filter(|c| !done.contains(c)).collect();
     assert!(missed.is_empty(), "MENU commands never reached: {missed:?}");
 }

@@ -42,6 +42,8 @@ pub enum Cmd {
     SeqChooser,
     Tempo,
     Sample,
+    /// The sound input of an engine that works on it.
+    Input,
     Mute(usize),
     EqBand(usize),
     Mixdowns,
@@ -110,6 +112,7 @@ impl Cmd {
             Cmd::SeqChooser,
             Cmd::Tempo,
             Cmd::Sample,
+            Cmd::Input,
             Cmd::MasterEffectChooser,
             Cmd::MasterEffectToggle,
             Cmd::Mixdowns,
@@ -179,7 +182,12 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         row("Sequencer: note loop, grid, arpeggiator and others", "SHIFT then SEQ, or Shift+F11"),
     ));
     out.push((Cmd::Tempo, row("Tempo, tap tempo and metronome", "TEMPO, or F10")));
-    out.push((Cmd::Sample, row("Sample a sound into this one", "SAMPLE, or F9")));
+    if m.sound().engine.takes_input() {
+        out.push((Cmd::Input, row("Sound input: choose it, turn it on", "SAMPLE, or F9")));
+        out.push((Cmd::Sample, row("Make this sound a sampler and sample into it", "MENU only")));
+    } else {
+        out.push((Cmd::Sample, row("Sample a sound into this one", "SAMPLE, or F9")));
+    }
     if m.mode != Mode::Tape {
         out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
         out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
@@ -190,11 +198,13 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     }
     if sounds {
         head(&mut out, "Shape this sound");
-        for (i, page) in m.mode.pages().iter().enumerate() {
+        for (i, page) in super::intake::pages(m).iter().enumerate() {
             out.push((Cmd::Page(i), row(&format!("Show the {page}"), &format!("T{}, or F{}", i + 1, i + 1))));
         }
         out.push((Cmd::EngineChooser, row("Change the engine, keep the rest", "SHIFT then T1, or Shift+F1")));
-        out.push((Cmd::PlayModeRow, row("Play mode, glide, bend, volume", "SHIFT then T2, or Shift+F2")));
+        if !super::intake::has_tuner(m) {
+            out.push((Cmd::PlayModeRow, row("Play mode, glide, bend, volume", "SHIFT then T2, or Shift+F2")));
+        }
         out.push((Cmd::EffectChooser, row("Choose the effect", "SHIFT then T3, or Shift+F3")));
         out.push((Cmd::EffectToggle, row("Turn the effect on or off", "T3 on the effect screen")));
         out.push((Cmd::ModulatorChooser, row("Choose the modulator", "SHIFT then T4, or Shift+F4")));
@@ -297,7 +307,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
             if m.page() != i {
                 press(m, Control::T(i));
             } else {
-                m.status = format!("This is the {} screen", m.mode.pages()[i]);
+                m.status = format!("This is the {} screen", super::intake::pages(m)[i]);
             }
         }
         Cmd::Sound(i) => press(m, Control::Sound(i)),
@@ -331,6 +341,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::SeqChooser => lists::open_chooser(m, super::types::Chooser::Sequencer),
         Cmd::Tempo => super::tempo::press(m),
         Cmd::Sample => super::sampling::open(m, 0),
+        Cmd::Input => super::intake::open_screen(m),
         Cmd::Help => press(m, Control::Help),
         Cmd::Settings => super::settings_page::open(m),
         Cmd::Learn => super::learn::nav(m, super::learn::Nav::List),

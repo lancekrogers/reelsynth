@@ -1,8 +1,11 @@
+use crate::intake::{Hearing, Intake, IntakeFeed, IntakeShared};
 use crate::modulation::{Base, Modulation, Target, destination};
 use crate::sound::{EffectKind, ModKind, Module};
 use reel_dsp::fx::Effects;
+use reel_dsp::input_proc::InputProcessor;
 use reel_dsp::sample::Sample;
 use reel_dsp::sampler::{DrumSampler, DrumSlice, SLICES, SynthSampler};
+use reel_dsp::vocoder::Vocoder;
 use reel_dsp::{Env, Frame, Kind, Params, Play, Synth};
 use std::sync::Arc;
 
@@ -61,6 +64,8 @@ pub enum Command {
     Mix(crate::mixer::Mix),
     /// Records or plays back a mixdown; the instrument alone ignores it.
     Mixdown(crate::mixdown::MixdownCmd),
+    /// How the sound input is heard by the engines that work on it.
+    Hearing(Hearing),
 }
 
 /// Largest block rendered at once; longer device buffers are rendered in pieces.
@@ -75,13 +80,20 @@ const PREVIEW_GAIN: f32 = 0.5;
 /// the engine allocates nothing. A pool whose engine is no longer selected keeps rendering until
 /// its last voice has died away, so a swap never cuts a ringing note.
 pub struct Instrument {
-    synths: [Synth; Kind::MODELLED.len()],
+    synths: [Synth; Kind::VOICED.len()],
     sampler: SynthSampler,
     drums: DrumSampler,
     sample: Option<Arc<Sample>>,
     sampled: Vec<Frame>,
     scratch: Vec<Frame>,
     preview: Option<usize>,
+    intake: Intake,
+    processor: InputProcessor,
+    vocoder: Vocoder,
+    /// The keys down, one bit each, which let the input processor's sound through.
+    down: u128,
+    /// The input processor's values, for the moment it takes to fade out.
+    settings: Params,
     current: usize,
     voice: Voice,
     modulation: Modulation,
@@ -107,7 +119,12 @@ fn curve(m: &Module<ModKind>) -> f32 {
 }
 
 fn index(kind: Kind) -> usize {
-    Kind::MODELLED.iter().position(|k| *k == kind).unwrap_or(0)
+    Kind::VOICED.iter().position(|k| *k == kind).unwrap_or(0)
+}
+
+/// Whether the sound's notes are played by one of the voice pools.
+fn voiced(kind: Kind) -> bool {
+    Kind::VOICED.contains(&kind)
 }
 
 impl Instrument {
@@ -124,7 +141,7 @@ impl Instrument {
 
     pub fn new(rate: f32) -> Self {
         let env = Env { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.3 };
-        let synths = Kind::MODELLED.map(|k| Synth::new(k, crate::sound::default_params(k), env, rate));
+        let synths = Kind::VOICED.map(|k| Synth::new(k, crate::sound::default_params(k), env, rate));
         let voice = Voice {
             engine: Kind::Fm,
             params: crate::sound::default_params(Kind::Fm),
@@ -142,6 +159,11 @@ impl Instrument {
             sampled: vec![[0.0; 2]; MAX_BLOCK],
             scratch: vec![[0.0; 2]; MAX_BLOCK],
             preview: None,
+            intake: Intake::new(rate, MOD_BLOCK),
+            processor: InputProcessor::new(rate),
+            vocoder: Vocoder::new(rate),
+            down: 0,
+            settings: crate::sound::default_params(Kind::InputProcessor),
             current: 0,
             voice,
             modulation: Modulation::default(),
@@ -169,6 +191,21 @@ impl Instrument {
         let mut i = Instrument::new(rate);
         i.apply(sound.command());
         i
+    }
+
+    /// The same instrument taking the sound input from `feed`.
+    pub fn with_intake(mut self, feed: IntakeFeed) -> Self {
+        self.set_intake(feed);
+        self
+    }
+
+    pub fn set_intake(&mut self, feed: IntakeFeed) {
+        self.intake.set_feed(feed);
+    }
+
+    /// What the input engines report, once an intake is set.
+    pub fn intake(&self) -> Option<&IntakeShared> {
+        self.intake.shared()
     }
 
     pub fn rate(&self) -> f32 {
@@ -236,7 +273,10 @@ impl Instrument {
             }
             _ => {}
         }
-        if v.engine.samples() {
+        if v.engine != self.voice.engine {
+            self.down = 0;
+        }
+        if !voiced(v.engine) {
             self.synths[self.current].all_notes_off();
             self.voice = v;
             return;
@@ -299,7 +339,7 @@ impl Instrument {
                 }
             }
             let s = &mut self.synths[self.current];
-            if !v.engine.samples() {
+            if voiced(v.engine) {
                 s.params = a.params;
                 if moves_env {
                     s.set_env_live(a.env);
@@ -311,11 +351,34 @@ impl Instrument {
             let side_sum = &mut self.side_sum[..n];
             sum.fill(0.0);
             side_sum.fill(0.0);
+            self.intake.read(n);
+            let (input, shared, hearing) = self.intake.heard(n);
+            let processing = v.engine == Kind::InputProcessor;
+            if processing || self.processor.sounding() {
+                let open = processing && (self.down != 0 || hearing.always);
+                self.processor.process(if processing { &a.params } else { &self.settings }, open, input, sampled);
+                if processing {
+                    self.settings = a.params;
+                }
+                if let Some(s) = shared {
+                    s.note_reduction(self.processor.reduction());
+                }
+            }
             for (i, s) in self.synths.iter_mut().enumerate() {
-                if i != self.current && s.active_voices() == 0 {
+                let vocoding = s.kind() == Kind::Vocoder;
+                if (i != self.current || vocoding && v.engine != Kind::Vocoder) && s.active_voices() == 0 {
                     continue;
                 }
                 let mono = &mut self.mono[..n];
+                if vocoding {
+                    s.render(mono);
+                    let open = s.openness() * s.play().volume;
+                    self.vocoder.process(&s.params, mono, open, input, sampled);
+                    if let Some(shared) = shared {
+                        shared.note_bands(self.vocoder.levels());
+                    }
+                    continue;
+                }
                 let side = &mut self.side[..n];
                 s.render_stereo(mono, side);
                 for (a, b) in sum.iter_mut().zip(mono.iter()) {
@@ -354,10 +417,12 @@ impl Render for Instrument {
                 match self.voice.engine {
                     Kind::Sampler => self.sampler.note_on(note, v, self.sample.as_ref().map_or(0, |s| s.len())),
                     Kind::Drums => self.drums.note_on(note, v, self.sample.as_ref().map_or(0, |s| s.len())),
+                    Kind::InputProcessor => self.down |= 1 << note,
                     _ => self.synths[self.current].note_on(note, v),
                 }
             }
             Command::NoteOff { note } => {
+                self.down &= !(1 << note.min(127));
                 for s in &mut self.synths {
                     s.note_off(note);
                 }
@@ -372,11 +437,16 @@ impl Render for Instrument {
             }
             Command::Sound(v) => self.set_voice(v),
             Command::AllNotesOff => {
+                self.down = 0;
                 for s in &mut self.synths {
                     s.all_notes_off();
                 }
                 self.sampler.all_notes_off();
                 self.drums.all_notes_off();
+            }
+            Command::Hearing(h) => {
+                let gain = if h.gain.is_finite() { h.gain.clamp(0.0, 16.0) } else { 1.0 };
+                self.intake.hearing = Hearing { gain, ..h };
             }
             Command::Preview(on) => self.preview = on.then_some(0),
             Command::Slice(i, s) => {

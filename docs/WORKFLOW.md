@@ -35,7 +35,7 @@ is the same press; what the app adds sits beside it and moves no key.
 | Engine, effect, modulator chooser | SHIFT then T1, T3, T4 | the same |
 | Tempo | the metronome key; presses tap | the same |
 | Sequencer | the sequencer key; SHIFT for its chooser | the same |
-| Sampling | the input key (microphone) | the same; SHIFT then it lists WAV files (on the hardware it opens the input screen) |
+| Sampling | the input key (microphone) | the same; SHIFT then it lists WAV files (on the hardware it opens the input screen, as here on the vocoder and the input processor) |
 | Help | the help key; with another key, help on that key; SHIFT then help opens the built-in guide | the help key, and with help on any press says what that control does and does nothing; SHIFT then help opens MENU, as does the square key beside the volume knob |
 | Lessons | none | offered once on the first launch; MENU, first row; F12. Back, Skip step and Quit beside the top line (Page Up, Page Down) |
 | Jump between beat markers | SHIFT with << or >> | not here: SHIFT with << or >> moves the loop |

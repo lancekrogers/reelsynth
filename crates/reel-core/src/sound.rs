@@ -248,6 +248,10 @@ impl Sound {
         for v in s.params.iter_mut().chain(&mut s.effect.params).chain(&mut s.modulator.params) {
             *v = rng.unit();
         }
+        if s.engine == Kind::InputProcessor {
+            // A live input is never made louder by chance.
+            s.params[0] = self.params[0];
+        }
         if s.engine == Kind::Sampler {
             let start = 0.3 * rng.unit();
             let loop_in = start + (1.0 - start) * 0.5 * rng.unit();
@@ -276,6 +280,8 @@ pub fn default_params(engine: Kind) -> Params {
         Kind::Noisy => [0.35, 0.15, 0.3, 0.35],
         Kind::Sampler => [0.0, 0.0, 1.0, 1.0],
         Kind::Drums => [0.5, 0.5, 0.5, 0.5],
+        Kind::InputProcessor => [reel_dsp::input_proc::UNITY_VOLUME, 0.3, 0.5, 0.0],
+        Kind::Vocoder => [0.1, 0.5, 0.7, 1.0],
     }
 }
 

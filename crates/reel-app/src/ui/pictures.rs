@@ -24,6 +24,9 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
     if let Some(sv) = &v.seq {
         return super::seq_pictures::draw(p, r, sv, unit);
     }
+    if let Some(iv) = v.input.as_ref().filter(|i| i.choices.is_some() || i.tuner.is_some() || v.picture_page == 0) {
+        return super::input_pictures::draw(p, r, iv, s.engine, &s.params, t, unit);
+    }
     match (v.mode, v.picture_page) {
         (Mode::Tape, _) => match &v.tape {
             Some(t) => lanes(p, r, t),
@@ -55,7 +58,7 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
                 super::layered_pictures::layers(p, r, &s.params, &s.engine_shifted, shifted, t, unit)
             }
             Kind::Noisy => super::layered_pictures::noisy(p, r, &s.params, t),
-            Kind::Sampler | Kind::Drums => {}
+            Kind::Sampler | Kind::Drums | Kind::InputProcessor | Kind::Vocoder => {}
         },
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
         (_, 1) => envelope(p, r, v),

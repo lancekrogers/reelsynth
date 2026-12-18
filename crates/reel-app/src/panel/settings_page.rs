@@ -157,7 +157,7 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
         let state = if super::ease::on(m, i) { "on" } else { "off" };
         out.push((Row::Ease(i), value(e.label, format!("{state}: {}", e.detail))));
     }
-    out.push((Row::Heading, ListRow::heading("Sound input (for sampling)")));
+    out.push((Row::Heading, ListRow::heading("Sound input (to sample, or to play through an engine)")));
     let input = s.get("input.device");
     device_rows(
         &mut out,
@@ -225,6 +225,7 @@ pub fn apply_output(m: &mut Model) {
     }
     super::sequencer::attach(m);
     super::sampling::reopen(m);
+    super::intake::reopen(m);
     if m.audio.is_ok() && m.settings.get("midi.output").is_some_and(|v| v != "off") {
         apply_midi_out(m);
     }
@@ -387,6 +388,7 @@ pub fn activate(m: &mut Model, i: usize) {
                 None => "No sound input: SAMPLE can still record the output or load a file".into(),
             };
             super::sampling::input_changed(m);
+            super::intake::input_changed(m);
         }
         Row::Refresh => {
             m.devices = m.host.list();
@@ -432,6 +434,7 @@ pub fn change(m: &mut Model, i: usize, d: i32) {
             m.settings.set("input.first", Some(&first.to_string()));
             m.status = format!("Input channels {}", channels(m));
             super::sampling::input_changed(m);
+            super::intake::input_changed(m);
         }
         Row::MidiChannel => {
             let at = midi_channel(m).map_or(0, |c| c as i64 + 1);
