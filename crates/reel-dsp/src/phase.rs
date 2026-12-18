@@ -55,18 +55,28 @@ impl PhaseVoice {
         amount * (1.0 - close * (1.0 - (-t / FILTER_TIME).exp()))
     }
 
-    pub fn tick(&mut self, p: &Params) -> f32 {
-        let amt = Self::effective_amount(p, self.t);
+    /// The wave at `ph` (0 to 1 through a cycle) with distortion `amt` and the shape and tilt
+    /// in `p`.
+    pub fn wave_at(p: &Params, amt: f64, ph: f64) -> f64 {
         let d = 0.5 - 0.49 * amt;
         let shape = p[0].clamp(0.0, 1.0) as f64;
         let tilt = p[3].clamp(0.0, 1.0) as f64;
-        let ph = self.phase;
         let saw = (TAU * single_knee(ph, d)).cos();
         let square = (TAU * double_knee(ph, d)).cos();
         let wave = (1.0 - shape) * saw + shape * square;
         let r = 1.0 + MAX_RESONANCE * amt;
         let res = (PI * ph).sin() * (TAU * r * ph).cos();
-        let out = (1.0 - tilt) * wave + tilt * res;
+        (1.0 - tilt) * wave + tilt * res
+    }
+
+    /// The knee of the bent phase for distortion `amt`, as a fraction of the cycle.
+    pub fn knee(amt: f64) -> f64 {
+        0.5 - 0.49 * amt
+    }
+
+    pub fn tick(&mut self, p: &Params) -> f32 {
+        let amt = Self::effective_amount(p, self.t);
+        let out = Self::wave_at(p, amt, self.phase);
         self.phase = (self.phase + self.inc).fract();
         self.t += self.dt;
         out as f32
