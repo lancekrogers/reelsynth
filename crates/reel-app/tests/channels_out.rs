@@ -245,6 +245,21 @@ fn an_output_that_offers_more_is_opened_again_for_them_and_back_but_not_under_a_
     assert_eq!((opened(&b)[before..].to_vec(), b.host.channels()), (vec![Some(8), None], 2));
 }
 
+#[test]
+fn a_launch_opens_the_output_wide_again_and_the_tracks_are_on_their_pairs() {
+    let mut b = desk("outs-wide-launch");
+    choose(&mut b, STAGE);
+    b.record(2, 0.4);
+    turn(&mut b, 1);
+    reel_app::panel::mixdown::quit(&mut b.m);
+    b.m = open(&b.tmp, &b.host).model;
+    assert_eq!(b.host.0.borrow().opened.last().unwrap().channels, Some(8));
+    assert_eq!((outs::laid(&b.m), b.host.channels()), (Layout::Tracks, 10));
+    assert!(b.m.status.contains("3 on 5-6"), "{}", b.m.status);
+    b.pull(0.3);
+    assert_eq!(carrying(&mut b), [5, 6]);
+}
+
 /// Click sync needs a main out: the one turned on first stays, the other says why it is not.
 #[test]
 fn click_sync_and_eight_channels_refuse_each_other_in_both_orders_and_ten_takes_both() {
@@ -299,7 +314,7 @@ fn the_volume_the_mixer_and_the_sound_path_say_what_they_reach() {
     assert!(!coach_line(&b.m).contains("8 channels"));
     turn(&mut b, 1);
     assert!(volume(&mut b).contains("unused"), "{}", b.m.status);
-    assert!(coach_line(&b.m).contains("past the mixer"), "{}", coach_line(&b.m));
+    assert!(coach_line(&b.m).contains("before the mixer"), "{}", coach_line(&b.m));
     b.m.mixer.mix.tracks[0].mute = true;
     b.m.mixer.mix.volume = 0.0;
     assert!(reel_app::panel::mixer::problems(&b.m).is_empty(), "neither keeps the tracks from going out");

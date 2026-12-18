@@ -105,9 +105,9 @@ fn said(m: &Model) -> String {
             let n = want.channels();
             format!("{name} has {}, not {n}, so it plays the main out in stereo", counted(has))
         }
-        (_, Layout::Tracks) => "Track 1 on 1-2, 2 on 3-4, 3 on 5-6, 4 on 7-8, past the mixer and volume".into(),
+        (_, Layout::Tracks) => "Track 1 on 1-2, 2 on 3-4, 3 on 5-6, 4 on 7-8, from before the mixer".into(),
         (_, Layout::MainAndTracks) => {
-            "Main on 1-2, tracks past the mixer: 1 on 3-4, 2 on 5-6, 3 on 7-8, 4 on 9-10".into()
+            "Main on 1-2, tracks from before the mixer: 1 on 3-4, 2 on 5-6, 3 on 7-8, 4 on 9-10".into()
         }
     }
 }
@@ -153,7 +153,7 @@ pub(super) fn position(m: &Model) -> f32 {
 pub(super) fn past_mixer(m: &Model) -> Option<String> {
     let out = if m.skin() == super::types::Skin::Studio { "MENU, Settings" } else { "SHIFT, the output key, T1" };
     (laid(m) == Layout::Tracks)
-        .then(|| format!("8 channels: the tracks go out past the mixer, which shapes mixdowns only; {out} changes it"))
+        .then(|| format!("8 channels: tracks go out before the mixer, which shapes mixdowns only; {out} changes it"))
 }
 
 /// What is drawn: what each pair of the output carries.
