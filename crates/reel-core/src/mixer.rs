@@ -102,6 +102,8 @@ pub struct MixShared {
     pub play_ended: AtomicU64,
     /// Frames of a mixdown played back.
     pub played: AtomicU64,
+    /// Where the sampler's newest note is in its recording, plus one; zero when none plays.
+    pub sample_head: AtomicU32,
 }
 
 fn take(a: &AtomicU32) -> f32 {
@@ -124,6 +126,16 @@ impl MixShared {
     /// drive reduction in dB (as a positive number).
     pub fn take_levels(&self) -> ([f32; TRACKS], [f32; 2], f32) {
         (self.tracks.each_ref().map(take), self.out.each_ref().map(take), take(&self.reduction))
+    }
+
+    pub fn note_sample_head(&self, head: Option<f32>) {
+        self.sample_head.store(head.map_or(0.0, |h| h + 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    /// Where the sampler's newest note is, as a fraction of its recording.
+    pub fn sample_head(&self) -> Option<f32> {
+        let v = f32::from_bits(self.sample_head.load(Ordering::Relaxed));
+        (v >= 1.0).then_some(v - 1.0)
     }
 
     pub fn note_tracks(&self, peaks: [f32; TRACKS]) {

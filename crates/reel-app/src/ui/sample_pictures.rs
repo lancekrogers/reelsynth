@@ -3,7 +3,8 @@
 
 use super::paint::{ARMED, DIM, KEY, TEXT, WARN, hue};
 use crate::panel::WaveView;
-use egui::{Align2, FontId, Painter, Rect, Stroke, pos2, vec2};
+use egui::epaint::{Mesh, Shape};
+use egui::{Align2, Color32, FontId, Painter, Rect, Stroke, pos2, vec2};
 
 pub fn draw(p: &Painter, r: Rect, w: &WaveView, unit: f32) {
     let r = r.shrink(6.0);
@@ -32,12 +33,16 @@ pub fn draw(p: &Painter, r: Rect, w: &WaveView, unit: f32) {
     }
     let mid = wave.center().y;
     p.line_segment([pos2(wave.left(), mid), pos2(wave.right(), mid)], Stroke::new(1.0, DIM.gamma_multiply(0.5)));
-    let n = w.peaks.len().max(1) as f32;
     let col = if w.meter.is_some_and(|m| m.2) { WARN } else { TEXT };
-    for (i, v) in w.peaks.iter().enumerate() {
-        let px = wave.left() + (i as f32 + 0.5) / n * wave.width();
-        let h = v.sqrt() * wave.height() * 0.48;
-        p.line_segment([pos2(px, mid - h.max(0.5)), pos2(px, mid + h.max(0.5))], Stroke::new(1.5, col));
+    if super::paint::hardware() {
+        p.add(outline(wave, &w.peaks, col));
+    } else {
+        let n = w.peaks.len().max(1) as f32;
+        for (i, v) in w.peaks.iter().enumerate() {
+            let px = wave.left() + (i as f32 + 0.5) / n * wave.width();
+            let h = v.sqrt() * wave.height() * 0.48;
+            p.line_segment([pos2(px, mid - h.max(0.5)), pos2(px, mid + h.max(0.5))], Stroke::new(1.5, col));
+        }
     }
     let flag = (wave.height() / 6.0).clamp(6.0, 12.0);
     for (i, (f, h)) in w.markers.iter().enumerate() {
@@ -49,6 +54,15 @@ pub fn draw(p: &Painter, r: Rect, w: &WaveView, unit: f32) {
             let at = pos2(mx + side * flag, y);
             p.rect_filled(Rect::from_center_size(at, vec2(flag, flag)), 2.0, hue(*h));
         }
+    }
+    if let Some(h) = w.head.filter(|h| shown(*h)) {
+        let hx = x(h);
+        let bar = Rect::from_center_size(pos2(hx, mid), vec2((wave.width() / 100.0).clamp(3.0, 6.0), wave.height()));
+        p.rect_filled(bar, 1.0, super::paint::SCREEN);
+        p.rect_stroke(bar, 1.0, Stroke::new(1.0, TEXT), egui::StrokeKind::Inside);
+        let track = Rect::from_min_size(pos2(wave.left(), r.top()), vec2(wave.width(), 3.0));
+        p.rect_filled(track, 1.0, KEY);
+        p.rect_filled(Rect::from_min_max(track.min, pos2(hx, track.bottom())), 1.0, TEXT);
     }
     if !w.label.is_empty() {
         let galley = p.layout_no_wrap(w.label.clone(), font, TEXT);
@@ -72,4 +86,24 @@ pub fn draw(p: &Painter, r: Rect, w: &WaveView, unit: f32) {
             p.line_segment([pos2(m.left() - 4.0, ty), pos2(m.right() + 4.0, ty)], Stroke::new(2.0, TEXT));
         }
     }
+}
+
+/// The recording as one filled shape, mirrored about the middle: a strip of triangles from the
+/// top edge to the bottom edge of the peaks, column by column.
+fn outline(r: Rect, peaks: &[f32], col: Color32) -> Shape {
+    let mid = r.center().y;
+    let n = peaks.len().max(1) as f32;
+    let mut mesh = Mesh::default();
+    for (i, v) in peaks.iter().enumerate() {
+        let x = r.left() + (i as f32 + 0.5) / n * r.width();
+        let h = (v.sqrt() * r.height() * 0.48).max(0.5);
+        mesh.colored_vertex(pos2(x, mid - h), col);
+        mesh.colored_vertex(pos2(x, mid + h), col);
+        if i > 0 {
+            let k = (2 * i) as u32;
+            mesh.add_triangle(k - 2, k - 1, k);
+            mesh.add_triangle(k - 1, k, k + 1);
+        }
+    }
+    Shape::mesh(mesh)
 }
