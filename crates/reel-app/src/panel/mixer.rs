@@ -280,9 +280,8 @@ pub fn encoders(m: &Model, shift: bool) -> Option<[Encoder; 4]> {
             let s = fx_sound(m);
             std::array::from_fn(|i| {
                 let p = Param::Effect(i);
-                let off = if mix.fx.on { "" } else { " (off)" };
                 let help = format!("{}; tap T3 to turn the master effect on or off", p.name(&s));
-                enc(i, p.name(&s), format!("{}{off}", p.text(&s)), p.position(&s), help)
+                enc(i, p.name(&s), p.text(&s), p.position(&s), help)
             })
         }
         (_, false) => {

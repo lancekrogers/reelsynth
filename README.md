@@ -170,7 +170,7 @@ What works as written:
   engines that are built (FM, phase, string, dual wave, wave stack,
   wave shaper, pulse pair, spectral wave, bit pattern, sampler) with their encoders as named.
 - **Effects and modulators** (pages 23 to 34): T3 and T4 add and switch the module, SHIFT with
-  them chooses; every effect with its encoders as named, and the value, tremolo and velocity
+  them chooses; every effect with each encoder doing what the guide names, and the value, tremolo and velocity
   modulators.
 - **Mixer** (pages 43 to 46): levels, SHIFT and T1 to T4 to mute, pan, EQ, master effect and
   master out, SHIFT then MIXER for the sound path.

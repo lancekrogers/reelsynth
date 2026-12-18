@@ -92,3 +92,17 @@ fn no_shift_is_a_plain_echo() {
     let got = peak_freq(&x, 900.0, 1_100.0, 44_100.0);
     assert!((got - 1_000.0).abs() < 0.5, "{got}");
 }
+
+#[test]
+fn low_notes_move_one_way_too() {
+    for rate in RATES {
+        for hz in [30.0, 60.0, 120.0] {
+            let p = [value_of(shift_hz, 200.0), value_of(seconds, 0.05), 0.0, 1.0];
+            let out = run(SidebandDelay, rate, p, &sine(hz, 0.5, 2.0, rate));
+            let tail = &out[at(1.0, rate)..];
+            let [up, down] = [200.0 + hz as f64, 200.0 - hz as f64].map(|f| tone(tail, f, rate as f64));
+            println!("{rate} Hz: {hz} Hz goes up {:.1} dB over down", db(up / down));
+            assert!(db(up / down) > 30.0, "{hz} Hz: {:.1} dB", db(up / down));
+        }
+    }
+}

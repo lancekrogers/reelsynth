@@ -28,7 +28,7 @@ Both render offline and open no device. Every file comes from the code the app p
 | `fx_voice-codec.wav` | The phrase down a bad telephone line: thin and grainy, with data chirps under the notes | |
 | `fx_sideband-delay.wav` | Repeats that climb, each further out of tune than the last | |
 | `fx_phaser.wav` | Hollow notches sweeping slowly up and down through the notes, left and right apart | |
-| `fx_bit-reducer.wav` | Gritty and dulled, with false tones that do not follow the notes | |
+| `fx_bit-reducer.wav` | Gritty, with false tones that do not follow the notes | |
 | `mod_value.wav` | The engine value it is set to move, swept slowly and evenly | |
 | `mod_tremolo.wav` | The level pulsing steadily on every note | |
 | `mod_velocity.wav` | Each note played soft, then hard. The hard one moves its value further | |

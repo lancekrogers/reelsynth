@@ -99,11 +99,15 @@ pub(super) fn display_name(v: &View) -> String {
     }
 }
 
-/// A screen's title without the word for its page, or for the master effect whether it is on,
-/// for when it shares its row.
+/// A screen's title without the word for its page, for when it shares its row. The master effect
+/// says either that it is the master or that it is off.
 fn short_title(t: &str) -> String {
-    if t.starts_with("Master ") {
-        return t.split(" (").next().unwrap_or(t).to_string();
+    if let Some(effect) = t.strip_prefix("Master ") {
+        return if effect.ends_with(" (off)") {
+            effect[..1].to_uppercase() + &effect[1..]
+        } else {
+            t.replace(" (on)", "")
+        };
     }
     [" engine", " effect", " modulator"].iter().fold(t.to_string(), |t, w| t.replacen(w, "", 1))
 }

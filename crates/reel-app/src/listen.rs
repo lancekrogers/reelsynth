@@ -143,7 +143,7 @@ pub fn render() -> Vec<Listen> {
             }
             EffectKind::SidebandDelay => "repeats that climb, each further out of tune than the last",
             EffectKind::Phaser => "hollow notches sweeping slowly up and down through the notes, left and right apart",
-            EffectKind::BitReducer => "gritty and dulled, with false tones that do not follow the notes",
+            EffectKind::BitReducer => "gritty, with false tones that do not follow the notes",
         };
         add(&format!("fx_{}.wav", kind.id()), what, play(&mut Instrument::with_sound(RATE as f32, &s), &notes, 5.0));
     }
