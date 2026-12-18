@@ -332,6 +332,48 @@ fn what_changed_outside_the_app_is_said_and_nothing_is_made_again() {
 }
 
 #[test]
+fn a_sound_loads_as_its_file_is_now_and_not_at_all_when_it_is_gone() {
+    let tmp = TempDir::new("folders-load");
+    let host = FakeHost::with(lists());
+    let pad = saved(&tmp, "Pad");
+    let mut p = open(&tmp, &host);
+    let m = &mut p.model;
+    browse(m, 0);
+    folder(m, "Keys");
+    go(m, "Saved sounds");
+    press(m, Control::Lift);
+    go(m, "Keys");
+    press(m, Control::Drop);
+    let dir = tmp.dirs().sounds().join("Keys");
+    let file = dir.join("Pad.sound");
+    let mut other = Presets::at(&dir).unwrap().load(&file).unwrap();
+    other.params[0] = 0.987;
+    Presets::at(&dir).unwrap().write(&file, &other).unwrap();
+    press(m, Control::Sound(0));
+    assert_eq!((m.sound(), &m.bank().slot(0).file), (&other, &Some(file.clone())), "{}", m.status);
+
+    for (why, gone) in [("no longer there", false), ("no longer there", true), ("cannot be read", false)] {
+        browse(m, 1);
+        go(m, if why == "cannot be read" { "Saved sounds" } else { "Keys" });
+        let before = m.bank().slot(1).clone();
+        let was = dir.is_dir().then(|| std::fs::read(&file).unwrap());
+        match (why, gone) {
+            ("cannot be read", _) => std::fs::write(&pad, "half a file").unwrap(),
+            (_, false) => std::fs::remove_file(&file).unwrap(),
+            (_, true) => std::fs::remove_dir_all(&dir).unwrap(),
+        }
+        press(m, Control::Sound(1));
+        assert!(m.status.contains("is not loaded") && m.status.contains(why), "{}", m.status);
+        assert!(m.overlay.is_some() && m.bank().slot(1) == &before, "the key is as it was");
+        assert_eq!(dir.is_dir(), !gone && why != "cannot be read");
+        if let Some(was) = was.filter(|_| dir.is_dir()) {
+            std::fs::write(&file, was).unwrap();
+        }
+        press(m, Control::Back);
+    }
+}
+
+#[test]
 fn a_folder_that_cannot_be_written_and_a_file_that_cannot_be_read_say_so() {
     use std::os::unix::fs::PermissionsExt;
     let tmp = TempDir::new("folders-locked");
@@ -425,6 +467,12 @@ fn the_list_and_the_tape_keep_what_each_lifted() {
     go(m, "Saved sounds");
     press(m, Control::Lift);
     assert_eq!(format!("{:?}", m.tape.tape.lifted()), on_tape);
+    for c in [Control::Lift, Control::Drop] {
+        press(m, Control::Shift);
+        press(m, c);
+        assert!(m.overlay.is_some());
+        assert_eq!(format!("{:?}", m.tape.tape.lifted()), on_tape, "SHIFT with {c:?} is the list's as well");
+    }
     press(m, Control::Back);
     press(m, Control::Sound(2));
     press(m, Control::Drop);
@@ -451,13 +499,19 @@ fn the_list_and_the_tape_keep_what_each_lifted() {
 #[test]
 fn help_and_menu_know_the_list() {
     let tmp = TempDir::new("folders-help");
+    saved(&tmp, "Pad");
     let host = FakeHost::with(lists());
     let mut p = open(&tmp, &host);
     let m = &mut p.model;
     run_cmd(m, Cmd::SoundFolders);
     assert!(rows(m)[0].1.starts_with("Saved sounds"), "{:?}", rows(m));
+    press(m, Control::Lift);
+    let before = contents(&tmp);
     press(m, Control::Help);
-    press(m, Control::T(3));
+    for c in [Control::Drop, Control::T(2), Control::T(3), Control::T(3)] {
+        press(m, c);
+    }
+    assert!(contents(&tmp) == before && m.naming.is_none(), "help only says what a key does");
     let (what, job) = m.learn.card.clone().expect("a card");
     assert!(what == "T4" && job.contains("deletes the sound"), "{what}: {job}");
 }
@@ -477,6 +531,9 @@ fn every_screen_of_the_list_fits_in_both_looks() {
         let mut n = 0;
         let mut check = |p: &mut reel_app::ui::Panel, name: &str| {
             for (size_name, size) in SIZES {
+                let list = p.model.overlay.take();
+                shot(p, size, vec![], None, "");
+                p.model.overlay = list;
                 let (texts, l) = shot(p, size, vec![], dir.as_deref(), &format!("{n:02}-{name}-{size_name}"));
                 assert_fits(&texts, &format!("{name} {size_name} {}", skin.id()));
                 let v = View::of(&p.model);

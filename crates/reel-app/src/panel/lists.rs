@@ -129,6 +129,9 @@ pub fn toggle_menu(m: &mut Model) {
         m.status = match o {
             Overlay::Menu { .. } => "MENU closed".into(),
             Overlay::Settings { .. } => "Settings closed".into(),
+            Overlay::Choose { what: Chooser::Sound { .. } | Chooser::Kit { .. }, .. } => {
+                "Closed; nothing loaded".into()
+            }
             Overlay::Choose { .. } => "Closed; nothing changed".into(),
             Overlay::Tapes { .. } => "Tapes closed".into(),
             Overlay::Mixdown { .. } => "Mixdowns closed".into(),

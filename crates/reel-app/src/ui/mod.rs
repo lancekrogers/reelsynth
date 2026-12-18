@@ -59,7 +59,7 @@ pub struct Panel {
     pub clock: bool,
     /// The touchscreen read directly; None reads touches from the window only.
     pub direct: Option<DirectTouch>,
-    list_key: Option<(String, usize, egui::Rect)>,
+    list_key: Option<(String, usize)>,
 }
 
 impl Panel {
@@ -134,7 +134,7 @@ impl Panel {
             self.input.list_scroll = 0.0;
             return;
         };
-        let key = (list.title.clone(), list.sel, l.sheet);
+        let key = (list.title.clone(), list.sel);
         if self.list_key.as_ref().is_some_and(|k| k.0 != key.0) || self.list_key.is_none() {
             self.input.list_scroll = 0.0;
         }

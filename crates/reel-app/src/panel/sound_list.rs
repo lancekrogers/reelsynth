@@ -401,10 +401,14 @@ pub(super) fn confirm(m: &mut Model) {
         m.status = format!("{} holds nothing to load", place_name(m));
         return;
     };
-    let Some(sound) = entry.sound else {
+    let Some(listed) = entry.sound else {
         m.status = format!("{} cannot be read: nothing was loaded, and the file is as it was", short(&entry.label, 40));
         m.sound_list.said = true;
         return;
+    };
+    let sound = match super::folders::now(&entry.file, listed) {
+        Ok(s) => s,
+        Err(e) => return super::folders::failed(m, &format!("{} is not loaded", short(&entry.label, 24)), e),
     };
     let key = slot + 1;
     if m.bank().slot(slot).changed() && m.sound_list.asked != Some(Ask::Load) {

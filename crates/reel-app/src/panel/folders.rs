@@ -8,7 +8,7 @@ use super::screens::Encoder;
 use super::sound_list::{self, Ask, Place, SAVED, noun, picked, place, place_name, refresh, short};
 use super::types::{Action, Control, Hue, Mode, RowAction};
 use super::view::Light;
-use reel_core::{Library, PresetError, Presets};
+use reel_core::{Library, PresetError, Presets, Sound};
 use std::path::{Path, PathBuf};
 
 fn library(m: &Model) -> Result<Library, PresetError> {
@@ -26,7 +26,7 @@ fn gone(e: &PresetError) -> bool {
 }
 
 /// Says what did not happen and why; a list that no longer matches the files is read again.
-fn failed(m: &mut Model, what: &str, e: PresetError) {
+pub(super) fn failed(m: &mut Model, what: &str, e: PresetError) {
     if gone(&e) {
         refresh(m, None, None);
     }
@@ -258,6 +258,14 @@ pub(super) fn lift_drop(m: &mut Model, lift: bool) -> bool {
     true
 }
 
+/// A sound as its file is now, which may have changed since it was `listed`.
+pub(super) fn now(file: &Option<PathBuf>, listed: Sound) -> Result<Sound, PresetError> {
+    match file {
+        Some(f) => Presets::at(f.parent().unwrap_or(Path::new(""))).and_then(|p| p.load(f)),
+        None => Ok(listed),
+    }
+}
+
 fn lift_sound(m: &mut Model) {
     let Some(entry) = picked(m).cloned() else {
         say(m, format!("{} is empty: there is nothing to lift", place_name(m)));
@@ -267,11 +275,7 @@ fn lift_sound(m: &mut Model) {
         say(m, format!("{} cannot be read, so it is not copied", brief(&entry.label)));
         return;
     };
-    let now = match &entry.file {
-        Some(f) => Presets::at(f.parent().unwrap_or(Path::new(""))).and_then(|p| p.load(f)),
-        None => Ok(listed),
-    };
-    match now {
+    match now(&entry.file, listed) {
         Ok(sound) => {
             m.status = format!("Lifted {}: turn {} to a folder, then DROP", brief(&sound.name), Hue::Blue.name());
             m.sound_list.clip = Some(sound);
