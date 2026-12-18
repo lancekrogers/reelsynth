@@ -8,6 +8,7 @@ mod midi_out;
 mod null;
 mod output;
 mod priority;
+mod scope;
 
 pub use devices::{DeviceEntry, disambiguate, list_inputs, list_outputs};
 pub use engine::{COMMAND_CAPACITY, Engine, Sender, Senders, Status, Timing, engine_pair};
@@ -17,3 +18,4 @@ pub use midi_out::{MidiOut, list_midi_outputs, open_midi_output};
 pub use null::NullBackend;
 pub use output::{AudioError, Output, OutputInfo, OutputOptions, start_output, write_converted};
 pub use priority::{Priority, RT_PRIORITY, raise as raise_priority};
+pub use scope::SCOPE_FRAMES;

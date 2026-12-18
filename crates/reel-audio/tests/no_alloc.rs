@@ -368,7 +368,7 @@ fn the_mixer_master_and_mixdown_allocate_nothing() {
         mix.eq.values = [step as f32 / 60.0, 0.3, 0.7];
         mix.eq.on[step % 3] = step % 2 == 0;
         mix.fx.on = step % 5 != 0;
-        mix.fx.kind = EffectKind::ALL[step % 3];
+        mix.fx.kind = EffectKind::ALL[step % EffectKind::ALL.len()];
         mix.out.drive = (step % 4) as f32 / 3.0;
         mix.out.left = 60.0 + step as f32 / 3.0;
         mix.out.link = step % 2 == 0;

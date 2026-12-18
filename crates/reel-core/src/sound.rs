@@ -10,16 +10,19 @@ pub enum EffectKind {
     Delay,
     Reverb,
     LowPassDrive,
+    GatedSpace,
 }
 
 impl EffectKind {
-    pub const ALL: [EffectKind; 3] = [EffectKind::Delay, EffectKind::Reverb, EffectKind::LowPassDrive];
+    pub const ALL: [EffectKind; 4] =
+        [EffectKind::Delay, EffectKind::Reverb, EffectKind::LowPassDrive, EffectKind::GatedSpace];
 
     pub fn fx(self) -> reel_dsp::fx::FxKind {
         match self {
             EffectKind::Delay => reel_dsp::fx::FxKind::Delay,
             EffectKind::Reverb => reel_dsp::fx::FxKind::Reverb,
             EffectKind::LowPassDrive => reel_dsp::fx::FxKind::Drive,
+            EffectKind::GatedSpace => reel_dsp::fx::FxKind::Space,
         }
     }
 
@@ -29,6 +32,7 @@ impl EffectKind {
             EffectKind::Delay => "delay",
             EffectKind::Reverb => "reverb",
             EffectKind::LowPassDrive => "low-pass-drive",
+            EffectKind::GatedSpace => "gated-space",
         }
     }
 }
@@ -83,6 +87,7 @@ impl Starting for EffectKind {
             EffectKind::Delay => ([0.6, 0.0, 0.45, 0.5], [0.0; 4]),
             EffectKind::Reverb => ([0.6, 0.55, 0.35, 0.35], [0.0; 4]),
             EffectKind::LowPassDrive => ([0.4, 0.35, 0.35, 0.7], [0.0; 4]),
+            EffectKind::GatedSpace => ([0.6, 0.0, 0.5, 0.4], [0.0; 4]),
         }
     }
 }
@@ -213,6 +218,7 @@ pub fn default_params(engine: Kind) -> Params {
         Kind::Fm => [0.25, 0.15, 0.0, 0.0],
         Kind::String => [0.8, 0.0, 0.0, 0.0],
         Kind::Phase => [0.0, 0.2, 0.0, 0.0],
+        Kind::Dual => [0.67, 0.5, 0.7, 0.2],
         Kind::Sampler => [0.0, 0.0, 1.0, 1.0],
         Kind::Drums => [0.5, 0.5, 0.5, 0.5],
     }

@@ -1,4 +1,5 @@
 use crate::decimate::Decimator;
+use crate::dual::DualVoice;
 use crate::env::{Adsr, Env, Stage};
 use crate::fm::FmVoice;
 use crate::phase::PhaseVoice;
@@ -24,20 +25,22 @@ pub enum Kind {
     Fm,
     String,
     Phase,
+    Dual,
     Sampler,
     Drums,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Fm, Kind::String, Kind::Phase, Kind::Sampler, Kind::Drums];
+    pub const ALL: [Kind; 6] = [Kind::Fm, Kind::String, Kind::Phase, Kind::Dual, Kind::Sampler, Kind::Drums];
     /// The engines that make their sound from a model, not from a recording.
-    pub const MODELLED: [Kind; 3] = [Kind::Fm, Kind::String, Kind::Phase];
+    pub const MODELLED: [Kind; 4] = [Kind::Fm, Kind::String, Kind::Phase, Kind::Dual];
 
     pub fn name(self) -> &'static str {
         match self {
             Kind::Fm => "fm",
             Kind::String => "string",
             Kind::Phase => "phase",
+            Kind::Dual => "dual-wave",
             Kind::Sampler => "sampler",
             Kind::Drums => "drum-sampler",
         }
@@ -52,6 +55,7 @@ impl Kind {
             Kind::Fm => ["amount", "frequency", "topology", "detune"],
             Kind::String => ["tension", "impulse decay", "detune", "impulse type"],
             Kind::Phase => ["phase shift", "distortion", "phase filter", "phase tilt"],
+            Kind::Dual => ["waveform", "modulation", "cutoff", "resonance"],
             Kind::Sampler => ["start", "loop in", "loop out", "end"],
             Kind::Drums => ["attack", "gain", "release", "timing"],
         }
@@ -62,8 +66,14 @@ impl Kind {
     pub fn default_oversample(self) -> usize {
         match self {
             Kind::Fm | Kind::Phase => 4,
+            Kind::Dual => 2,
             Kind::String | Kind::Sampler | Kind::Drums => 1,
         }
+    }
+
+    /// Engines whose voices spread across the stereo field, not only the middle.
+    pub fn stereo(self) -> bool {
+        matches!(self, Kind::Dual)
     }
 }
 
@@ -75,6 +85,7 @@ enum Osc {
     Fm(FmVoice),
     String(StringVoice),
     Phase(PhaseVoice),
+    Dual(DualVoice),
 }
 
 struct Slot {
@@ -101,6 +112,7 @@ impl Osc {
         match self {
             Osc::Fm(v) => v.offset(cycles),
             Osc::Phase(v) => v.offset(cycles),
+            Osc::Dual(v) => v.offset(cycles),
             Osc::String(v) => v.offset(cycles),
         }
     }
@@ -110,6 +122,7 @@ impl Osc {
         match self {
             Osc::Fm(v) => v.set_ratio(ratio),
             Osc::Phase(v) => v.set_ratio(ratio),
+            Osc::Dual(v) => v.set_ratio(ratio),
             Osc::String(v) => v.retune(note_hz(base as f32) as f64 * ratio),
         }
     }
@@ -122,6 +135,7 @@ impl Slot {
             Kind::Fm | Kind::Sampler | Kind::Drums => Osc::Fm(FmVoice::new(60, &p, sr)),
             Kind::String => Osc::String(StringVoice::with_capacity(sr)),
             Kind::Phase => Osc::Phase(PhaseVoice::new(60, &p, sr)),
+            Kind::Dual => Osc::Dual(DualVoice::new(60, &p, sr)),
         };
         Slot {
             osc,
@@ -190,6 +204,8 @@ pub struct Synth {
     clock: u64,
     decimator: Decimator,
     scratch: Vec<f32>,
+    side_decimator: Decimator,
+    side_scratch: Vec<f32>,
     play: Play,
     bend: f32,
     held: [(u8, f32); HELD],
@@ -220,6 +236,8 @@ impl Synth {
             clock: 0,
             decimator: Decimator::new(factor),
             scratch: vec![0.0; BLOCK * factor],
+            side_decimator: Decimator::new(factor),
+            side_scratch: vec![0.0; BLOCK * factor],
             play: Play::default(),
             bend: 0.0,
             held: [(0, 0.0); HELD],
@@ -341,6 +359,7 @@ impl Synth {
             Osc::Fm(v) => *v = FmVoice::new(note, &p, sr),
             Osc::String(v) => v.start(note, &p, sr, clock),
             Osc::Phase(v) => *v = PhaseVoice::new(note, &p, sr),
+            Osc::Dual(v) => *v = DualVoice::new(note, &p, sr),
         }
         s.env = Adsr::new(self.env, sr);
         s.env.gate_on();
@@ -427,6 +446,7 @@ impl Synth {
                     Osc::Fm(v) => *v = FmVoice::new(note, &p, sr),
                     Osc::String(v) => v.start(note, &p, sr, seed),
                     Osc::Phase(v) => *v = PhaseVoice::new(note, &p, sr),
+                    Osc::Dual(v) => *v = DualVoice::new(note, &p, sr),
                 }
                 if n > 1 {
                     s.osc.offset(phase);
@@ -445,6 +465,7 @@ impl Synth {
                     match &mut s.osc {
                         Osc::Fm(v) => v.retrigger(),
                         Osc::Phase(v) => v.retrigger(),
+                        Osc::Dual(_) => {}
                         Osc::String(v) => v.retrigger(
                             note_hz(s.base as f32) as f64 * 2f64.powf((s.applied - s.base) / 12.0),
                             &p,
@@ -476,12 +497,26 @@ impl Synth {
         self.slots.iter().filter(|s| s.env.stage != Stage::Idle).count()
     }
 
+    /// The voices' sum, for the middle of the stereo field.
     pub fn render(&mut self, out: &mut [f32]) {
+        self.render_parts(out, None);
+    }
+
+    /// The middle into `out` and the side into `side`: left is their sum, right their
+    /// difference. Side is silent for an engine that does not spread.
+    pub fn render_stereo(&mut self, out: &mut [f32], side: &mut [f32]) {
+        self.render_parts(out, Some(side));
+    }
+
+    fn render_parts(&mut self, out: &mut [f32], mut side: Option<&mut [f32]>) {
         let factor = self.oversample();
-        for chunk in out.chunks_mut(BLOCK) {
+        let stereo = self.kind.stereo() && side.is_some();
+        for (c, chunk) in out.chunks_mut(BLOCK).enumerate() {
             let n = chunk.len() * factor;
             let scratch = &mut self.scratch[..n];
+            let side_scratch = &mut self.side_scratch[..n];
             scratch.fill(0.0);
+            side_scratch.fill(0.0);
             let p = self.params;
             let bend = self.bend as f64 * self.play.bend_range as f64 + self.pitch_offset;
             for &i in &self.order {
@@ -491,22 +526,39 @@ impl Synth {
                 }
                 s.advance(chunk.len());
                 s.apply_pitch(bend);
-                for o in scratch.iter_mut() {
-                    let x = match &mut s.osc {
-                        Osc::Fm(v) => v.tick(&p),
-                        Osc::String(v) => v.tick(&p),
-                        Osc::Phase(v) => v.tick(&p),
+                for (o, so) in scratch.iter_mut().zip(side_scratch.iter_mut()) {
+                    let (x, y) = match &mut s.osc {
+                        Osc::Fm(v) => (v.tick(&p), 0.0),
+                        Osc::String(v) => (v.tick(&p), 0.0),
+                        Osc::Phase(v) => (v.tick(&p), 0.0),
+                        Osc::Dual(v) => v.tick(&p),
                     };
-                    *o += x * s.env.step() * s.gain;
+                    let g = s.env.step() * s.gain;
+                    *o += x * g;
+                    *so += y * g;
                 }
             }
-            self.decimator.process(scratch, chunk);
             let volume = self.play.volume;
-            if volume != 1.0 {
-                for x in chunk.iter_mut() {
-                    *x *= volume;
+            self.decimator.process(scratch, chunk);
+            scale(chunk, volume);
+            if let Some(side) = side.as_deref_mut() {
+                let at = c * BLOCK;
+                let to = &mut side[at..at + chunk.len()];
+                if stereo {
+                    self.side_decimator.process(side_scratch, to);
+                    scale(to, volume);
+                } else {
+                    to.fill(0.0);
                 }
             }
+        }
+    }
+}
+
+fn scale(x: &mut [f32], g: f32) {
+    if g != 1.0 {
+        for v in x.iter_mut() {
+            *v *= g;
         }
     }
 }
@@ -566,6 +618,40 @@ pub fn render_with(
     }
     out.drain(..skip);
     out
+}
+
+/// Renders note events offline as stereo frames: the middle plus the side on the left, minus
+/// it on the right.
+pub fn render_frames(
+    kind: Kind,
+    params: Params,
+    env: Env,
+    events: &[Event],
+    frames: usize,
+    sr: f32,
+) -> Vec<crate::Frame> {
+    let mut ev = events.to_vec();
+    ev.sort_by_key(|e| (e.at, e.on));
+    let mut synth = Synth::new(kind, params, env, sr);
+    let skip = synth.latency();
+    let total = frames + skip;
+    let (mut mid, mut side) = (vec![0.0; total], vec![0.0; total]);
+    let (mut pos, mut i) = (0, 0);
+    while pos < total {
+        while i < ev.len() && ev[i].at <= pos {
+            let e = ev[i];
+            if e.on {
+                synth.note_on(e.note, e.velocity)
+            } else {
+                synth.note_off(e.note)
+            }
+            i += 1;
+        }
+        let end = ev.get(i).map(|e| e.at.min(total)).unwrap_or(total).max(pos + 1);
+        synth.render_stereo(&mut mid[pos..end], &mut side[pos..end]);
+        pos = end;
+    }
+    mid.iter().zip(&side).skip(skip).map(|(m, s)| [m + s, m - s]).collect()
 }
 
 pub fn seconds(s: f32, sr: f32) -> usize {

@@ -62,7 +62,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | G32 | Synth p.12: T2 (on amp screen) → opens the tuner | not built |  | This engine [M7] |
 | G33 | Synth p.13: stacked-wave cluster engine encoders → blue wave number, ochre wave envelope, gray spread, orange unison-style amount (coined label; unclear) | not built |  | This engine [E4] |
 | G34 | Synth p.13: digital wave-shaper engine encoders → blue wave shaper, ochre octave, gray detune and ring mod, orange digital amount; tap any = value pop-up | not built |  | This engine [E5] |
-| G35 | Synth p.14: filtered dual-wave engine encoders → blue waveform, ochre modulation, gray filter cutoff, orange filter resonance | not built |  | This engine [E11] |
+| G35 | Synth p.14: filtered dual-wave engine encoders → blue waveform, ochre modulation, gray filter cutoff, orange filter resonance | same | `the_dual_wave_screen_shows_what_is_playing_and_changes_as_it_plays`; `the_dual_wave_screen_fits_at_every_size` |  |
 | G36 | Synth p.14: digital bit-pattern engine encoders → blue filter, ochre wave number, gray wave modifier, orange noise | not built |  | This engine [E10] |
 | G37 | Synth p.15: wave engine with chorus encoders → blue wave type and length, ochre filter, gray phase, orange chorus; tap any = value pop-up | not built |  | This engine [E7] |
 | G38 | Synth p.15: dual-oscillator subtractive engine encoders → blue envelope crossfader, ochre waveform, gray envelope, orange cross modulation | not built |  | This engine [E8] |
@@ -93,7 +93,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | G63 | Effects p.24: delay encoders → blue range, ochre speed, gray feedback, orange level | same | `basics_each_built_effect_and_modulator_turns_its_encoders` | Delay |
 | G64 | Effects p.24: phaser encoders → blue frequency, ochre feedback, gray speed, orange depth | not built |  | This effect; delay, reverb and drive are built [X9] |
 | G65 | Effects p.25: 3D feedback-grid effect encoders → blue x size, ochre y size, gray z feedback, orange mix | not built |  | This effect; delay, reverb and drive are built [X3] |
-| G66 | Effects p.25: large-space reverb encoders → blue distance, ochre gate, gray color, orange mix | not built |  | This effect; delay, reverb and drive are built [X10] |
+| G66 | Effects p.25: large-space reverb encoders → blue distance, ochre gate, gray color, orange mix | same | `the_gated_space_picture_draws_a_listener_a_gate_and_a_mix_meter` |  |
 | G67 | Effects p.26: dual-band filter drive effect encoders → blue low frequency, ochre filter follow, gray feedback, orange high frequency | not built |  | This effect; delay, reverb and drive are built [X4] |
 | G68 | Effects p.26: lo-fi telephone/radio effect encoders → blue tone, ochre codec degradation, gray baud, orange telemetry | not built |  | This effect; delay, reverb and drive are built [X5] |
 | G69 | Effects p.27: punch compressor encoders → blue frequency, ochre punch, gray rounds, orange power | not built |  | This effect; delay, reverb and drive are built [X13] |
@@ -279,7 +279,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | E8 | Two oscillators shaped by several envelopes, with a second row of parameters | later |  | After the first version: other engines |
 | E9 | Multi-oscillator engine with wave shaper or noise, filter and detune | later |  | After the first version: other engines |
 | E10 | Noise engine seeded from the machine's processor id | later |  | After the first version: other engines |
-| E11 | Newer-model engine: waveform, modulation, resonant filter | later |  | After the first version |
+| E11 | Newer-model engine: waveform, modulation, resonant filter | done | `a4_plays_within_a_cent_of_440_hz`; `the_cutoff_cuts_twelve_db_an_octave_above_it_and_leaves_the_notes_below`; `resonance_lifts_the_harmonic_at_the_cutoff`; `modulation_spreads_the_two_waves_in_pitch_and_across_the_field`; `the_dual_wave_screen_shows_what_is_playing_and_changes_as_it_plays` | Dual wave: two waves that morph through sine, triangle, saw and square; modulation spreads them up to 14 cents apart and out to the left and right; a resonant two-pole low-pass. Its screen plots the output's left against its right beside the waveforms and the filter's response |
 | E12 | Vocoder with the input as modulator | later |  | After the first version |
 | E13 | Input processor: volume, compressor, tone, overdrive | later |  | After the first version: input processing |
 | E14 | Number of engines | done | `fm_sidebands_sit_at_carrier_plus_minus_n_times_modulator`; `play_a_sound_and_change_it`; `sample_a_sound_and_play_it_on_keys` | Three engines and the two samplers in the first version; the rest are later rows |
@@ -323,9 +323,9 @@ it belongs to in brackets. Page numbers are the guide's.
 | X7 | Reverb | done | `reverb_decay_time_rises_with_size`; `reverb_leaves_a_tail_that_lasts_longer_with_size` | Tone, size (0.4 to 7 s tail), damping, mix; our own eight-loop design |
 | X8 | Delay whose repeats change pitch | later |  | After the first version: other effects |
 | X9 | Phaser | later |  | After the first version: other effects |
-| X10 | Space effect with a gate | later |  | After the first version: other effects |
+| X10 | Space effect with a gate | done | `the_space_rings_longer_the_further_away_it_is_heard`; `the_gate_cuts_the_tail_after_its_hold`; `color_tilts_the_space_from_dark_to_bright`; `mix_runs_from_the_dry_sound_to_the_space_alone`; `the_gated_space_picture_draws_a_listener_a_gate_and_a_mix_meter` | Gated space: distance sets how late (up to 60 ms) and how long (0.4 to 7 s) the space answers; the gate cuts it 1 s to 50 ms after the sound stops, or never at zero; color tilts it dark to bright; mix. Its picture is a listener set into a receding grid |
 | X11 | Rate and bit reducer | later |  | After the first version: other effects |
-| X12 | The effect set doubles as the master effect | done | `the_master_effect_chooser_changes_only_the_master`; `a_recorded_mixdown_equals_the_offline_one` | The same three effects, chosen with SHIFT then T3 on the master effect page |
+| X12 | The effect set doubles as the master effect | done | `the_master_effect_chooser_changes_only_the_master`; `a_recorded_mixdown_equals_the_offline_one` | The same effects, chosen with SHIFT then T3 on the master effect page |
 | X13 | Punch compressor with frequency, punch, rounds and power | later |  | The newer model's compressor effect |
 | X14 | Spring reverb with tone, turns, damping and mix | later |  | The newer model's spring reverb |
 

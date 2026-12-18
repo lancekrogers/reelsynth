@@ -72,6 +72,8 @@ pub struct Model {
     sound_key: Option<(usize, f64)>,
     pub mod_wheel: f32,
     pub level: f32,
+    /// The newest output frames, for the stereo picture.
+    pub scope: Box<[reel_dsp::Frame; reel_audio::SCOPE_FRAMES]>,
     pub save_error: Option<String>,
     pub tape: TapeState,
     pub learn: super::learn::Learn,
@@ -139,6 +141,7 @@ impl Model {
             sound_key: None,
             mod_wheel: 0.0,
             level: 0.0,
+            scope: Box::new([[0.0; 2]; reel_audio::SCOPE_FRAMES]),
             save_error: None,
             tape: TapeState::default(),
             learn: Default::default(),
@@ -703,6 +706,9 @@ impl Model {
         super::mixdown::tick(self);
         super::sampling::pump(self);
         self.level = self.host.peak().max(self.level * 0.8);
+        if self.sound().engine.stereo() {
+            self.host.scope(&mut self.scope);
+        }
         if self.changed_at.is_some_and(|t| now - t >= SAVE_DELAY) {
             self.save_now();
         }

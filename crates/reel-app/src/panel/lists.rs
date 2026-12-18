@@ -375,7 +375,7 @@ fn confirm(m: &mut Model) {
             return;
         }
         Chooser::Effect if m.mode == super::types::Mode::Mixer => {
-            super::mixer::choose_effect(m, EffectKind::ALL[sel.min(2)]);
+            super::mixer::choose_effect(m, EffectKind::ALL[sel.min(EffectKind::ALL.len() - 1)]);
             return;
         }
         Chooser::Engine => {
@@ -387,7 +387,7 @@ fn confirm(m: &mut Model) {
             m.turned.retain(|(md, page, _)| !(*md == mode && *page == 0));
         }
         Chooser::Effect => {
-            let kind = EffectKind::ALL[sel.min(2)];
+            let kind = EffectKind::ALL[sel.min(EffectKind::ALL.len() - 1)];
             m.bank_mut().edit(|s| {
                 s.effect = if s.effect.kind == kind {
                     Module { on: true, ..s.effect }
@@ -399,7 +399,7 @@ fn confirm(m: &mut Model) {
             m.pages[m.mode.index()] = 2;
         }
         Chooser::Modulator => {
-            let kind = ModKind::ALL[sel.min(2)];
+            let kind = ModKind::ALL[sel.min(ModKind::ALL.len() - 1)];
             m.bank_mut().edit(|s| {
                 s.modulator = if s.modulator.kind == kind {
                     Module { on: true, ..s.modulator }

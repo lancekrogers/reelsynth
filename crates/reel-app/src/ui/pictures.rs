@@ -44,6 +44,7 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
             Kind::String => string(p, r, &s.params, t),
             Kind::Phase if super::paint::hardware() => phase(p, r, &s.params, t),
             Kind::Phase => studio_phase(p, r, &s.params, t),
+            Kind::Dual => super::dual_pictures::draw(p, r, &s.params, &v.scope, unit),
             Kind::Sampler | Kind::Drums => {}
         },
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),

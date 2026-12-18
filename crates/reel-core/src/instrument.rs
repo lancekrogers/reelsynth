@@ -74,7 +74,7 @@ const PREVIEW_GAIN: f32 = 0.5;
 /// the engine allocates nothing. A pool whose engine is no longer selected keeps rendering until
 /// its last voice has died away, so a swap never cuts a ringing note.
 pub struct Instrument {
-    synths: [Synth; 3],
+    synths: [Synth; Kind::MODELLED.len()],
     sampler: SynthSampler,
     drums: DrumSampler,
     sample: Option<Arc<Sample>>,
@@ -89,6 +89,8 @@ pub struct Instrument {
     tempo: f64,
     mono: Vec<f32>,
     sum: Vec<f32>,
+    side: Vec<f32>,
+    side_sum: Vec<f32>,
     stereo: Vec<Frame>,
     rate: f32,
 }
@@ -147,6 +149,8 @@ impl Instrument {
             tempo: DEFAULT_TEMPO,
             mono: vec![0.0; MAX_BLOCK],
             sum: vec![0.0; MAX_BLOCK],
+            side: vec![0.0; MAX_BLOCK],
+            side_sum: vec![0.0; MAX_BLOCK],
             stereo: vec![[0.0; 2]; MAX_BLOCK],
             rate,
         }
@@ -295,22 +299,30 @@ impl Instrument {
             }
             s.set_velocity_curve(a.velocity_curve);
             let sum = &mut self.sum[..n];
+            let side_sum = &mut self.side_sum[..n];
             sum.fill(0.0);
+            side_sum.fill(0.0);
             for (i, s) in self.synths.iter_mut().enumerate() {
                 if i != self.current && s.active_voices() == 0 {
                     continue;
                 }
                 let mono = &mut self.mono[..n];
-                s.render(mono);
+                let side = &mut self.side[..n];
+                s.render_stereo(mono, side);
                 for (a, b) in sum.iter_mut().zip(mono.iter()) {
+                    *a += *b;
+                }
+                for (a, b) in side_sum.iter_mut().zip(side.iter()) {
                     *a += *b;
                 }
             }
             let out = &mut self.stereo[at..at + n];
             let (from, to) = (self.gain, a.gain);
-            for (k, ((f, x), y)) in out.iter_mut().zip(sum.iter()).zip(self.sampled.iter()).enumerate() {
+            for (k, (((f, x), d), y)) in
+                out.iter_mut().zip(sum.iter()).zip(side_sum.iter()).zip(self.sampled.iter()).enumerate()
+            {
                 let g = if from == to { to } else { from + (to - from) * (k + 1) as f32 / n as f32 };
-                *f = [(*x + y[0]) * g, (*x + y[1]) * g];
+                *f = [(*x + *d + y[0]) * g, (*x - *d + y[1]) * g];
             }
             self.gain = to;
             let kind = v.effect.on.then(|| v.effect.kind.fx());

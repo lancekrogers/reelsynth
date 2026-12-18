@@ -332,6 +332,13 @@ impl Host for FakeHost {
         self.0.borrow().backend.as_ref().map_or(0.0, |b| b.engine().status().take_peak())
     }
 
+    fn scope(&mut self, out: &mut [Frame; reel_audio::SCOPE_FRAMES]) {
+        match self.0.borrow().backend.as_ref() {
+            Some(b) => b.engine().status().scope(out),
+            None => out.fill([0.0; 2]),
+        }
+    }
+
     fn tape(&self) -> Option<Rc<LivePanel>> {
         self.0.borrow().live.clone()
     }
