@@ -20,6 +20,7 @@ pub enum Row {
     TouchVelocity,
     Takeover,
     Item(Item),
+    Bluetooth,
     Look,
     Ease(usize),
     Refresh,
@@ -147,7 +148,7 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
     let (midi_items, playing_items) = Item::LISTED.split_at(5);
     out.extend(midi_items.iter().map(|i| item(*i)));
     out.push((
-        Row::OutputState,
+        Row::Bluetooth,
         ListRow {
             label: "Bluetooth MIDI".into(),
             detail: super::com::BLUETOOTH.into(),
@@ -466,6 +467,7 @@ pub fn activate(m: &mut Model, i: usize) {
         | Row::Item(_)
         | Row::Look
         | Row::Ease(_) => change(m, i, 1),
+        Row::Bluetooth => m.status = format!("Bluetooth MIDI: {}", super::com::BLUETOOTH),
         Row::Heading | Row::OutputState => m.status = "This row only shows what is in use".into(),
     }
     m.changed();

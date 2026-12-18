@@ -574,11 +574,18 @@ fn the_screens_fit_at_every_size_in_both_looks() {
         look(&mut d, "07-devices");
         d.turn(0, 1);
         d.turn(1, 4);
-        d.turn(3, 1);
         look(&mut d, "08-devices-other");
+        d.turn(0, -9);
+        d.turn(3, 1);
         press(d.m(), Control::T(0));
         d.turn(0, -1);
         look(&mut d, "09-monitor-stamped");
+        for (size_name, size) in SIZES {
+            let (texts, _) = shot(&mut d.p, size, vec![], None, "");
+            for s in ["4.750", "note on", "note off", "01", "A4 83"] {
+                assert!(texts.iter().any(|t| t.text == s), "{} at {size_name} says {s}", skin.id());
+            }
+        }
         press(d.m(), Control::T(1));
         look(&mut d, "10-controller");
         d.down(0);
@@ -603,6 +610,18 @@ fn the_screens_fit_at_every_size_in_both_looks() {
         look(&mut d, "16-controller-from-tape");
         run_cmd(d.m(), Cmd::Settings);
         look(&mut d, "17-settings");
+        let rows = page::rows(d.m());
+        for (r, name) in [
+            (page::Row::Item(Item::Filter(Kind::Notes)), "20-settings-midi"),
+            (page::Row::Item(Item::Semitones), "21-settings-detune"),
+        ] {
+            let at = rows.iter().position(|(k, _)| *k == r).unwrap();
+            d.m().overlay = Some(Overlay::Settings { sel: at });
+            look(&mut d, name);
+        }
+        let at = rows.iter().position(|(k, _)| *k == page::Row::Bluetooth).unwrap();
+        page::activate(d.m(), at);
+        assert!(d.m().status.contains("pair it in"), "{}", d.p.model.status);
         d.m().overlay = None;
         press(d.m(), Control::Menu);
         look(&mut d, "18-menu");
@@ -626,5 +645,72 @@ fn click_sync_is_said_on_the_system_screen_too() {
             let says = |s: &str| texts.iter().any(|t| t.text.contains(s));
             assert!(says("CLICK SYNC") && says("KEYS PLAY NO SOUND HERE"), "{} {size_name}: {texts:?}", skin.id());
         }
+    }
+}
+
+/// Turns a filter or a device's own from both to in, with `what` said of it.
+fn shut_out(d: &mut Desk, kind: Kind, of_device: bool) {
+    if of_device {
+        run_cmd(d.m(), Cmd::Com(Page::Devices));
+        d.turn(0, 9);
+        d.turn(1, -9);
+        d.turn(1, 1 + Kind::ALL.iter().position(|k| *k == kind).unwrap() as i32);
+        d.turn(3, -2);
+        assert!(d.m().status == format!("Sound module: {} in", kind.name()), "{}", d.p.model.status);
+    } else {
+        Item::Filter(kind).turn(d.m(), -2);
+    }
+}
+
+#[test]
+fn the_clock_and_controller_filters_keep_them_in_for_all_and_for_one_device() {
+    for of_device in [false, true] {
+        let mut d = Desk::wired(&format!("com-keep-in-{of_device}"));
+        d.m().settings.set("tempo.sync", Some("tape"));
+        press(d.m(), Control::Tempo);
+        d.turn(1, 1);
+        press(d.m(), Control::Play);
+        d.host.render(48_000);
+        assert!(d.sent().iter().any(|m| m[0] == 0xF8));
+        shut_out(&mut d, Kind::Clock, of_device);
+        let sent = d.sent();
+        assert_eq!(sent.last(), Some(&[0xFC, 0, 0]), "what follows is stopped: {sent:?}");
+        d.host.render(48_000);
+        assert!(d.sent().is_empty());
+        shut_out(&mut d, Kind::Other, of_device);
+        run_cmd(d.m(), Cmd::Com(Page::Control));
+        d.turn(0, 5);
+        assert!(d.m().status.contains("controllers are kept in"), "{}", d.p.model.status);
+        assert!(d.sent().is_empty());
+        d.down(0);
+        assert_eq!(d.sent(), vec![[0x90, 60, 127]], "notes still go");
+        d.up(0);
+    }
+}
+
+#[test]
+fn the_display_says_the_keys_are_silent_and_how_to_end_it_whatever_the_line_above_says() {
+    for &skin in Skin::ALL {
+        let mut d = Desk::wired(&format!("com-leave-{}", skin.id()));
+        let dir = png_dir(&format!("com-{}", skin.id()));
+        d.m().settings.set("panel.skin", Some(skin.id()));
+        let look = |d: &mut Desk, name: &str| {
+            for (size_name, size) in SIZES {
+                let (texts, _) = shot(&mut d.p, size, vec![], dir.as_deref(), &format!("{name}-{size_name}"));
+                assert_fits(&texts, &format!("{} {name} at {size_name}", skin.id()));
+                for s in ["KEYS PLAY NO SOUND HERE", "T2 or BACK ends it"] {
+                    assert!(texts.iter().any(|t| t.text == s), "{} {name} at {size_name} says {s}", skin.id());
+                }
+            }
+        };
+        d.controller();
+        press(d.m(), Control::Shift);
+        look(&mut d, "22-controller-shift");
+        press(d.m(), Control::Shift);
+        reel_app::panel::learn::start(d.m(), 0);
+        d.run(512);
+        run_cmd(d.m(), Cmd::Com(Page::Control));
+        assert!(controlling(d.m()) && View::of(d.m()).coach.starts_with("1/"), "{}", View::of(d.m()).coach);
+        look(&mut d, "23-controller-lesson");
     }
 }

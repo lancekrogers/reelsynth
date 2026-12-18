@@ -77,7 +77,7 @@ impl Field {
     }
 }
 
-/// How a controller's encoder says it was turned.
+/// Which page is shown and what is picked on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Com {
     /// The page on screen, if any.

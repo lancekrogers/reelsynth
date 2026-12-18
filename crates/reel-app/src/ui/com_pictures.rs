@@ -50,6 +50,10 @@ pub fn draw(pen: &mut Pen, r: Rect, v: &ComView, unit: f32) {
         ComView::Home { input, output } => home(pen, r, input, output, unit),
         ComView::Table(t) => table(pen, r, t, unit),
         ComView::Monitor { names, at, monitor } => {
+            // Four columns need the width the names would take on a small display.
+            if r.width() < 240.0 && monitor.lines.iter().any(|l| !l.time.is_empty()) {
+                return messages(pen, r, monitor, unit);
+            }
             let (left, right) = split(r, 0.34, 6.0);
             let names: Vec<_> = names.iter().map(|n| (n.clone(), Mark::None)).collect();
             list(pen, left, &names, *at, unit);
@@ -164,7 +168,7 @@ fn messages(pen: &mut Pen, r: Rect, v: &MonitorView, unit: f32) {
     let foot = Rect::from_min_max(pos2(r.left(), r.bottom() - h), r.max);
     let room = (((r.height() + 0.5) / h) as usize).saturating_sub(1 + usize::from(headed)).max(1);
     let stamped = v.lines.iter().any(|l| !l.time.is_empty());
-    let shares: [f32; 4] = if stamped { [0.3, 0.32, 0.12, 0.26] } else { [0.0, 0.5, 0.16, 0.34] };
+    let shares: [f32; 4] = if stamped { [0.26, 0.36, 0.13, 0.25] } else { [0.0, 0.5, 0.16, 0.34] };
     let cells = |row: Rect| {
         let mut x = row.left();
         shares.map(|s| {
@@ -199,20 +203,21 @@ fn messages(pen: &mut Pen, r: Rect, v: &MonitorView, unit: f32) {
 
 /// The keys, where they play, and the plain words that they play nothing here.
 fn control(pen: &mut Pen, r: Rect, channel: u8, relative: bool, octave: i32, to: &Result<String, String>, unit: f32) {
-    let [say, keys, set] = {
+    let [say, end, keys, set] = {
         let h = r.height();
         let cut = |a: f32, b: f32| {
             Rect::from_min_max(pos2(r.left(), r.top() + a * h), pos2(r.right(), r.top() + b * h))
                 .shrink2(vec2(0.0, 1.0))
         };
-        [cut(0.0, 0.36), cut(0.36, 0.74), cut(0.74, 1.0)]
+        [cut(0.0, 0.28), cut(0.28, 0.51), cut(0.51, 0.77), cut(0.77, 1.0)]
     };
     pen.painter.rect_filled(say, CornerRadius::same(4), ARMED);
     let ink = Color32::from_rgb(20, 20, 22);
     let words = say.shrink2(vec2(6.0, 1.0));
     let rows_said = if words.height() > 2.0 * ROW { 2 } else { 1 };
     pen.text(words, "KEYS PLAY NO SOUND HERE", unit * 1.2, ink, Align2::CENTER_CENTER, rows_said);
-    let (left, right) = split(keys.shrink2(vec2(0.0, 3.0)), 0.42, 0.0);
+    line(pen, end, "T2 or BACK ends it", unit, ARMED, Align2::CENTER_CENTER);
+    let (left, right) = split(keys.shrink2(vec2(0.0, 1.0)), 0.42, 0.0);
     let lit = if to.is_ok() { TEXT } else { DIM };
     let board = Rect::from_center_size(left.center(), vec2(left.width(), left.height().min(left.width() * 0.4)));
     for (i, k) in (0..7).zip(0..) {
