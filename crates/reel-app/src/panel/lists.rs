@@ -262,6 +262,7 @@ pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
     let covered = covered(m);
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
+    } else if super::tempo::tap_encoder(m, i) {
     } else if i == 1 && m.mode == super::types::Mode::Tape {
         super::tape_keys::zoom(m);
     } else if super::sequencer::tap(m, i) || !covered && super::sampler::tap(m, i, shift) {

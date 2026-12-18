@@ -19,7 +19,7 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
     let s = &v.sound;
     let t = v.time as f32;
     if let Some(tv) = &v.tempo {
-        return super::seq_pictures::tempo(p, r, tv, unit);
+        return super::tempo_pictures::draw(p, r, tv, unit);
     }
     if let Some(sv) = &v.seq {
         return super::seq_pictures::draw(p, r, sv, unit);

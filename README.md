@@ -116,7 +116,7 @@ Everything is kept as you go: quit, and the next start opens the same tape, mix 
 | | | |
 | --- | --- | --- |
 | <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Fourteen engines**: four-operator FM, a plucked or bowed string, phase distortion, two spread waves through a resonant filter, up to six stacked waves, a wave shaper, a pulse pair, a coarse spectral wave, bit patterns that differ on every machine, two layers with an envelope each, noisy detuned saws, a channel vocoder an input processor with a tuner for a microphone or an instrument, and two-oscillator drums; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive, gated space, dynamic low-pass, coil reverb, feedback plate, dual filter, voice codec, sideband delay, phaser, bit reducer; value, tremolo, velocity, a follower of the input, the envelope or the main out, a randomiser, four MIDI controllers |
-| <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Samplers and drums**: a chromatic sampler, a drum sampler that puts each hit on its own key with its own pan, fade and gain, and two-tone drums with a sound made for every key; a kit browser by engine | <img src="assets/features/sequencer.png" width="260" alt="Sequencer chooser"><br>**Sequencers and tempo**: a note loop, a step grid, an arpeggiator, a note latch, paired loops, a drawn line and bouncing notes, tap tempo, MIDI clock, metronome | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
+| <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Samplers and drums**: a chromatic sampler, a drum sampler that puts each hit on its own key with its own pan, fade and gain, and two-tone drums with a sound made for every key; a kit browser by engine | <img src="assets/features/sequencer.png" width="260" alt="Sequencer chooser"><br>**Sequencers and tempo**: a note loop, a step grid, an arpeggiator, a note latch, paired loops, a drawn line and bouncing notes, tap tempo, metronome, MIDI clock the tape can follow, click sync out, beats nudged by ear | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
 | <img src="assets/features/help.png" width="260" alt="Help"><br>**Help on the panel**: hold the speech-bubble key to see every key's name and what each encoder does | <img src="assets/features/menu.png" width="260" alt="MENU"><br>**MENU**: every task in words, with the press that does it on the panel | <img src="assets/features/studio.png" width="260" alt="Studio look"><br>**Studio look**: the other look, and the only one in the build for sale |
 
 The tape is four stereo tracks of six minutes at 44.1 kHz in 32-bit float. Speed changes any
@@ -204,7 +204,10 @@ undo and redo; REC held with PLAY, or REC held while you play a key, to record a
 then REC to arm and PLAY to count in; STOP held with an arrow to go to the start or the end of
 the last take (from the older model's guide), on any screen; SHIFT then LIFT for all tracks;
 SHIFT then PLAY to play backwards; SHIFT then T1 to T4 on the mixer to mute; the output key for
-mixdowns and SHIFT with it for settings; the metronome key for tempo with tap presses.
+mixdowns and SHIFT with it for settings; the metronome key for tempo: tap presses, blue, the sync mode on ochre, tape speed on
+gray, and the arrows to nudge the beat. Click sync there puts a loud pulse on the left of the
+output for other machines and all sound on the right; it starts only with a tap on ochre, says so
+on every screen, and is off again after a restart.
 
 **Added, without moving a key.** A coach line above the panel names the next useful press, and
 the status line under it says what just happened. MENU lists every task in words (SHIFT then

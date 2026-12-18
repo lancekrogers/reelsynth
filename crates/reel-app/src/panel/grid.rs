@@ -29,7 +29,7 @@ pub fn name(m: &Model) -> &'static str {
 /// Tape frames between markers; none while the tempo comes from a MIDI clock, which has no
 /// place on the tape.
 pub fn step(m: &Model) -> Option<f64> {
-    (!m.tempo.midi_clock).then(|| tape_beat(m.tempo.bpm) * STEPS[chosen(m)].0)
+    (!m.tempo.midi_clock()).then(|| tape_beat(m.tempo.bpm) * STEPS[chosen(m)].0)
 }
 
 const NO_GRID: &str = "The tempo comes from the MIDI clock, so the tape has no beat markers";

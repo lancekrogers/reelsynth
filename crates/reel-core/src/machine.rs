@@ -1,20 +1,26 @@
+use crate::click_sync::ClickSync;
 use crate::clock::Clock;
 use crate::instrument::{Command, Instrument, MAX_BLOCK, Render};
 use crate::intake::IntakeFeed;
 use crate::mixdown::MixdownAudio;
 use crate::mixer::{Master, Mix, MixShared};
 use crate::samples::SampleFeed;
-use crate::seq::{SeqCmd, SeqShared, Sequencer};
+use crate::seq::{PULSES_PER_STEP, SeqCmd, SeqShared, Sequencer};
+use crate::tape_follow::TapeFollow;
 use reel_dsp::Frame;
-use reel_tape::Transport;
 use reel_tape::live::LiveAudio;
+use reel_tape::{TapeCmd, Transport};
 use rtrb::Producer;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+/// Seconds without a pulse after which a MIDI clock no longer moves the tape's speed.
+const CLOCK_GONE: f64 = 0.5;
+
 /// The instrument played into the tape: the keys' sound is recorded when a track records and
 /// heard with the tape's playback.
 pub struct Machine {
+    rate: f64,
     instrument: Instrument,
     tape: Transport,
     live: Vec<f32>,
@@ -34,6 +40,10 @@ pub struct Machine {
     master: Master,
     mix_shared: Arc<MixShared>,
     mixdown: Option<MixdownAudio>,
+    click: ClickSync,
+    /// The tape's speed follows the MIDI clock.
+    leads_tape: bool,
+    follow: TapeFollow,
 }
 
 /// Plays `c` and passes notes to the MIDI output.
@@ -57,6 +67,7 @@ fn emit(instrument: &mut Instrument, midi: &mut Option<Producer<[u8; 3]>>, c: Co
 impl Machine {
     pub fn new(rate: f32, tape: LiveAudio) -> Machine {
         Machine {
+            rate: rate.max(1.0) as f64,
             instrument: Instrument::new(rate),
             tape: Transport::new(rate, tape),
             live: vec![0.0; MAX_BLOCK * 2],
@@ -75,6 +86,9 @@ impl Machine {
             master: Master::new(rate),
             mix_shared: MixShared::new(),
             mixdown: None,
+            click: ClickSync::new(rate, MAX_BLOCK),
+            leads_tape: false,
+            follow: TapeFollow::default(),
         }
         .shared_now()
     }
@@ -144,6 +158,8 @@ impl Machine {
                 self.clock.metronome = if metronome.is_finite() { metronome.clamp(0.0, 1.0) } else { 0.0 };
             }
             SeqCmd::Pulse if self.clock.midi_clock => {
+                self.click.clock(1.0 / PULSES_PER_STEP);
+                self.follow.clock();
                 let waiting = seq.waiting();
                 let steps = self.clock.pulse();
                 let steps = if waiting { 0.0 } else { steps };
@@ -155,6 +171,7 @@ impl Machine {
                 self.paused_steps = None;
                 seq.restart(out);
                 self.clock.restart();
+                self.click.start(0.0);
                 self.clock.clear_nudge();
             }
             SeqCmd::ClockStop if self.clock.midi_clock => {
@@ -166,16 +183,53 @@ impl Machine {
             SeqCmd::ClockContinue if self.clock.midi_clock => {
                 if seq.resume() {
                     self.clock.resume_at(self.paused_steps.unwrap_or(0.0));
+                    self.click.start(self.clock.steps());
                     self.seq_was_playing = true;
                 }
                 self.paused_steps = None;
             }
             SeqCmd::ClockStart | SeqCmd::ClockStop | SeqCmd::ClockContinue => {}
-            SeqCmd::Nudge(pulses) => {
-                let steps = self.clock.nudge(pulses);
-                seq.advance(steps, out);
-                self.clock.count(steps);
+            SeqCmd::Nudge(pulses) => self.nudge(pulses as f64),
+            SeqCmd::NudgeFine(quarters) => self.nudge(quarters as f64 / 4.0),
+            SeqCmd::Click(rate) => self.click.set(rate),
+            SeqCmd::TapeFollows(on) => {
+                if on != self.leads_tape {
+                    self.follow.reset();
+                }
+                self.leads_tape = on;
             }
+        }
+    }
+
+    /// Moves the beat by `pulses` MIDI clocks. On the tempo set here that takes something playing,
+    /// and waits while the tape records, whose take would bend.
+    fn nudge(&mut self, pulses: f64) {
+        let clocked = self.clock.midi_clock;
+        if !clocked && (!self.clock.running() || self.tape.recording()) {
+            return;
+        }
+        let steps = self.clock.nudge(pulses);
+        let (seq, inst, midi) = (&mut self.seq, &mut self.instrument, &mut self.midi_out);
+        seq.advance(steps, &mut |c| emit(inst, midi, c));
+        self.clock.count(steps);
+        self.click.shift(pulses / PULSES_PER_STEP);
+        if !clocked || self.leads_tape {
+            let (beat, _) = self.clock.heard_beat(self.clock.effective(self.tape.speed()), self.tape.speed());
+            self.tape.nudge(beat * pulses / 24.0);
+        }
+    }
+
+    /// Sets the tape's speed from the MIDI clock, when it is to follow and the clock is there.
+    fn follow_clock(&mut self, frames: usize) {
+        if !self.leads_tape {
+            return;
+        }
+        if let Some((bpm, quiet)) = self.clock.heard()
+            && quiet < CLOCK_GONE
+        {
+            let seconds = frames as f64 / self.rate;
+            let speed = self.follow.speed(bpm, self.clock.bpm, seconds, self.tape.playing());
+            self.tape.apply(TapeCmd::Speed(speed));
         }
     }
 
@@ -223,6 +277,7 @@ impl Machine {
         }
         self.seq_was_playing = playing;
         self.clock.run(playing || self.tape.playing());
+        self.click.run(self.clock.running());
         self.shared.beats.store(self.clock.beats(), Ordering::Relaxed);
     }
 
@@ -292,9 +347,11 @@ impl Render for Machine {
         for chunk in out.chunks_mut(MAX_BLOCK * channels) {
             let frames = chunk.len() / channels;
             self.clock.tape_grid = self.tape.playing();
+            self.follow_clock(frames);
             self.follow_running();
             self.clicks[..frames].fill([0.0; 2]);
             self.play_keys(0, frames);
+            self.click.process(frames, self.clock.steps_per_frame(self.tempo_sent));
             let live = &self.live[..frames * 2];
             for (k, f) in self.keys[..frames].iter_mut().zip(live.as_chunks::<2>().0) {
                 *k = [f[0], f[1]];
@@ -334,5 +391,9 @@ impl Render for Machine {
                 }
             }
         }
+    }
+
+    fn finish(&mut self, out: &mut [f32], channels: usize) {
+        self.click.split(out, channels);
     }
 }

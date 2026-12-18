@@ -1,4 +1,5 @@
 use reel_audio::{NullBackend, write_converted};
+use reel_core::click_sync::ClickRate;
 use reel_core::{Command, EffectKind, Instrument, Machine, ModKind, Module, Sounds, Voice};
 use reel_dsp::{Kind, Play, PlayMode};
 use reel_tape::live::{LiveConfig, link};
@@ -414,6 +415,7 @@ fn sequencers_clock_and_click_allocate_nothing() {
                 if i == 50 {
                     tx.ui.send(Command::Tape(reel_tape::TapeCmd::Speed(0.7)));
                     tx.ui.send(seq(SeqCmd::Nudge(-2)));
+                    tx.ui.send(seq(SeqCmd::Click(ClickRate::Eighths)));
                     tx.ui.send(seq(SeqCmd::Spin(6)));
                 }
                 backend.pull_into(&mut out);
@@ -425,12 +427,20 @@ fn sequencers_clock_and_click_allocate_nothing() {
             tx.ui.send(seq(SeqCmd::Clear));
             tx.ui.send(seq(SeqCmd::Tempo { bpm: 150.0, follows_tape: false, midi_clock: true, metronome: 0.7 }));
             tx.ui.send(seq(SeqCmd::Start(60)));
-            for _ in 0..100 {
+            tx.ui.send(seq(SeqCmd::TapeFollows(true)));
+            tx.ui.send(Command::Tape(reel_tape::TapeCmd::Play { reverse: false }));
+            for i in 0..100 {
+                if i == 40 {
+                    tx.ui.send(seq(SeqCmd::Click(ClickRate::Sixteenths)));
+                    tx.ui.send(seq(SeqCmd::NudgeFine(1)));
+                }
                 tx.aux.send(seq(SeqCmd::Pulse));
                 backend.pull_into(&mut out);
             }
             tx.ui.send(seq(SeqCmd::Stop));
             tx.ui.send(seq(SeqCmd::Arm(false)));
+            tx.ui.send(seq(SeqCmd::TapeFollows(false)));
+            tx.ui.send(seq(SeqCmd::Click(ClickRate::Off)));
         }
         peak
     });

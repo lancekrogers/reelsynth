@@ -3,6 +3,7 @@
 //! played in pairs, a drawn line and notes bouncing in a container. The loop, the grid and the
 //! line are transposed by the key that plays them; every note lands on its frame of the tempo.
 
+use crate::click_sync::ClickRate;
 use crate::instrument::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU64, Ordering};
@@ -117,8 +118,15 @@ pub enum SeqCmd {
     ClockStart,
     ClockContinue,
     ClockStop,
-    /// Moves the beat this many MIDI clocks.
+    /// Moves the beat this many MIDI clocks, with the tempo as it was: the sequencers, the click
+    /// sync pulses and the rolling tape.
     Nudge(i8),
+    /// As `Nudge`, in quarters of a clock.
+    NudgeFine(i8),
+    /// The pulse on the left of the device's output, with the sound as mono on the right.
+    Click(ClickRate),
+    /// The tape's speed follows the MIDI clock: 1 at the tempo set.
+    TapeFollows(bool),
     /// Turns the bouncing notes' container by hand, in encoder steps.
     Spin(i8),
 }

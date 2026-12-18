@@ -29,6 +29,7 @@ mod play_pictures;
 pub mod render;
 mod sample_pictures;
 mod seq_pictures;
+mod tempo_pictures;
 mod tone_pictures;
 
 pub use direct::{DirectTouch, MISSES};

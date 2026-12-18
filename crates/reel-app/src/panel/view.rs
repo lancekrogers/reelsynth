@@ -73,6 +73,8 @@ pub struct View {
     pub key: Option<(usize, String)>,
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
+    /// Click sync splits the output, and this screen is not the one that ends it.
+    pub split: bool,
     pub input: Option<super::intake::InputView>,
     /// What drives the modulator now.
     pub modulator: super::modulators::ModLive,
@@ -177,7 +179,7 @@ impl View {
             readout: tape::readout(m),
             tape: (m.mode == Mode::Tape).then(|| tape::picture(m)),
             lights: tape_lights(m),
-            oct_labels: if let Some(l) = super::sequencer::arrow_labels(m) {
+            oct_labels: if let Some(l) = super::tempo::arrow_labels(m).or_else(|| super::sequencer::arrow_labels(m)) {
                 l
             } else if m.mode == Mode::Tape {
                 ["<< REW".into(), "FWD >>".into()]
@@ -190,6 +192,7 @@ impl View {
             key: (sounds && s_keyed).then(|| (m.slice, super::sampler::key_name(m, m.slice))),
             seq: super::sequencer::view(m),
             tempo: super::tempo::view(m),
+            split: m.tempo.click() && !m.tempo.screen,
             input: super::intake::view(m),
             modulator: super::modulators::live(m),
             mixer: super::mixer::view(m),
@@ -238,7 +241,7 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         v.push((c, if tape_mode || m.mode.has_sounds() && c != Control::Split { Light::Off } else { Light::Dim }));
     }
     v.push((Control::Sample, if m.intake.screen { Light::Armed } else { on(m.sampling.is_some() || m.intake.on) }));
-    v.push((Control::Tempo, on(m.tempo.screen)));
+    v.push((Control::Tempo, if m.tempo.click() { Light::Armed } else { on(m.tempo.screen) }));
     v.push((Control::Seq, if m.seq.entering { Light::Armed } else { on(m.seq.on) }));
     if tape_mode || m.mode == Mode::Mixer {
         v.push((Control::Sound(2), on(l.looping)));
