@@ -15,6 +15,7 @@ pub mod mixer;
 mod model;
 mod modules;
 pub mod naming;
+mod oscillators;
 mod params;
 pub mod record;
 mod sampler;

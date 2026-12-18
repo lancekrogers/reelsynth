@@ -233,6 +233,11 @@ pub fn default_params(engine: Kind) -> Params {
         Kind::String => [0.8, 0.0, 0.0, 0.0],
         Kind::Phase => [0.0, 0.2, 0.0, 0.0],
         Kind::Dual => [0.67, 0.5, 0.7, 0.2],
+        Kind::Stack => [0.75, 0.0, 0.45, 0.3],
+        Kind::Shaper => [0.45, 0.5, 0.2, 0.0],
+        Kind::PulsePair => [0.7, 0.6, 0.0, 0.5],
+        Kind::Spectral => [0.1, 0.8, 0.0, 0.4],
+        Kind::Bits => [0.7, 0.2, 0.5, 0.1],
         Kind::Sampler => [0.0, 0.0, 1.0, 1.0],
         Kind::Drums => [0.5, 0.5, 0.5, 0.5],
     }

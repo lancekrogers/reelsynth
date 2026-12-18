@@ -174,7 +174,7 @@ fn main() {
         write(&dir, &format!("{}_{}_{}_1x.wav", kind.name(), i + 1, s.label), &pan(&mono, 0.0), &mut files);
     }
 
-    println!("\n== CPU, single-threaded, this machine, default oversampling (FM and Phase 4x) ==");
+    println!("\n== CPU, single-threaded, this machine, default oversampling (FM, Phase and the wave shaper 4x) ==");
     for kind in Kind::MODELLED {
         let p = settings(kind)[1].params;
         let one = time_voices(kind, p, 1);

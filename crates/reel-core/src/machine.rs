@@ -83,6 +83,12 @@ impl Machine {
         self
     }
 
+    /// The same machine drawing its bit patterns from `number`.
+    pub fn with_machine_number(mut self, number: u64) -> Machine {
+        self.instrument.set_machine(number);
+        self
+    }
+
     /// The same machine sending the notes it plays to a MIDI output through `out`.
     pub fn with_midi_out(mut self, out: Producer<[u8; 3]>) -> Machine {
         self.midi_out = Some(out);
