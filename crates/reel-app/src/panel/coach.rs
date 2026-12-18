@@ -97,7 +97,11 @@ pub fn line(m: &Model) -> String {
         }
         if let Slot::Param(p) = m.encoder_slot(i) {
             let s = m.sound();
-            let what = if page == 0 { format!("{} {}", engine_label(s.engine), p.name(s)) } else { p.name(s).into() };
+            let what = match page {
+                0 => format!("{} {}", engine_label(s.engine), p.name(s)),
+                3 if s.modulator.kind == reel_core::ModKind::MidiControllers => format!("what {} moves", p.name(s)),
+                _ => p.name(s).into(),
+            };
             let tap = if page == 2 && i == 0 && s.effect.kind == reel_core::EffectKind::Delay {
                 if super::modules::delay_synced(s) { "; tap it for free time" } else { "; tap it to follow the tempo" }
             } else {

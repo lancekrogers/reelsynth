@@ -268,6 +268,31 @@ fn a_tap_on_orange_steps_the_value_the_follower_and_velocity_move() {
     }
 }
 
+#[test]
+fn a_tap_on_a_screen_over_the_modulators_changes_nothing() {
+    type Cover = (&'static str, fn(&mut Model), fn(&Model) -> bool);
+    let covers: [Cover; 3] = [
+        ("TEMPO", |m| press(m, Control::Tempo), |m| m.tempo.screen),
+        ("the sequencer", |m| (0..2).for_each(|_| press(m, Control::Seq)), |m| m.seq.screen),
+        ("the sound input", |m| shifted(m, Control::Sample), |m| m.intake.screen),
+    ];
+    for kind in [ModKind::Value, ModKind::Velocity, ModKind::Follower, ModKind::Randomiser] {
+        for (what, cover, shown) in covers {
+            let tmp = TempDir::new("mod-covered");
+            let host = FakeHost::with(lists());
+            let mut p = with_engine(&tmp, &host, Kind::Vocoder);
+            choose(&mut p.model, kind);
+            let was = p.model.sound().modulator;
+            cover(&mut p.model);
+            assert!(shown(&p.model), "{what}: {}", p.model.status);
+            for i in 0..4 {
+                press(&mut p.model, Control::Encoder(i));
+            }
+            assert_eq!(p.model.sound().modulator, was, "{kind:?} under {what}");
+        }
+    }
+}
+
 /// A panel whose follower's source is the input, with the input still off.
 fn following(tmp: &TempDir, host: &FakeHost) -> Panel {
     let mut p = panel(tmp, host, ModKind::Follower);

@@ -239,16 +239,22 @@ pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
     false
 }
 
+/// Another screen is over the sound's own, so the encoders are not its values.
+fn covered(m: &Model) -> bool {
+    m.tempo.screen || m.intake.screen || m.sampling.is_some() || m.seq.screen && !m.seq.entering
+}
+
 /// Pressing an encoder confirms a chooser or uses the highlighted row of a list; on an engine's
 /// screen it names the value the encoder turns, with a latched SHIFT left on, and on a
 /// modulator's it steps its shape or the value it moves.
 pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
+    let covered = covered(m);
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
     } else if i == 1 && m.mode == super::types::Mode::Tape {
         super::tape_keys::zoom(m);
     } else if super::sequencer::tap(m, i) || super::sampler::zoom(m, i) {
-    } else if i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
+    } else if !covered && i == 0 && m.mode.has_sounds() && m.page() == 2 && m.sound().effect.kind == EffectKind::Delay {
         let mut synced = false;
         m.bank_mut().edit(|s| {
             s.effect.shifted[0] = if s.effect.shifted[0] >= 0.5 { 0.0 } else { 1.0 };
@@ -262,7 +268,7 @@ pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
         };
         m.send_sound();
         m.changed();
-    } else if super::modulators::tap(m, i, shift) {
+    } else if !covered && super::modulators::tap(m, i, shift) {
     } else if i < 4 && m.mode.has_sounds() && m.page() == 0 && !m.sound().engine.samples() {
         m.shift_latched = shift && !m.shift_held;
         if let super::screens::Slot::Param(p) = m.encoder_slot(i) {

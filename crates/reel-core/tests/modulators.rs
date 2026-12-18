@@ -215,6 +215,28 @@ fn a_follower_of_the_input_moves_its_value_evenly_in_db_at_any_rate_and_block() 
 }
 
 #[test]
+fn a_follower_of_the_input_keeps_listening_after_the_key_is_up() {
+    let s = follower(Env { release: 4.0, ..HELD }, INPUT, FULL, Target::Main, PAN);
+    let (mut link, feed) = intake_link();
+    let mut inst = Instrument::with_sound(RATE, &s).with_intake(feed);
+    let (mut tx, frames) = live(RATE as u32, 2.0);
+    link.send(Some(frames));
+    let mut out = Vec::new();
+    for k in 0..200 {
+        for i in 0..256 {
+            let t = (k * 256 + i) as f64 / RATE as f64;
+            let _ = tx.push([(std::f64::consts::TAU * 300.0 * t).sin() as f32; 2]);
+        }
+        let key = [(0, if k == 0 { on(69) } else { Command::NoteOff { note: 69 } })];
+        out.extend(run(&mut inst, if k == 0 || k == 90 { &key } else { &[] }, 256, 256));
+    }
+    for (from, to) in [(0.3, 0.45), (0.6, 1.0)] {
+        let x = part(&out, RATE, from, to);
+        assert!((pan(x) - 1.0).abs() < 0.01 && rms(&x.iter().map(|f| f[1]).collect::<Vec<_>>()) > 1e-3);
+    }
+}
+
+#[test]
 fn the_input_a_follower_listens_to_is_never_heard() {
     let s = follower(HELD, INPUT, FULL, Target::Engine, pick(0, 4));
     let always = Hearing { always: true, ..Hearing::default() };
