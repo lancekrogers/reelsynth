@@ -125,6 +125,7 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     let pic = l.picture();
     if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
         let top = Rect::from_min_max(pic.min, pos2(pic.right(), l.lanes().top() - 2.0));
+        pen.text(head, &t.counter, l.unit, TEXT, Align2::CENTER_CENTER, 1);
         pictures::reels(pen.painter, top, t, v.time as f32);
         pictures::lanes(pen.painter, l.lanes(), t);
     } else if pic.height() > 20.0 {

@@ -1,7 +1,7 @@
 //! Offscreen rendering: run egui with no window, tessellate, and fill the triangles in
 //! software. Used by the screenshot tests and the new-user walks.
 
-use egui::epaint::{ClippedPrimitive, ImageData, Primitive, TextureId};
+use egui::epaint::{ClippedPrimitive, ImageData, Primitive, Shape, TextureId};
 use egui::{Color32, Context, Event, Pos2, RawInput, Rect, Ui, ViewportId, vec2};
 use std::collections::HashMap;
 use std::path::Path;
@@ -169,4 +169,31 @@ pub fn render(size: [f32; 2], ppp: f32, frames: &[Vec<Event>], mut show: impl Fn
         }
     }
     unreachable!("at least one frame is run")
+}
+
+/// Runs `show` as [`render`] does and returns what the last frame drew, as shapes rather than
+/// pixels, nested lists flattened; so a test can ask what a picture holds and where.
+pub fn shapes(size: [f32; 2], mut show: impl FnMut(&mut Ui)) -> Vec<Shape> {
+    let ctx = Context::default();
+    let mut last = Vec::new();
+    for i in 0..2 {
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(size[0], size[1]))),
+            time: Some(1.0 + i as f64 * 0.016),
+            ..RawInput::default()
+        };
+        let mut out = ctx.run_ui(raw, &mut show);
+        out.textures_delta.clear();
+        last = out.shapes;
+    }
+    let mut out = Vec::new();
+    let mut stack: Vec<Shape> = last.into_iter().map(|c| c.shape).collect();
+    stack.reverse();
+    while let Some(s) = stack.pop() {
+        match s {
+            Shape::Vec(v) => stack.extend(v.into_iter().rev()),
+            s => out.push(s),
+        }
+    }
+    out
 }

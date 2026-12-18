@@ -291,7 +291,7 @@ impl Layout {
         if !self.grid() {
             return r;
         }
-        Rect::from_min_max(pos2(r.left(), r.top() + r.height() * 0.5), r.max)
+        Rect::from_min_max(pos2(r.left(), r.top() + r.height() * 0.6), r.max)
     }
 
     pub fn lane_at(&self, p: Pos2) -> Option<(usize, f32)> {

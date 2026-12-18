@@ -85,3 +85,35 @@ fn every_done_row_names_tests_that_exist() {
     assert!(rows > 100, "only {rows} done rows read; is the table format still the one parsed here?");
     assert!(missing.is_empty(), "proofs that are not tests:\n{}", missing.join("\n"));
 }
+
+#[test]
+fn the_counts_tables_match_the_rows() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let parity = std::fs::read_to_string(root.join("PARITY.md")).expect("PARITY.md");
+    let mut rows: std::collections::HashMap<String, usize> = Default::default();
+    let mut tables: Vec<(String, usize)> = Vec::new();
+    for line in parity.lines().filter(|l| l.starts_with("| ")) {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        if cells.len() == 4 {
+            let n = cells[2].trim_matches('*').parse::<usize>();
+            if let Ok(n) = n {
+                tables.push((cells[1].trim_matches('*').to_string(), n));
+            }
+        } else if cells.len() >= 6 && cells[1] != "Id" && !cells[1].starts_with("---") {
+            *rows.entry(cells[3].to_string()).or_default() += 1;
+        }
+    }
+    assert!(!tables.is_empty(), "the counts tables are read");
+    for (status, n) in &tables {
+        if status == "total" {
+            continue;
+        }
+        assert_eq!(rows.get(status).copied().unwrap_or(0), *n, "PARITY.md counts {n} rows {status}");
+    }
+    let totals: Vec<usize> = tables.iter().filter(|t| t.0 == "total").map(|t| t.1).collect();
+    let groups = [["done", "later", "out", ""], ["same", "differs", "not built", "unconfirmed"]];
+    for (total, group) in totals.iter().zip(groups) {
+        let sum: usize = group.iter().map(|s| rows.get(*s).copied().unwrap_or(0)).sum();
+        assert_eq!(sum, *total, "PARITY.md's total for {group:?}");
+    }
+}

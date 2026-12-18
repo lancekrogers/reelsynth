@@ -145,6 +145,16 @@ pub fn clock(frames: f64) -> String {
     format!("{}:{:02}.{}", t / 600, (t / 10) % 60, t % 10)
 }
 
+/// Steps of the tape counter's last field in a second.
+const COUNTER_STEPS: i64 = 24;
+
+/// The tape counter over the reels: minutes, seconds and 24ths of a second, as m:ss:ff.
+pub fn counter(frames: f64) -> String {
+    let t = (frames.max(0.0) / RATE as f64 * COUNTER_STEPS as f64).floor() as i64;
+    let s = t / COUNTER_STEPS;
+    format!("{}:{:02}:{:02}", s / 60, s % 60, t % COUNTER_STEPS)
+}
+
 pub fn percent(speed: f64) -> String {
     format!("{:.0}%", speed * 100.0)
 }
@@ -594,8 +604,11 @@ pub struct TapeView {
     pub selected: usize,
     pub recording: Option<usize>,
     pub armed: Option<usize>,
-    pub left: String,
-    pub right: String,
+    /// The time at the head, as the counter over the reels shows it.
+    pub counter: String,
+    /// The tape is running, and which way.
+    pub rolling: bool,
+    pub reverse: bool,
     /// What the lift buffer holds, in words.
     pub lifted: String,
     /// Where bars start, as fractions of the width, while the tempo follows the tape.
@@ -631,8 +644,9 @@ pub fn picture(m: &Model) -> TapeView {
         selected: track(m),
         recording: l.recording,
         armed: l.armed.map(|a| a.0),
-        left: clock(start),
-        right: clock(start + span),
+        counter: counter(l.head),
+        rolling: l.rolling(),
+        reverse: l.reverse,
         lifted: lifted_words(&t.tape),
         bars: bars(m, start, span),
         seconds: (l.head / RATE as f64) as f32,

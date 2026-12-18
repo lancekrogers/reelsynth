@@ -269,32 +269,64 @@ pub fn reels(p: &Painter, r: Rect, t: &crate::panel::tape::TapeView, _time: f32)
     if r.height() < 12.0 {
         return;
     }
-    let rad = (r.height() * 0.46).min(r.width() * 0.16);
-    let (a, b) = (pos2(r.left() + r.width() * 0.26, r.center().y), pos2(r.left() + r.width() * 0.74, r.center().y));
+    let ruler_h = (r.height() * 0.16).clamp(6.0, 16.0);
+    let body = Rect::from_min_max(r.min, pos2(r.right(), r.bottom() - ruler_h));
+    let rad = (body.height() * 0.48).min(r.width() * 0.16);
+    let (a, b) =
+        (pos2(r.left() + r.width() * 0.26, body.center().y), pos2(r.left() + r.width() * 0.74, body.center().y));
     let turn = -t.seconds * 1.3;
+    let disc = rad * 0.5;
+    let hub = rad * 0.16;
     for (c, full) in [(a, 1.0 - t.wound), (b, t.wound)] {
-        let hub = rad * 0.32;
-        let pack = hub + (rad - hub) * (0.25 + 0.75 * full);
-        p.circle_filled(c, pack, Color32::from_rgb(58, 60, 64));
-        p.circle_stroke(c, rad, Stroke::new(1.0, DIM));
-        p.circle_filled(c, hub, TEXT);
-        for k in 0..3 {
-            let ang = turn + k as f32 * TAU / 3.0;
-            let tip = c + vec2(ang.cos(), ang.sin()) * hub * 0.8;
-            line(p, vec![c, tip], 2.0, SCREEN_INK);
+        p.circle_stroke(c, rad, Stroke::new(1.5, hue(Hue::Orange).gamma_multiply(0.8)));
+        let pack = disc + (rad * 0.9 - disc) * full.clamp(0.0, 1.0);
+        p.circle_filled(c, pack, hue(Hue::Blue).gamma_multiply(0.55));
+        p.circle_filled(c, disc, hue(Hue::Orange));
+        p.circle_filled(c, hub, SCREEN_INK);
+        let mark = c + vec2(turn.cos(), turn.sin()) * (disc + hub) * 0.5;
+        p.circle_filled(mark, (hub * 0.35).max(1.0), SCREEN_INK);
+    }
+    transport(p, pos2(r.center().x, body.center().y), rad * 0.22, t);
+    let y = r.bottom() - ruler_h * 0.5;
+    let (x0, x1) = (a.x - rad, b.x + rad);
+    let x = |f: f32| x0 + f.clamp(0.0, 1.0) * (x1 - x0);
+    if let Some((i, o, on)) = t.loop_span {
+        let band = Rect::from_min_max(pos2(x(i.min(o)), y - ruler_h * 0.3), pos2(x(i.max(o)), y + ruler_h * 0.3));
+        let c = if on { hue(Hue::Green) } else { DIM };
+        p.rect_filled(band, 0.0, c.gamma_multiply(0.45));
+        for f in [i, o] {
+            p.circle_stroke(pos2(x(f), y), ruler_h * 0.3, Stroke::new(1.5, c));
         }
     }
-    let y = r.bottom() - 1.0;
-    line(p, vec![pos2(a.x, y), pos2(b.x, y)], 1.0, DIM);
-    let x = |f: f32| a.x + f.clamp(0.0, 1.0) * (b.x - a.x);
-    if let Some((i, o, on)) = t.loop_span {
-        let c = if on { hue(Hue::Green) } else { DIM };
-        for f in [i, o] {
-            p.circle_filled(pos2(x(f), y), 3.0, c);
-        }
+    line(p, vec![pos2(x0, y), pos2(x1, y)], 1.0, DIM);
+    for k in 0..=TICKS {
+        let tx = x(k as f32 / TICKS as f32);
+        let h = if k % 4 == 0 { ruler_h * 0.45 } else { ruler_h * 0.25 };
+        line(p, vec![pos2(tx, y - h), pos2(tx, y + h)], 1.0, DIM);
     }
     if (0.0..=1.0).contains(&t.head) {
-        p.circle_filled(pos2(x(t.head), y), 2.5, TEXT);
+        let hx = x(t.head);
+        line(p, vec![pos2(hx, y - ruler_h * 0.5), pos2(hx, y + ruler_h * 0.5)], 2.0, TEXT);
+    }
+}
+
+/// Ticks along the ruler under the reels, a longer one every fourth.
+const TICKS: usize = 16;
+
+/// Between the reels: a dot while recording, a play arrow (turned while in reverse) while the
+/// tape runs, two bars while it stands.
+fn transport(p: &Painter, c: Pos2, s: f32, t: &crate::panel::tape::TapeView) {
+    let s = s.max(3.0);
+    if t.recording.is_some() {
+        p.circle_filled(c, s, super::banner::REC_RED);
+    } else if t.rolling {
+        let d = if t.reverse { -1.0 } else { 1.0 };
+        let pts = vec![c + vec2(-s * d, -s), c + vec2(s * d, 0.0), c + vec2(-s * d, s)];
+        p.add(Shape::convex_polygon(pts, TEXT, Stroke::NONE));
+    } else {
+        for dx in [-0.45, 0.45] {
+            p.rect_filled(Rect::from_center_size(c + vec2(dx * s, 0.0), vec2(s * 0.5, s * 2.0)), 0.0, TEXT);
+        }
     }
 }
 

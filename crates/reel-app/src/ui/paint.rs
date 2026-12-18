@@ -22,9 +22,17 @@ pub fn hardware_hues(on: bool) {
     HARDWARE_HUES.with(|h| h.set(on));
 }
 
-pub fn hue(h: Hue) -> Color32 {
+/// Whether what is drawn now is in the hardware layout, whose screen pictures follow the
+/// hardware's; the studio look keeps its own.
+pub fn hardware() -> bool {
     #[cfg(not(feature = "release"))]
-    if HARDWARE_HUES.with(|c| c.get()) {
+    return HARDWARE_HUES.with(|c| c.get());
+    #[cfg(feature = "release")]
+    false
+}
+
+pub fn hue(h: Hue) -> Color32 {
+    if hardware() {
         return match h {
             Hue::Blue => Color32::from_rgb(86, 128, 255),
             Hue::Green => Color32::from_rgb(226, 182, 96),

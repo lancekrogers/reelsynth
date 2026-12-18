@@ -263,3 +263,19 @@ impl Walk {
         }
     }
 }
+
+/// The shapes the panel draws in one frame at `size`.
+pub fn shapes_of(p: &mut Panel, size: [f32; 2]) -> Vec<egui::Shape> {
+    render::shapes(size, |ui| p.show(ui))
+}
+
+/// Every piece of text among `shapes`, with where it was drawn.
+pub fn texts_in(shapes: &[egui::Shape]) -> Vec<(String, egui::Rect)> {
+    shapes
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.visual_bounding_rect())),
+            _ => None,
+        })
+        .collect()
+}
