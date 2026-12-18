@@ -6,6 +6,7 @@ pub mod dirs;
 pub mod host;
 pub mod icon;
 pub mod listen;
+pub mod listen_drums;
 pub mod listen_input;
 pub mod listen_mods;
 pub mod listen_seq;

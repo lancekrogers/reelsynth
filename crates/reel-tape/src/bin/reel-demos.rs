@@ -127,6 +127,24 @@ fn round_trip(model: WriteModel, speed: &dyn Fn(usize) -> f64) -> f64 {
     error_db(&left(&out[a..b]), &left(&x[a..b]))
 }
 
+/// Every key of a kit, a quarter of a second apart.
+fn kit_in_turn(tones: &reel_dsp::two_tone::Tones) -> Vec<f32> {
+    let env = Env { attack: 0.0, decay: 0.1, sustain: 1.0, release: 2.0 };
+    let mut s = dsp::Synth::new(Kind::TwoTone, tones[0].main, env, SR);
+    tones.iter().enumerate().for_each(|(k, t)| s.set_tone(k, *t));
+    let mut out = vec![0.0; seconds(0.25 * tones.len() as f32 + 1.5, SR)];
+    for (k, part) in out.chunks_mut(seconds(0.25, SR)).enumerate() {
+        if k < tones.len() {
+            s.note_on(60 + k as u8, 0.8);
+        }
+        s.render(part);
+        if k < tones.len() {
+            s.note_off(60 + k as u8);
+        }
+    }
+    out
+}
+
 fn main() {
     let Some(dir) = std::env::args().nth(1).map(PathBuf::from) else {
         eprintln!("usage: reel-demos <output dir>");
@@ -166,6 +184,12 @@ fn main() {
                 alias
             );
         }
+    }
+
+    for (name, tones) in reel_dsp::two_tone::KITS {
+        let frames = pan(&kit_in_turn(&tones()), 0.0);
+        let file = format!("{}_{}.wav", Kind::TwoTone.name(), name.to_lowercase().replace(' ', "_"));
+        write(&dir, &file, &frames, &mut files);
     }
 
     for (kind, label) in [(Kind::Fm, "metal_branch"), (Kind::Phase, "saw_bright")] {

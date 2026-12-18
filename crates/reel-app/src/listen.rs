@@ -274,6 +274,7 @@ pub fn write(dir: &Path) -> Result<Vec<String>, String> {
         .into_iter()
         .chain(crate::listen_input::render())
         .chain(crate::listen_mods::render())
+        .chain(crate::listen_drums::render())
         .chain(crate::listen_seq::render())
     {
         let peak = l.frames.iter().fold(0.0f32, |m, f| m.max(f[0].abs()).max(f[1].abs()));
