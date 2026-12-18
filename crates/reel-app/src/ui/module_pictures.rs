@@ -10,11 +10,11 @@ use reel_dsp::fx::{cutoff_hz, delay_seconds, gate_hold, reverb_seconds};
 use reel_dsp::lfo::Shape as Wave;
 use std::f32::consts::TAU;
 
-fn c(h: Hue, on: bool) -> Color32 {
+pub(super) fn c(h: Hue, on: bool) -> Color32 {
     if on { hue(h) } else { hue(h).gamma_multiply(0.35) }
 }
 
-fn line(p: &Painter, pts: Vec<Pos2>, w: f32, col: Color32) {
+pub(super) fn line(p: &Painter, pts: Vec<Pos2>, w: f32, col: Color32) {
     p.add(Shape::line(pts, Stroke::new(w, col)));
 }
 
@@ -27,6 +27,22 @@ pub fn effect(p: &Painter, r: Rect, s: &Sound, t: f32) {
         EffectKind::Reverb => reverb(p, r, e, on),
         EffectKind::LowPassDrive => low_pass(p, r, e, on),
         EffectKind::GatedSpace => space(p, r, e, on),
+        EffectKind::DynamicLowPass => super::fx_pictures::dynamic(p, r, e, on),
+        EffectKind::CoilReverb => super::fx_pictures::coil(p, r, e, on),
+    }
+}
+
+/// How much of an effect is heard, as a column of ten lights.
+pub(super) fn lights(p: &Painter, meter: Rect, mix: f32, on: bool) {
+    let lights = 10;
+    let lit = (mix.clamp(0.0, 1.0) * lights as f32).round() as usize;
+    let h = meter.height() / lights as f32;
+    for k in 0..lights {
+        let cell = Rect::from_min_max(
+            pos2(meter.left(), meter.bottom() - (k + 1) as f32 * h + 1.0),
+            pos2(meter.right(), meter.bottom() - k as f32 * h - 1.0),
+        );
+        p.rect_filled(cell, 1.0, if k < lit { c(Hue::Orange, on) } else { KEY });
     }
 }
 
@@ -65,16 +81,7 @@ fn space(p: &Painter, r: Rect, e: [f32; 4], on: bool) {
     for side in [-1.0, 1.0] {
         p.circle_filled(pos2(head.x + side * 0.32 * size, head.y), 0.07 * size + 1.0, c(Hue::Orange, on));
     }
-    let lights = 10;
-    let lit = (e[3].clamp(0.0, 1.0) * lights as f32).round() as usize;
-    let h = meter.height() / lights as f32;
-    for k in 0..lights {
-        let cell = Rect::from_min_max(
-            pos2(meter.left(), meter.bottom() - (k + 1) as f32 * h + 1.0),
-            pos2(meter.right(), meter.bottom() - k as f32 * h - 1.0),
-        );
-        p.rect_filled(cell, 1.0, if k < lit { c(Hue::Orange, on) } else { KEY });
-    }
+    lights(p, meter, e[3], on);
 }
 
 /// Echoes along a two-second line: left ones above the middle, right ones below.

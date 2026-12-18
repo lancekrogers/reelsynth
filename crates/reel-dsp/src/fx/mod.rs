@@ -1,13 +1,17 @@
 //! Stereo effects. Every buffer is made when an effect is made, sized for the rate, so changing
 //! values, switching on or off and processing allocate nothing.
 
+mod coil;
 mod delay;
 mod drive;
+mod dynamic;
 mod reverb;
 mod space;
 
+pub use coil::{Coil, coil_delay, coil_seconds, coil_tone_hz};
 pub use delay::{DIVISIONS, Delay, MAX_DELAY, delay_seconds};
 pub use drive::{Drive, cutoff_hz};
+pub use dynamic::{DynamicLowPass, hit_drive, hit_octaves, hit_power_db, hit_response_db};
 pub use reverb::{Reverb, reverb_seconds};
 pub use space::{Space, gate_hold};
 
@@ -20,6 +24,8 @@ pub enum FxKind {
     Reverb,
     Drive,
     Space,
+    DynamicLowPass,
+    Coil,
 }
 
 /// Seconds an effect takes to fade in when it is switched on, or out when it is switched off.
@@ -33,6 +39,8 @@ pub struct Effects {
     reverb: Reverb,
     drive: Drive,
     space: Space,
+    dynamic: DynamicLowPass,
+    coil: Coil,
     /// The effect being run: the chosen one, or the last one while it fades out.
     active: Option<FxKind>,
     /// How much of the effect is heard against the dry sound, 0 to 1.
@@ -49,6 +57,8 @@ impl Effects {
             reverb: Reverb::new(rate),
             drive: Drive::new(rate),
             space: Space::new(rate),
+            dynamic: DynamicLowPass::new(rate),
+            coil: Coil::new(rate),
             active: None,
             wet: 0.0,
             last: ([0.0; 4], 120.0, false),
@@ -103,6 +113,8 @@ impl Effects {
             FxKind::Reverb => self.reverb.clear(),
             FxKind::Drive => self.drive.clear(),
             FxKind::Space => self.space.clear(),
+            FxKind::DynamicLowPass => self.dynamic.clear(),
+            FxKind::Coil => self.coil.clear(),
         }
     }
 
@@ -123,6 +135,14 @@ impl Effects {
             FxKind::Space => {
                 self.space.set(params);
                 self.space.process(buf);
+            }
+            FxKind::DynamicLowPass => {
+                self.dynamic.set(params);
+                self.dynamic.process(buf);
+            }
+            FxKind::Coil => {
+                self.coil.set(params);
+                self.coil.process(buf);
             }
         }
     }

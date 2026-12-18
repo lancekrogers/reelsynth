@@ -194,7 +194,7 @@ fn resonance_lifts_the_cutoff_and_drive_adds_harmonics() {
 #[test]
 fn no_effect_makes_nan_or_runs_away_at_its_corners() {
     let loud = sine(3000.0, 44_100, 4.0);
-    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive] {
+    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive, FxKind::DynamicLowPass, FxKind::Coil] {
         for corner in 0..16u32 {
             let p = [0, 1, 2, 3].map(|b| if corner & (1 << b) != 0 { 1.0 } else { 0.0 });
             for synced in [false, true] {
@@ -223,7 +223,7 @@ fn switching_an_effect_on_or_off_or_moving_the_room_size_does_not_click() {
     let tone = 200.0;
     let amp = 0.5;
     let smooth = amp * std::f32::consts::TAU * tone / SR;
-    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive] {
+    for kind in [FxKind::Delay, FxKind::Reverb, FxKind::Drive, FxKind::DynamicLowPass, FxKind::Coil] {
         let mut e = Effects::new(SR);
         let mut x = sine(tone, 44_100, amp);
         let p = [0.5, 0.6, 0.6, 1.0];
@@ -237,19 +237,22 @@ fn switching_an_effect_on_or_off_or_moving_the_room_size_does_not_click() {
         let bound = 1.5 * steady_on.max(smooth);
         assert!(worst < bound, "{kind:?}: a step of {worst:.4} where the steady sound moves at most {steady_on:.4}");
     }
-    let room = |moving: bool| {
-        let mut e = Effects::new(SR);
-        let mut x = sine(tone, 44_100, amp);
-        for (b, chunk) in x.chunks_mut(64).enumerate() {
-            let size = if moving { 0.5 + 0.5 * (b as f32 * 0.2).sin() } else { 0.5 };
-            e.process(Some(FxKind::Reverb), [0.6, size, 0.3, 1.0], 120.0, false, chunk);
-        }
-        let x = &x[4410..];
-        let peak = x.iter().map(|f| f[0].abs().max(f[1].abs())).fold(0.0, f32::max);
-        largest_step(x) / peak
-    };
-    let (still, moving) = (room(false), room(true));
-    assert!(moving < 1.5 * still, "reverb size moving every block: steps of {moving:.4} of the peak, still {still:.4}");
+    for kind in [FxKind::Reverb, FxKind::Coil] {
+        let moved = |moving: bool| {
+            let mut e = Effects::new(SR);
+            let mut x = sine(tone, 44_100, amp);
+            for (b, chunk) in x.chunks_mut(64).enumerate() {
+                let size = if moving { 0.5 + 0.5 * (b as f32 * 0.2).sin() } else { 0.5 };
+                e.process(Some(kind), [0.6, size, 0.3, 1.0], 120.0, false, chunk);
+            }
+            let x = &x[4410..];
+            let peak = x.iter().map(|f| f[0].abs().max(f[1].abs())).fold(0.0, f32::max);
+            largest_step(x) / peak
+        };
+        let (still, moving) = (moved(false), moved(true));
+        let what = format!("{kind:?} size moving every block: steps of {moving:.4} of the peak, still {still:.4}");
+        assert!(moving < 1.5 * still, "{what}");
+    }
 }
 
 #[test]
