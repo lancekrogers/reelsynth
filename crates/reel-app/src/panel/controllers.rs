@@ -1,9 +1,11 @@
 //! MIDI controllers beyond the four encoders: the envelope, effect and modulator of the sound
-//! playing, the master effect, and which of synth or drum the keys play.
+//! playing, the master effect, which of synth or drum the keys play, and the four the MIDI
+//! controller modulator listens to.
 
 use super::model::Model;
 use super::params::Param;
 use super::types::Mode;
+use reel_core::{Command, ModKind};
 
 /// Controller numbers, each a row of four.
 pub const ENVELOPE_CCS: u8 = 50;
@@ -71,5 +73,24 @@ pub fn change(m: &mut Model, controller: u8, value: u8) {
             }
         }
         None => {}
+    }
+}
+
+/// Controller 1 to 4 (as 0 to 3) moved; the instrument has already heard it.
+pub fn moved(m: &mut Model, i: usize, value: u8) {
+    m.controllers[i] = Some(value.min(127));
+    let s = m.sound();
+    if s.modulator.on && s.modulator.kind == ModKind::MidiControllers {
+        let p = Param::Modulator(i);
+        m.status = format!("{} at {:.0} %: {}", p.name(s), value as f32 / 1.27, p.text(s));
+    }
+}
+
+/// Tells an output just opened where the controllers stand.
+pub fn resend(m: &mut Model) {
+    for (i, value) in m.controllers.into_iter().enumerate() {
+        if let Some(value) = value {
+            m.send(Command::Controller { number: i as u8 + 1, value });
+        }
     }
 }

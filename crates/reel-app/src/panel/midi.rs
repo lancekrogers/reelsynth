@@ -21,7 +21,12 @@ impl Model {
                     Err(why) => format!("No sound: {why}. MENU, then Settings, chooses an output"),
                 };
             }
-            MidiEvent::ControlChange { controller: 1, value, .. } => self.mod_wheel = value as f32 / 127.0,
+            MidiEvent::ControlChange { controller: n @ 1..=4, value, .. } => {
+                if n == 1 {
+                    self.mod_wheel = value as f32 / 127.0;
+                }
+                super::controllers::moved(self, n as usize - 1, value);
+            }
             MidiEvent::ControlChange { controller, value, .. } => {
                 if let Some(i) = ENCODER_CCS.iter().position(|c| *c == controller) {
                     self.knob(i, value as f32 / 127.0);

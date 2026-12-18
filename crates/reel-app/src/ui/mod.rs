@@ -19,6 +19,7 @@ mod layered_pictures;
 mod layout;
 mod learn;
 mod mix_pictures;
+mod modulator_pictures;
 mod module_pictures;
 mod oscillator_pictures;
 mod paint;

@@ -15,6 +15,7 @@ mod midi;
 pub mod mixdown;
 pub mod mixer;
 mod model;
+pub mod modulators;
 mod modules;
 pub mod naming;
 mod oscillators;

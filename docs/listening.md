@@ -32,6 +32,15 @@ Both render offline and open no device. Every file comes from the code the app p
 | `mod_value.wav` | The engine value it is set to move, swept slowly and evenly | |
 | `mod_tremolo.wav` | The level pulsing steadily on every note | |
 | `mod_velocity.wav` | Each note played soft, then hard. The hard one moves its value further | |
+| `mod_follower.wav` | Each note opening bright and settling, as its envelope does | |
+| `mod_randomiser.wav` | The engine's values jumping together, with each note and between them | |
+| `mod_midi-controllers.wav` | Brighter and back as controller 1 goes up and down, then controller 2 changing the colour | |
+| `follow_voice_opens_filter.wav` | Chords whose filter opens with each vowel of a made-up voice. The voice itself must not be heard | |
+| `follow_voice_ducks_chords.wav` | The chords stepping back while the voice speaks, coming up between its vowels. Is the return too fast or too slow? | |
+| `follow_sum_bends_pitch.wav` | Each note bent up by its own loudness, falling back as it fades. Musical, or only sour? | |
+| `random_filter_glides.wav` | The filter wandering smoothly between random places | |
+| `random_filter_falls.wav` | The filter thrown open or shut at random, falling back each time, without clicks | |
+| `controllers_one_after_another.wav` | Four controllers in turn: the filter opens, the sound crosses left to right, bends up, and fades out | |
 
 ### Samplers
 

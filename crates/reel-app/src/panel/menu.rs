@@ -186,6 +186,9 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         out.push((Cmd::Input, row("Sound input: choose it, turn it on", "SAMPLE, or F9")));
         out.push((Cmd::Sample, row("Make this sound a sampler and sample into it", "MENU only")));
     } else {
+        if super::intake::uses(m) {
+            out.push((Cmd::Input, row("Sound input to follow: choose it, turn it on", "SHIFT then SAMPLE")));
+        }
         out.push((Cmd::Sample, row("Sample a sound into this one", "SAMPLE, or F9")));
     }
     if m.mode != Mode::Tape {

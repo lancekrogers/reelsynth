@@ -220,6 +220,7 @@ pub fn apply_output(m: &mut Model) {
     m.samples.clear();
     m.sent_sample = None;
     if m.audio.is_ok() {
+        super::controllers::resend(m);
         m.send_sound();
         super::tape::attach(m);
     }

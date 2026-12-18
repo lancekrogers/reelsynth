@@ -24,7 +24,11 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
     if let Some(sv) = &v.seq {
         return super::seq_pictures::draw(p, r, sv, unit);
     }
-    if let Some(iv) = v.input.as_ref().filter(|i| i.choices.is_some() || i.tuner.is_some() || v.picture_page == 0) {
+    if let Some(iv) = v
+        .input
+        .as_ref()
+        .filter(|i| i.choices.is_some() || i.tuner.is_some() || v.picture_page == 0 && s.engine.takes_input())
+    {
         return super::input_pictures::draw(p, r, iv, s.engine, &s.params, t, unit);
     }
     match (v.mode, v.picture_page) {
@@ -63,7 +67,7 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
         (_, 1) => envelope(p, r, v),
         (_, 2) => super::module_pictures::effect(p, r, s, t),
-        _ => super::module_pictures::modulator(p, r, s, t),
+        _ => super::module_pictures::modulator(p, r, s, &v.modulator, t),
     }
 }
 

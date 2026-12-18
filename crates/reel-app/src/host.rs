@@ -128,6 +128,9 @@ pub fn midi_command(e: MidiEvent) -> Option<Command> {
         }
         MidiEvent::NoteOff { note, .. } => Some(Command::NoteOff { note }),
         MidiEvent::PitchBend { value, .. } => Some(Command::Bend(MidiEvent::bend_amount(value))),
+        MidiEvent::ControlChange { controller: number @ 1..=4, value, .. } => {
+            Some(Command::Controller { number, value })
+        }
         MidiEvent::Clock => Some(Command::Seq(SeqCmd::Pulse)),
         MidiEvent::Start => Some(Command::Seq(SeqCmd::ClockStart)),
         MidiEvent::Continue => Some(Command::Seq(SeqCmd::ClockContinue)),

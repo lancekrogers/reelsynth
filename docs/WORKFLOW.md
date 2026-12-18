@@ -97,6 +97,14 @@ Test: `walk_effects.rs` `add_an_effect_and_a_modulator_and_hear_them`. Pictures:
 
 Proven: every change is measured in the audio the walk records, not only on the screen.
 
+The other modulators have their own walks in `walk_modulators.rs`:
+
+- `clap_into_the_microphone_to_duck_a_chord`, pictures in `walk-follower`. The follower's source
+  is turned to the input; nothing listens until SAMPLE is pressed twice, and the input is never
+  heard;
+- `let_chance_move_one_value_then_another`, pictures in `walk-randomiser`;
+- `sweep_the_sound_with_the_mod_wheel`, pictures in `walk-controllers`.
+
 ## 4. Sample a sound and play it on keys; make a drum kit; load a file
 
 Tests in `walk_samplers.rs`:

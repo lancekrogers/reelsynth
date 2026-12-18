@@ -7,6 +7,7 @@ pub mod host;
 pub mod icon;
 pub mod listen;
 pub mod listen_input;
+pub mod listen_mods;
 pub mod listen_seq;
 pub mod machine_id;
 pub mod panel;

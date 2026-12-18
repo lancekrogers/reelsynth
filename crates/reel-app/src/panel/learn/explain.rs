@@ -59,7 +59,7 @@ fn plain(c: Control, mode: Mode) -> &'static str {
         Control::OctaveUp => "the keyboard an octave up",
         Control::Encoder(VOLUME) => "the volume of what reaches the speakers; mixdowns are made before it",
         Control::Encoder(_) => {
-            "turn it to change the value in its colour on the display; a tap confirms a list or zooms"
+            "turn it to change the value in its colour on the display; a tap confirms a list, zooms, or steps a modulator's shape or value"
         }
         Control::Back => "closes what is open: a list, MENU or help",
         Control::Rec => {
@@ -114,7 +114,7 @@ fn shifted(c: Control, mode: Mode) -> &'static str {
         Control::ToStart | Control::ToEnd => "the same as without SHIFT",
         Control::Undo | Control::Redo => "the same as without SHIFT",
         Control::Sample => {
-            "loads a WAV file into the sampler; on the input processor and the vocoder, the input's screen"
+            "loads a WAV file into the sampler; on the input processor, the vocoder and a follower of the input, the input's screen"
         }
         Control::Tempo => "the same as without SHIFT",
         Control::Seq => "the sequencer list: choose which one plays",

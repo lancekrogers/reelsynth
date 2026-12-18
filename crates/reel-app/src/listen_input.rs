@@ -9,7 +9,7 @@ use std::f32::consts::TAU;
 
 /// Vowels one after another, each a pair of resonances over a pulse that glides, with a breath
 /// of noise between them.
-fn voice(seconds: f32) -> Vec<Frame> {
+pub(crate) fn voice(seconds: f32) -> Vec<Frame> {
     const VOWELS: [[f32; 2]; 5] =
         [[730.0, 1_090.0], [270.0, 2_290.0], [570.0, 840.0], [530.0, 1_840.0], [300.0, 870.0]];
     let r = RATE as f32;
@@ -59,10 +59,15 @@ fn plucks() -> Vec<Frame> {
 
 /// `keys` as (start s, key, length s) over `input`, on the engine with these values.
 fn through(kind: Kind, params: [f32; 4], input: &[Frame], keys: &[(f32, u8, f32)]) -> Vec<Frame> {
-    const BLOCK: usize = 256;
     let env = Env { attack: 0.01, decay: 0.2, sustain: 1.0, release: 0.1 };
+    played_over(&Sound::new("listen", kind, params, env), input, keys)
+}
+
+/// `keys` played on `sound` while `input` comes in.
+pub(crate) fn played_over(sound: &Sound, input: &[Frame], keys: &[(f32, u8, f32)]) -> Vec<Frame> {
+    const BLOCK: usize = 256;
     let (mut link, feed) = intake_link();
-    let mut inst = Instrument::with_sound(RATE as f32, &Sound::new("listen", kind, params, env)).with_intake(feed);
+    let mut inst = Instrument::with_sound(RATE as f32, sound).with_intake(feed);
     let (mut tx, frames) = live(RATE, 1.0);
     link.send(Some(frames));
     inst.apply(Command::Hearing(Hearing::default()));

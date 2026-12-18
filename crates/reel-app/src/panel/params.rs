@@ -15,8 +15,10 @@ pub enum Param {
     Volume,
     Effect(usize),
     Modulator(usize),
-    /// The modulator's SHIFT row: shape, clock, restart.
+    /// The stored values of the modulator's SHIFT row: shape, clock, restart.
     ModShift(usize),
+    /// The modulator's speed in fine steps.
+    ModFine,
     /// The engine's SHIFT row, where it has one.
     EngineShift(usize),
     /// A value of drum slice `.1`: pitch, in, out, play mode, then the SHIFT row direction, in
@@ -60,7 +62,7 @@ pub fn engine_names(kind: Kind) -> [&'static str; 4] {
     kind.param_names()
 }
 
-pub use super::modules::{effect_names, modulator_names};
+pub use super::modules::effect_names;
 
 pub fn effect_label(kind: EffectKind) -> &'static str {
     match kind {
@@ -84,6 +86,9 @@ pub fn modulator_label(kind: ModKind) -> &'static str {
         ModKind::Value => "Value",
         ModKind::Tremolo => "Tremolo",
         ModKind::Velocity => "Velocity",
+        ModKind::Follower => "Follower",
+        ModKind::Randomiser => "Randomiser",
+        ModKind::MidiControllers => "MIDI controllers",
     }
 }
 
@@ -120,8 +125,9 @@ impl Param {
             Param::BendRange => "bend range",
             Param::Volume => "volume",
             Param::Effect(i) => effect_names(s.effect.kind)[i],
-            Param::Modulator(i) => modulator_names(s.modulator.kind)[i],
-            Param::ModShift(i) => super::modules::modulator_shift_names(s.modulator.kind).map_or("-", |n| n[i.min(2)]),
+            Param::Modulator(i) => super::modulators::names(s.modulator.kind)[i],
+            Param::ModShift(i) => super::modulators::shift_name(s.modulator.kind, i.min(3)),
+            Param::ModFine => "fine speed",
             Param::EngineShift(i) => s.engine.shift_names().map_or("-", |n| n[i.min(3)]),
             Param::Slice(f, _) => super::sampler::SLICE_NAMES[f.min(7)],
         }
@@ -144,8 +150,9 @@ impl Param {
             Param::PlayMode => Scale::Steps(&MODES),
             Param::Portamento => Scale::Glide { max: Play::MAX_PORTAMENTO },
             Param::BendRange => Scale::Semis { max: Play::MAX_BEND_RANGE },
-            Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_) => {
-                super::modules::count(self, s).map_or(Scale::Unit, Scale::Count)
+            Param::Effect(_) => super::modules::count(self, s).map_or(Scale::Unit, Scale::Count),
+            Param::Modulator(_) | Param::ModShift(_) | Param::ModFine => {
+                super::modulators::count(self, s).map_or(Scale::Unit, Scale::Count)
             }
             Param::Engine(_) | Param::EngineShift(_) | Param::Slice(..) if s.engine.samples() => {
                 match super::sampler::scale(self) {
@@ -173,6 +180,7 @@ impl Param {
             Param::Effect(i) => s.effect.params[i],
             Param::Modulator(i) => s.modulator.params[i],
             Param::ModShift(i) => s.modulator.shifted[i],
+            Param::ModFine => s.modulator.params[0],
             Param::EngineShift(i) => s.engine_shifted[i],
             Param::Slice(f, k) => super::sampler::slice_get(s, f, k),
         }
@@ -192,6 +200,7 @@ impl Param {
             Param::Effect(i) => s.effect.params[i] = v,
             Param::Modulator(i) => s.modulator.params[i] = v,
             Param::ModShift(i) => s.modulator.shifted[i] = v,
+            Param::ModFine => s.modulator.params[0] = v,
             Param::EngineShift(i) => s.engine_shifted[i] = v,
             Param::Slice(f, k) => super::sampler::slice_put(s, f, k, v),
         }
@@ -229,8 +238,10 @@ impl Param {
 
     /// The value as shown.
     pub fn text(self, s: &Sound) -> String {
-        if matches!(self, Param::Effect(_) | Param::Modulator(_) | Param::ModShift(_)) {
-            return super::modules::text(self, s);
+        match self {
+            Param::Effect(_) => return super::modules::text(self, s),
+            Param::Modulator(_) | Param::ModShift(_) | Param::ModFine => return super::modulators::text(self, s),
+            _ => {}
         }
         if matches!(self, Param::Engine(_) | Param::EngineShift(_) | Param::Slice(..)) && s.engine.samples() {
             return super::sampler::text(self, s);
@@ -260,6 +271,7 @@ impl Param {
     /// value is already at the end it was turned toward.
     pub fn turn(self, s: &mut Sound, steps: i32, fine: bool) -> bool {
         let before = self.get(s);
+        let fine = fine || self == Param::ModFine;
         let unit = if fine { 1.0 / (STEPS * FINE) } else { 1.0 / STEPS };
         let v = match self.scale(s) {
             Scale::Unit => (before + steps as f32 * unit).clamp(0.0, 1.0),

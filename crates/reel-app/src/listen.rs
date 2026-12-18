@@ -31,9 +31,21 @@ fn play(inst: &mut Instrument, notes: &[(f32, u8, f32)], seconds: f32) -> Vec<Fr
 }
 
 fn play_at(rate: u32, inst: &mut Instrument, notes: &[(f32, u8, f32)], seconds: f32) -> Vec<Frame> {
+    play_with(rate, inst, notes, &[], seconds)
+}
+
+/// As `play_at`, with MIDI controllers moved at (s, controller, value).
+pub(crate) fn play_with(
+    rate: u32,
+    inst: &mut Instrument,
+    notes: &[(f32, u8, f32)],
+    moves: &[(f32, u8, u8)],
+    seconds: f32,
+) -> Vec<Frame> {
     let r = rate as f32;
     let n = (seconds * r) as usize;
-    let mut events: Vec<(usize, Command)> = Vec::new();
+    let mut events: Vec<(usize, Command)> =
+        moves.iter().map(|&(t, number, value)| ((t * r) as usize, Command::Controller { number, value })).collect();
     for &(t, key, len) in notes {
         let velocity = if key >= 128 { 0.3 } else { 0.8 };
         let key = key & 127;
@@ -55,7 +67,7 @@ fn play_at(rate: u32, inst: &mut Instrument, notes: &[(f32, u8, f32)], seconds: 
     out.chunks(2).map(|f| [f[0], f[1]]).collect()
 }
 
-fn phrase() -> Vec<(f32, u8, f32)> {
+pub(crate) fn phrase() -> Vec<(f32, u8, f32)> {
     let mut v: Vec<(f32, u8, f32)> =
         [60u8, 64, 67, 72, 67, 64].iter().enumerate().map(|(i, k)| (i as f32 * 0.3, *k, 0.2)).collect();
     v.extend([48u8, 55, 64].map(|k| (2.0, k, 1.5)));
@@ -71,10 +83,16 @@ fn soft_and_hard() -> Vec<(f32, u8, f32)> {
         .collect()
 }
 
-fn with(sound: &Sound, f: impl FnOnce(&mut Sound)) -> Sound {
+pub(crate) fn with(sound: &Sound, f: impl FnOnce(&mut Sound)) -> Sound {
     let mut s = sound.clone();
     f(&mut s);
     s
+}
+
+/// Controller 1 up and down over two seconds, then controller 2 up over one and a half.
+fn wheel_moves() -> Vec<(f32, u8, u8)> {
+    let there_and_back = (0..=100).map(|k| (k as f32 * 0.02, 1, (127 - (k - 50i32).abs() * 127 / 50) as u8));
+    there_and_back.chain((0..=75).map(|k| (2.0 + k as f32 * 0.02, 2, (k * 127 / 75) as u8))).collect()
 }
 
 fn hits() -> (Vec<Frame>, [(f32, f32); 3]) {
@@ -158,9 +176,16 @@ pub fn render() -> Vec<Listen> {
             ModKind::Velocity => {
                 "each note played soft then hard: the hard one moves the value it is set to, the soft one less"
             }
+            ModKind::Follower => "each note opening bright and settling, as its envelope does",
+            ModKind::Randomiser => "the engine's values jumping together, with each note and between them",
+            ModKind::MidiControllers => {
+                "brighter and back as controller 1 goes up and down, then controller 2 changing the colour"
+            }
         };
         let notes = if kind == ModKind::Velocity { soft_and_hard() } else { notes.clone() };
-        add(&format!("mod_{}.wav", kind.id()), what, play(&mut Instrument::with_sound(RATE as f32, &s), &notes, 5.0));
+        let moves = if kind == ModKind::MidiControllers { wheel_moves() } else { vec![] };
+        let mut inst = Instrument::with_sound(RATE as f32, &s);
+        add(&format!("mod_{}.wav", kind.id()), what, play_with(RATE, &mut inst, &notes, &moves, 5.0));
     }
 
     let source = play(&mut Instrument::with_sound(RATE as f32, &synth(Kind::String)), &[(0.0, 60, 1.2)], 1.5);
@@ -245,7 +270,12 @@ pub fn render() -> Vec<Listen> {
 pub fn write(dir: &Path) -> Result<Vec<String>, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut lines = Vec::new();
-    for l in render().into_iter().chain(crate::listen_input::render()).chain(crate::listen_seq::render()) {
+    for l in render()
+        .into_iter()
+        .chain(crate::listen_input::render())
+        .chain(crate::listen_mods::render())
+        .chain(crate::listen_seq::render())
+    {
         let peak = l.frames.iter().fold(0.0f32, |m, f| m.max(f[0].abs()).max(f[1].abs()));
         wav::write(&dir.join(&l.file), &l.frames, RATE).map_err(|e| format!("{}: {e}", l.file))?;
         lines.push(format!("{}  ({:.1} s, peak {:.2}): {}", l.file, l.frames.len() as f64 / RATE as f64, peak, l.what));

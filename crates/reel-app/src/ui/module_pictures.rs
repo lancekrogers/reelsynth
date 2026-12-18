@@ -3,6 +3,7 @@
 
 use super::paint::{DIM, KEY, TEXT, hue};
 use crate::panel::Hue;
+use crate::panel::modulators::ModLive;
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2};
 use reel_core::modulation::{bipolar, options};
 use reel_core::{EffectKind, ModKind, Sound};
@@ -192,7 +193,7 @@ fn low_pass(p: &Painter, r: Rect, e: [f32; 4], on: bool) {
     p.rect_filled(drive, 2.0, c(Hue::Green, on));
 }
 
-pub fn modulator(p: &Painter, r: Rect, s: &Sound, t: f32) {
+pub fn modulator(p: &Painter, r: Rect, s: &Sound, live: &ModLive, t: f32) {
     let r = r.shrink(8.0);
     let on = s.modulator.on;
     let m = s.modulator.params;
@@ -200,6 +201,9 @@ pub fn modulator(p: &Painter, r: Rect, s: &Sound, t: f32) {
         ModKind::Value => value(p, r, s, on, t),
         ModKind::Tremolo => tremolo(p, r, s, on, t),
         ModKind::Velocity => velocity(p, r, m, on),
+        ModKind::Follower => super::modulator_pictures::follower(p, r, s, live, t),
+        ModKind::Randomiser => super::modulator_pictures::randomiser(p, r, s, t),
+        ModKind::MidiControllers => super::modulator_pictures::controllers(p, r, s, live),
     }
 }
 
