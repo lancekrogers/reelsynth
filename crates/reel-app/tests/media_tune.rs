@@ -1,85 +1,83 @@
-//! A short film of an original tune built on the tape, one track at a time: arpeggio, bass, pad,
+//! A short film of the opening of Beethoven's Moonlight Sonata built on the tape, one track at a time: arpeggio, bass, pad,
 //! then the melody. No window and no sound device: the panel is driven through the window's glue,
 //! painted offscreen, with the engine's own sound. `just media tune <dir>` runs it.
 
 mod common;
 mod glue;
 
-use egui::{Event, Key, Modifiers, vec2};
-use glue::{Film, Glue, button};
+use egui::{Event, Key, Pos2, TouchPhase, vec2};
+use glue::{Film, Glue, finger};
 use reel_app::panel::{Control, Mode};
 use reel_core::{EffectKind, Module, Sound};
 use reel_dsp::{Env, Kind};
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
-/// At 100 BPM a sixteenth is exactly nine frames of the window.
-const BPM: f64 = 100.0;
-const STEP: usize = 9;
-const BAR: usize = 16 * STEP;
-const BARS: usize = 8;
-const SIZE: [f32; 2] = [450.0, 680.0];
+/// At 75 BPM a beat is 48 frames of the window and a triplet eighth is 16.
+const BPM: f64 = 75.0;
+const BEAT: usize = 48;
+const BAR: usize = 4 * BEAT;
+const BARS: usize = 9;
+/// The whole device in a wide window, filmed at 3840x2160 so its screen can be enlarged.
+const SIZE: [f32; 2] = [1280.0, 720.0];
+const PPP: f32 = 3.0;
 const JOIN: usize = 480;
 /// What the strip over the panel says, and the bar of the film it comes in at.
 const CAPTIONS: [(usize, &str, &str); 5] = [
-    (0, "Hold a chord.", "The arpeggiator plays it as a falling run."),
+    (0, "Hold a chord.", "The arpeggiator rolls it in triplets."),
     (4, "Track 2: bass", "Recorded over track 1, like a tape machine."),
     (8, "Track 3: pad", "Through the phaser."),
-    (12, "Track 4: the melody", "All four tracks, recorded in the app."),
-    (20, "reelsynth", "An original tune. Every sound made in the app."),
+    (12, "Track 4: the melody", "Recording the fourth track."),
+    (17, "reelsynth", "Beethoven's Moonlight, made in the app."),
 ];
 
-const NOTE_KEYS: [Key; 17] = [
-    Key::A,
-    Key::W,
-    Key::S,
-    Key::E,
-    Key::D,
-    Key::F,
-    Key::T,
-    Key::G,
-    Key::Y,
-    Key::H,
-    Key::U,
-    Key::J,
-    Key::K,
-    Key::O,
-    Key::L,
-    Key::P,
-    Key::Semicolon,
+/// The rolled chords: first beat, beats held, keys.
+const CHORDS: [(usize, usize, [u8; 3]); 15] = [
+    (0, 4, [56, 61, 64]),
+    (4, 4, [56, 61, 64]),
+    (8, 2, [57, 61, 64]),
+    (10, 2, [57, 62, 66]),
+    (12, 1, [56, 60, 66]),
+    (13, 1, [56, 61, 64]),
+    (14, 1, [56, 61, 63]),
+    (15, 1, [54, 60, 63]),
+    (16, 4, [56, 61, 64]),
+    (20, 4, [56, 63, 66]),
+    (24, 2, [56, 61, 64]),
+    (26, 2, [57, 61, 66]),
+    (28, 2, [56, 59, 64]),
+    (30, 2, [57, 59, 63]),
+    (32, 4, [56, 59, 64]),
 ];
-
-/// D minor, B flat, G minor, A; twice, then home.
-const CHORDS: [[u8; 3]; 4] = [[53, 57, 62], [53, 58, 62], [55, 58, 62], [52, 57, 61]];
-const BASS: [[u8; 2]; 4] = [[38, 33], [34, 29], [31, 38], [33, 40]];
-/// The bass rhythm in sixteenths: where each note starts, how long it is, and whether it is the
-/// chord's other note.
-const BASS_LINE: [(usize, usize, usize); 6] = [(0, 3, 0), (3, 2, 0), (6, 2, 0), (8, 2, 0), (11, 3, 0), (14, 2, 1)];
-/// The melody: bar, sixteenth, length, note.
-const MELODY: [(usize, usize, usize, u8); 24] = [
-    (0, 0, 6, 69),
-    (0, 6, 6, 74),
-    (0, 12, 4, 72),
-    (1, 0, 10, 70),
-    (1, 10, 6, 65),
-    (2, 0, 4, 67),
-    (2, 4, 4, 69),
-    (2, 8, 4, 70),
-    (2, 12, 4, 74),
-    (3, 0, 8, 73),
-    (3, 8, 8, 69),
-    (4, 0, 6, 76),
-    (4, 6, 6, 74),
-    (4, 12, 4, 69),
-    (5, 0, 6, 74),
-    (5, 6, 2, 72),
-    (5, 8, 8, 70),
-    (6, 0, 6, 67),
-    (6, 6, 2, 69),
-    (6, 8, 4, 70),
-    (6, 12, 4, 67),
-    (7, 0, 8, 64),
-    (7, 8, 8, 73),
-    (8, 0, 16, 74),
+/// The bass: first beat, beats, note. The engine's second layer sounds the octave under it.
+const BASS: [(usize, usize, u8); 12] = [
+    (0, 4, 49),
+    (4, 4, 47),
+    (8, 2, 45),
+    (10, 2, 42),
+    (12, 2, 44),
+    (14, 2, 44),
+    (16, 4, 49),
+    (20, 4, 48),
+    (24, 2, 49),
+    (26, 2, 42),
+    (28, 4, 47),
+    (32, 4, 52),
+];
+/// The melody: first quarter of a beat, quarters held, note.
+const MELODY: [(usize, usize, u8); 11] = [
+    (76, 3, 68),
+    (79, 1, 68),
+    (80, 12, 68),
+    (92, 3, 68),
+    (95, 1, 68),
+    (96, 8, 68),
+    (104, 8, 69),
+    (112, 8, 68),
+    (120, 4, 66),
+    (124, 4, 71),
+    (128, 16, 64),
 ];
 
 #[derive(Clone, Copy)]
@@ -131,93 +129,165 @@ fn sounds() -> [Sound; 4] {
     [arp, bass, pad, lead]
 }
 
-/// Runs `part` from the frame the tape starts at, filming bars `from` to `to`; returns the sound
-/// of those bars with `JOIN` frames more.
-fn run(g: &mut Glue, part: &Part, octave: i32, frames: usize, film: (usize, usize), dir: Option<&Path>) -> Vec<f32> {
-    let base = 60 + 12 * octave;
-    let mut turning: Option<(egui::Pos2, f32, usize)> = None;
-    let mut release: Option<(usize, egui::Pos2)> = None;
-    let mut from = 0;
-    for f in 0..frames {
-        if f == film.0 {
-            from = g.heard.len();
-            g.film = dir.map(|d| Film::new(d, 2));
-            if let (Some(film), Some(d)) = (g.film.as_mut(), dir) {
-                film.written = std::fs::read_dir(d).unwrap().count();
+/// The panel under a pair of hands: every press is a finger on it, and the fingers down on each
+/// filmed frame are written beside the pictures as `frame,finger,x,y`.
+struct Rig {
+    g: Glue,
+    down: BTreeMap<u64, Pos2>,
+    log: Option<std::fs::File>,
+}
+
+/// The finger that works the controls; a key's finger is numbered by its note.
+const CONTROLS: u64 = 200;
+
+impl Rig {
+    fn frame(&mut self, events: Vec<Event>) {
+        if let (Some(film), Some(log)) = (&self.g.film, &mut self.log)
+            && film.frames.is_multiple_of(film.every)
+        {
+            for (id, p) in &self.down {
+                writeln!(log, "{},{id},{:.1},{:.1}", film.written, p.x, p.y).unwrap();
             }
         }
-        if f == film.1 {
-            g.film = None;
+        self.g.frame(events);
+    }
+
+    fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.frame(vec![]);
         }
-        let mut events = vec![];
-        if let Some((p, per, left)) = turning {
-            let p = p - vec2(0.0, per);
-            events.push(Event::PointerMoved(p));
-            turning = (left > 1).then_some((p, per, left - 1));
-            if left <= 1 {
-                events.push(button(p, false, Modifiers::NONE));
+    }
+
+    fn start(&mut self, id: u64, p: Pos2) -> Event {
+        self.down.insert(id, p);
+        finger(id, TouchPhase::Start, p)
+    }
+
+    fn end(&mut self, id: u64) -> Option<Event> {
+        self.down.remove(&id).map(|p| finger(id, TouchPhase::End, p))
+    }
+
+    /// Reaches for a control and taps it.
+    fn tap(&mut self, c: Control) {
+        self.idle(15);
+        let p = self.g.control(c);
+        let e = self.start(CONTROLS, p);
+        self.frame(vec![e]);
+        self.idle(7);
+        let e = self.end(CONTROLS).unwrap();
+        self.frame(vec![e]);
+    }
+
+    fn roll(&mut self, dir: Option<PathBuf>) {
+        let Some(dir) = dir else { return };
+        std::fs::create_dir_all(&dir).unwrap();
+        self.log = Some(std::fs::File::create(dir.join("touches.csv")).unwrap());
+        self.g.film = Some(Film::new(&dir, 2));
+    }
+
+    fn cut(&mut self) {
+        self.g.film = None;
+        self.log = None;
+    }
+
+    /// Runs `part` from the frame the tape starts at, filming bars `film` into `dir`; returns
+    /// the sound of those bars with `JOIN` frames more.
+    fn run(&mut self, part: &Part, octave: i32, frames: usize, film: (usize, usize), dir: Option<PathBuf>) -> Vec<f32> {
+        let base = 60 + 12 * octave;
+        let mut turning: Option<(f32, usize)> = None;
+        let mut release = None;
+        let mut from = 0;
+        for f in 0..frames {
+            if f == film.0 {
+                from = self.g.heard.len();
+                self.roll(dir.clone());
             }
-        }
-        if let Some((_, p)) = release.take_if(|r| r.0 == f) {
-            events.push(button(p, false, Modifiers::NONE));
-        }
-        let key = |note: u8, pressed| {
-            let key = NOTE_KEYS[usize::try_from(note as i32 - base).expect("a note under the keys")];
-            Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers: Modifiers::NONE }
-        };
-        for up in [true, false] {
-            for (_, d) in part.at.iter().filter(|(at, _)| *at == f) {
-                match *d {
-                    Do::Up(n) if up => events.push(key(n, false)),
-                    Do::Down(n) if !up => events.push(key(n, true)),
-                    Do::Press(c) if !up => {
-                        let p = g.control(c);
-                        events.extend([Event::PointerMoved(p), button(p, true, Modifiers::NONE)]);
-                        release = Some((f + 5, p));
-                    }
-                    Do::Turn(i, per, n) if !up => {
-                        let p = g.encoder(i);
-                        events.extend([Event::PointerMoved(p), button(p, true, Modifiers::NONE)]);
-                        turning = Some((p, per, n));
-                    }
-                    _ => {}
+            if f == film.1 {
+                self.cut();
+            }
+            let mut events = vec![];
+            if let Some((per, left)) = turning {
+                let p = self.down[&CONTROLS] - vec2(0.0, per);
+                self.down.insert(CONTROLS, p);
+                events.push(finger(CONTROLS, TouchPhase::Move, p));
+                turning = (left > 1).then_some((per, left - 1));
+                if left <= 1 {
+                    events.extend(self.end(CONTROLS));
                 }
             }
+            if release.take_if(|r| *r == f).is_some() {
+                events.extend(self.end(CONTROLS));
+            }
+            for up in [true, false] {
+                for (_, d) in part.at.iter().filter(|(at, _)| *at == f) {
+                    match *d {
+                        Do::Up(n) if up => events.extend(self.end(n as u64)),
+                        Do::Down(n) if !up => {
+                            let p = self.g.key_at(n as i32 - base);
+                            events.push(self.start(n as u64, p));
+                        }
+                        Do::Press(c) if !up => {
+                            let p = self.g.control(c);
+                            events.push(self.start(CONTROLS, p));
+                            release = Some(f + 8);
+                        }
+                        Do::Turn(i, per, n) if !up => {
+                            let p = self.g.encoder(i);
+                            events.push(self.start(CONTROLS, p));
+                            turning = Some((per, n));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            self.frame(events);
         }
-        g.frame(events);
+        self.cut();
+        let to = (from + ((film.1 - film.0) * 800 + JOIN) * 2).min(self.g.heard.len());
+        self.g.heard[from..to].to_vec()
     }
-    g.film = None;
-    let to = (from + ((film.1 - film.0) * 800 + JOIN) * 2).min(g.heard.len());
-    g.heard[from..to].to_vec()
-}
 
-/// Picks sound `s`, arms track `t`, starts the tape at its beginning and waits out the count-in.
-fn record(g: &mut Glue, t: usize, s: usize, octave: i32) {
-    g.press(Control::Mode(Mode::Synth));
-    g.press(Control::Sound(s));
-    while g.app.panel.model.octave != octave {
-        g.press(if g.app.panel.model.octave < octave { Control::OctaveUp } else { Control::OctaveDown });
+    /// Picks sound `s`, arms track `t`, starts the tape and waits out the count-in, pressing
+    /// `during` meanwhile. Films it all into `dir`, with its sound.
+    fn record(&mut self, t: usize, s: usize, octave: i32, during: Option<Control>, dir: Option<PathBuf>) {
+        self.g.press(Control::Mode(Mode::Tape));
+        self.g.tap_key(Key::Home);
+        let from = self.g.heard.len();
+        self.roll(dir.clone());
+        self.tap(Control::Mode(Mode::Synth));
+        self.tap(Control::Sound(s));
+        while self.g.app.panel.model.octave != octave {
+            let up = self.g.app.panel.model.octave < octave;
+            self.tap(if up { Control::OctaveUp } else { Control::OctaveDown });
+        }
+        self.tap(Control::Mode(Mode::Tape));
+        self.tap(Control::T(t));
+        self.tap(Control::Rec);
+        self.tap(Control::Play);
+        if let Some(c) = during {
+            self.tap(c);
+        }
+        let mut waited = 0;
+        while self.g.app.panel.model.tape.live.recording.is_none() {
+            self.idle(1);
+            waited += 1;
+            assert!(waited < 600, "recording never starts: {}", self.g.status());
+        }
+        self.cut();
+        let m = &self.g.app.panel.model;
+        assert_eq!(m.tempo.bpm, BPM);
+        assert_eq!(m.tape.live.recording, Some(t));
+        println!("track {} rolls, head {}", t + 1, m.tape.live.head);
+        if let Some(d) = dir {
+            write_wav(&d.join("sound.wav"), &self.g.heard[from..]);
+        }
     }
-    g.press(Control::Mode(Mode::Tape));
-    g.press(Control::T(t));
-    g.tap_key(Key::Home);
-    g.press(Control::Rec);
-    g.press(Control::Play);
-    let mut waited = 0;
-    while g.app.panel.model.tape.live.recording.is_none() {
-        g.idle(1);
-        waited += 1;
-        assert!(waited < 600, "recording never starts: {}", g.status());
-    }
-    let m = &g.app.panel.model;
-    assert_eq!(m.tempo.bpm, BPM);
-    println!("track {} rolls after {waited} frames, head {}", t + 1, m.tape.live.head);
-}
 
-fn stop(g: &mut Glue) {
-    g.press(Control::Stop);
-    g.seconds(0.5);
-    println!("{}", g.status());
+    fn stop(&mut self) {
+        self.g.press(Control::Stop);
+        self.g.seconds(1.0);
+        println!("{}", self.g.status());
+    }
 }
 
 /// Puts `next` after `all`, whose last `JOIN` frames fade into it.
@@ -231,23 +301,28 @@ fn join(all: &mut Vec<f32>, next: &[f32]) {
     all.extend(&next[n..]);
 }
 
-/// The strip over the panel with each caption, one picture each.
+/// Each caption as a strip for a tall film and one for a wide film.
 fn captions(dir: &Path) {
     use egui::{Align2, Color32, FontId, Rect, pos2};
-    std::fs::create_dir_all(dir).unwrap();
-    for (bar, title, line) in CAPTIONS {
-        let size = [SIZE[0], 800.0 - SIZE[1]];
-        let canvas = reel_app::ui::render::render(size, 2.4, &[], |ui| {
-            let p = ui.painter();
-            p.rect_filled(Rect::from_min_size(pos2(0.0, 0.0), size.into()), 0.0, Color32::from_rgb(38, 39, 43));
-            let at = |y, text: &str, px, c| {
-                let r = p.text(pos2(size[0] / 2.0, y), Align2::CENTER_CENTER, text, FontId::proportional(px), c);
-                assert!(r.width() < size[0] - 24.0, "{text:?} is {} wide", r.width());
-            };
-            at(58.0, title, 32.0, Color32::WHITE);
-            at(94.0, line, 17.0, Color32::from_rgb(255, 190, 110));
-        });
-        canvas.write_png(&dir.join(format!("{bar:02}.png"))).unwrap();
+    for (shape, size, ppp, title_at, line_at, px) in [
+        ("tall", [450.0, 100.0], 2.4, 36.0, 76.0, [34.0, 18.0]),
+        ("wide", [1280.0, 94.0], 1.5, 32.0, 66.0, [28.0, 17.0]),
+    ] {
+        let dir = dir.join(shape);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (bar, title, line) in CAPTIONS {
+            let canvas = reel_app::ui::render::render(size, ppp, &[], |ui| {
+                let p = ui.painter();
+                p.rect_filled(Rect::from_min_size(pos2(0.0, 0.0), size.into()), 0.0, Color32::from_rgb(38, 39, 43));
+                let at = |y, text: &str, px, c| {
+                    let r = p.text(pos2(size[0] / 2.0, y), Align2::CENTER_CENTER, text, FontId::proportional(px), c);
+                    assert!(r.width() < size[0] - 24.0, "{text:?} is {} wide", r.width());
+                };
+                at(title_at, title, px[0], Color32::WHITE);
+                at(line_at, line, px[1], Color32::from_rgb(255, 190, 110));
+            });
+            canvas.write_png(&dir.join(format!("{bar:02}.png"))).unwrap();
+        }
     }
 }
 
@@ -275,12 +350,10 @@ fn tune() {
     if !sound_only {
         std::fs::create_dir(&frames).expect("a folder with no tune in it yet");
     }
-    let dir = (!sound_only).then_some(frames.as_path());
-    if !sound_only {
-        captions(&out.join("captions"));
-    }
+    let dir = |name: &str| (!sound_only).then(|| frames.join(name));
+    captions(&out.join("captions"));
     let mut g = Glue::with("media-tune", reel_app::host::FakeHost::with(common::lists()), SIZE);
-    g.ppp = 2.4;
+    g.ppp = PPP;
     for (i, s) in sounds().into_iter().enumerate() {
         g.app.panel.model.sounds.synth.load(i, s, None).unwrap();
     }
@@ -294,72 +367,60 @@ fn tune() {
     g.press(Control::Seq);
     g.row("Arpeggiator");
     g.row("Arpeggiator");
+    g.turn_drag(0, -1);
     g.turn_drag(1, 3);
-    g.turn_drag(2, 1);
-    g.press(Control::Shift);
-    g.turn_drag(1, 1);
-    g.press(Control::Shift);
     println!("{:?}", reel_app::panel::sequencer::phrase(&g.app.panel.model).arp);
     let mut arp = Part::new();
-    for bar in 0..BARS {
-        for n in CHORDS[bar % 4] {
-            arp.note(bar * BAR, BAR, n);
+    for (at, len, notes) in CHORDS {
+        for n in notes {
+            arp.note(at * BEAT, len * BEAT - 4, n);
         }
     }
-    for n in CHORDS[0] {
-        arp.note(end, 2 * STEP, n);
-    }
-    record(&mut g, 0, 0, -1);
-    arp.then(2, Do::Press(Control::Seq));
-    arp.then(2 * BAR - 40, Do::Press(Control::Mode(Mode::Synth)));
-    arp.then(2 * BAR - 20, Do::Press(Control::T(0)));
-    arp.then(2 * BAR, Do::Turn(2, 0.75, BAR + BAR / 2));
-    let heard = run(&mut g, &arp, -1, end + BAR, (0, 4 * BAR), dir);
+    let mut r = Rig { g, down: BTreeMap::new(), log: None };
+    r.record(0, 0, 0, Some(Control::Seq), None);
+    arp.then(2 * BAR - 60, Do::Press(Control::Mode(Mode::Synth)));
+    arp.then(2 * BAR - 30, Do::Press(Control::T(0)));
+    arp.then(2 * BAR + BEAT, Do::Turn(2, 0.67, 5 * BEAT));
+    let heard = r.run(&arp, 0, end + BAR, (0, 4 * BAR), dir("1-play"));
     join(&mut all, &heard);
-    stop(&mut g);
-    g.press(Control::Seq);
-    if g.app.panel.model.seq.on {
-        g.press(Control::Seq);
+    r.stop();
+    r.g.press(Control::Seq);
+    if r.g.app.panel.model.seq.on {
+        r.g.press(Control::Seq);
     }
 
     let mut bass = Part::new();
-    for bar in 0..BARS {
-        for (at, len, which) in BASS_LINE {
-            bass.note(bar * BAR + at * STEP, len * STEP - 2, BASS[bar % 4][which]);
-        }
+    for (at, len, n) in BASS {
+        bass.note(at * BEAT, len * BEAT - 4, n);
     }
-    bass.note(end, 12 * STEP, 38);
-    record(&mut g, 1, 1, -3);
-    let heard = run(&mut g, &bass, -3, end + BAR, (4 * BAR, 8 * BAR), dir);
+    r.record(1, 1, -1, None, dir("2-setup"));
+    let heard = r.run(&bass, -1, end + BAR, (0, 4 * BAR), dir("2-play"));
     join(&mut all, &heard);
-    stop(&mut g);
+    r.stop();
 
     let mut pad = Part::new();
-    for bar in 0..BARS {
-        for n in CHORDS[bar % 4] {
-            pad.note(bar * BAR, BAR - 2, n);
+    for (at, len, notes) in CHORDS {
+        for n in notes {
+            pad.note(at * BEAT, len * BEAT - 4, n);
         }
     }
-    for n in CHORDS[0] {
-        pad.note(end, 12 * STEP, n);
-    }
-    record(&mut g, 2, 2, -1);
-    pad.then(6, Do::Press(Control::Mode(Mode::Synth)));
-    pad.then(20, Do::Press(Control::T(2)));
-    pad.then(BAR, Do::Turn(0, 0.5, BAR));
-    let heard = run(&mut g, &pad, -1, end + BAR, (0, 4 * BAR), dir);
+    r.record(2, 2, 0, None, dir("3-setup"));
+    pad.then(30, Do::Press(Control::Mode(Mode::Synth)));
+    pad.then(60, Do::Press(Control::T(2)));
+    pad.then(BAR + BEAT, Do::Turn(0, 0.67, 3 * BEAT));
+    let heard = r.run(&pad, 0, end + BAR, (0, 4 * BAR), dir("3-play"));
     join(&mut all, &heard);
-    stop(&mut g);
+    r.stop();
 
     let mut lead = Part::new();
-    for (bar, at, len, n) in MELODY {
-        lead.note(bar * BAR + at * STEP, len * STEP - 1, n);
+    for (at, len, n) in MELODY {
+        lead.note(at * BEAT / 4, len * BEAT / 4 - 2, n);
     }
-    record(&mut g, 3, 3, 0);
-    lead.then(4 * BAR, Do::Press(Control::Mode(Mode::Mixer)));
-    let heard = run(&mut g, &lead, 0, end + 2 * BAR, (0, end + BAR + BAR / 2), dir);
+    r.record(3, 3, 0, None, dir("4-setup"));
+    lead.then(6 * BAR, Do::Press(Control::Mode(Mode::Mixer)));
+    let heard = r.run(&lead, 0, end + 2 * BAR, (4 * BAR, end + BAR), dir("4-play"));
     join(&mut all, &heard);
-    stop(&mut g);
+    r.stop();
 
     write_wav(&out.join("tune.wav"), &all);
     let peak = all.iter().fold(0.0f32, |a, s| a.max(s.abs()));
