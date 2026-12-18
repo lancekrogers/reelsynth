@@ -99,8 +99,16 @@ pub(super) fn display_name(v: &View) -> String {
     }
 }
 
-/// A screen's title without the word for its page, for when it shares its row.
+/// A screen's title without the word for its page, for when it shares its row. The master effect
+/// says either that it is the master or that it is off.
 fn short_title(t: &str) -> String {
+    if let Some(effect) = t.strip_prefix("Master ") {
+        return if effect.ends_with(" (off)") {
+            effect[..1].to_uppercase() + &effect[1..]
+        } else {
+            t.replace(" (on)", "")
+        };
+    }
     [" engine", " effect", " modulator"].iter().fold(t.to_string(), |t, w| t.replacen(w, "", 1))
 }
 
@@ -117,7 +125,7 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     if l.grid() && v.audio_ok {
         pen.text(head, &v.title, l.unit, TEXT, Align2::LEFT_CENTER, 1);
     } else if l.grid() {
-        let warn = Rect::from_min_max(pos2(head.right() - l.unit * 4.6, head.top()), head.max);
+        let warn = Rect::from_min_max(pos2(head.right() - l.unit * 4.0, head.top()), head.max);
         let title = Rect::from_min_max(head.min, pos2(warn.left() - 4.0, head.bottom()));
         pen.text(title, &short_title(&v.title), l.unit, TEXT, Align2::LEFT_CENTER, 1);
         pen.text(warn, "no output", l.unit * 0.85, WARN, Align2::RIGHT_CENTER, 1);
