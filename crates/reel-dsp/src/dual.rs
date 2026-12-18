@@ -2,6 +2,7 @@
 //! a resonant low-pass. Values: waveform, modulation, cutoff, resonance.
 
 use crate::fx::log_scale;
+use crate::shape::blep;
 use crate::{Params, note_hz};
 
 /// Widest detune between the two oscillators at full modulation, in cents.
@@ -25,19 +26,6 @@ pub fn dual_q(x: f32) -> f32 {
 /// The pitch spread of a modulation value, in cents between the two oscillators.
 pub fn spread_cents(x: f32) -> f64 {
     MAX_SPREAD_CENTS * x.clamp(0.0, 1.0) as f64
-}
-
-#[inline]
-fn blep(t: f64, dt: f64) -> f64 {
-    if t < dt {
-        let x = t / dt;
-        x + x - x * x - 1.0
-    } else if t > 1.0 - dt {
-        let x = (t - 1.0) / dt;
-        x * x + x + x + 1.0
-    } else {
-        0.0
-    }
 }
 
 /// The wave at phase `ph` for a waveform value `w` (0 to 1 across sine, triangle, saw and

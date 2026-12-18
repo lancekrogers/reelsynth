@@ -76,6 +76,10 @@ pub trait Host {
     fn close_midi_out(&mut self);
     /// The open output's mixdown recorder and player, and its levels.
     fn mixdown(&self) -> Option<Rc<MixdownPanel>>;
+    /// The number the instrument draws this machine's bit patterns from.
+    fn machine(&self) -> u64 {
+        reel_dsp::bits::DEFAULT_MACHINE
+    }
     /// The newest output frames, oldest first; silence when no output is open.
     fn scope(&mut self, out: &mut [Frame; reel_audio::SCOPE_FRAMES]) {
         out.fill([0.0; 2]);
@@ -187,6 +191,7 @@ impl Host for DeviceHost {
                 let mix_shared = MixShared::new();
                 let (mix_panel, mix_audio, mix_worker) = mixdown_link(rate, mix_shared.clone());
                 let machine = Machine::new(rate as f32, audio)
+                    .with_machine_number(crate::machine_id::machine())
                     .with_samples(feed)
                     .with_midi_out(to_midi)
                     .with_mixdown(mix_audio, mix_shared);
@@ -301,6 +306,10 @@ impl Host for DeviceHost {
             }
         }
         out
+    }
+
+    fn machine(&self) -> u64 {
+        crate::machine_id::machine()
     }
 
     fn peak(&mut self) -> f32 {

@@ -1,8 +1,13 @@
 //! One voice's oscillator, whichever engine it belongs to.
 
+use crate::bits::BitVoice;
 use crate::dual::DualVoice;
 use crate::fm::FmVoice;
 use crate::phase::PhaseVoice;
+use crate::pulse_pair::PulsePairVoice;
+use crate::shaper::ShaperVoice;
+use crate::spectral::SpectralVoice;
+use crate::stack::StackVoice;
 use crate::string::StringVoice;
 use crate::{Kind, Params, note_hz};
 
@@ -13,6 +18,11 @@ pub(crate) enum Osc {
     String(StringVoice),
     Phase(PhaseVoice),
     Dual(DualVoice),
+    Stack(StackVoice),
+    Shaper(ShaperVoice),
+    PulsePair(PulsePairVoice),
+    Spectral(SpectralVoice),
+    Bits(BitVoice),
 }
 
 impl Osc {
@@ -24,6 +34,11 @@ impl Osc {
             Kind::String => Osc::String(StringVoice::with_capacity(sr)),
             Kind::Phase => Osc::Phase(PhaseVoice::new(60, &p, sr)),
             Kind::Dual => Osc::Dual(DualVoice::new(60, &p, sr)),
+            Kind::Stack => Osc::Stack(StackVoice::new(60, &p, sr)),
+            Kind::Shaper => Osc::Shaper(ShaperVoice::new(60, &p, sr)),
+            Kind::PulsePair => Osc::PulsePair(PulsePairVoice::new(60, &p, sr)),
+            Kind::Spectral => Osc::Spectral(SpectralVoice::new(60, &p, sr)),
+            Kind::Bits => Osc::Bits(BitVoice::idle(sr)),
         }
     }
 
@@ -34,16 +49,28 @@ impl Osc {
             Osc::String(v) => v.start(note, p, sr, seed),
             Osc::Phase(v) => *v = PhaseVoice::new(note, p, sr),
             Osc::Dual(v) => *v = DualVoice::new(note, p, sr),
+            Osc::Stack(v) => *v = StackVoice::new(note, p, sr),
+            Osc::Shaper(v) => *v = ShaperVoice::new(note, p, sr),
+            Osc::PulsePair(v) => *v = PulsePairVoice::new(note, p, sr),
+            Osc::Spectral(v) => *v = SpectralVoice::new(note, p, sr),
+            Osc::Bits(v) => v.start(note, p, sr, seed),
         }
     }
 
-    /// Strikes a sounding voice again at `hz` without resetting its phase.
+    /// Strikes a sounding voice again at `hz` without resetting its phase. Engines with nothing
+    /// that runs from the start of a note play on.
     pub(crate) fn retrigger(&mut self, hz: f64, p: &Params, seed: u64) {
         match self {
             Osc::Fm(v) => v.retrigger(),
             Osc::Phase(v) => v.retrigger(),
-            Osc::Dual(_) => {}
             Osc::String(v) => v.retrigger(hz, p, seed),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn set_machine(&mut self, machine: u64) {
+        if let Osc::Bits(v) = self {
+            v.set_machine(machine);
         }
     }
 
@@ -52,6 +79,11 @@ impl Osc {
             Osc::Fm(v) => v.offset(cycles),
             Osc::Phase(v) => v.offset(cycles),
             Osc::Dual(v) => v.offset(cycles),
+            Osc::Stack(v) => v.offset(cycles),
+            Osc::Shaper(v) => v.offset(cycles),
+            Osc::PulsePair(v) => v.offset(cycles),
+            Osc::Spectral(v) => v.offset(cycles),
+            Osc::Bits(v) => v.offset(cycles),
             Osc::String(v) => v.offset(cycles),
         }
     }
@@ -62,6 +94,11 @@ impl Osc {
             Osc::Fm(v) => v.set_ratio(ratio),
             Osc::Phase(v) => v.set_ratio(ratio),
             Osc::Dual(v) => v.set_ratio(ratio),
+            Osc::Stack(v) => v.set_ratio(ratio),
+            Osc::Shaper(v) => v.set_ratio(ratio),
+            Osc::PulsePair(v) => v.set_ratio(ratio),
+            Osc::Spectral(v) => v.set_ratio(ratio),
+            Osc::Bits(v) => v.set_ratio(ratio),
             Osc::String(v) => v.retune(note_hz(base as f32) as f64 * ratio),
         }
     }
@@ -74,6 +111,11 @@ impl Osc {
             Osc::String(v) => (v.tick(p), 0.0),
             Osc::Phase(v) => (v.tick(p), 0.0),
             Osc::Dual(v) => v.tick(p),
+            Osc::Stack(v) => (v.tick(p), 0.0),
+            Osc::Shaper(v) => (v.tick(p), 0.0),
+            Osc::PulsePair(v) => (v.tick(p), 0.0),
+            Osc::Spectral(v) => (v.tick(p), 0.0),
+            Osc::Bits(v) => (v.tick(p), 0.0),
         }
     }
 }

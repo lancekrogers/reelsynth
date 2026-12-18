@@ -23,14 +23,41 @@ pub enum Kind {
     String,
     Phase,
     Dual,
+    Stack,
+    Shaper,
+    PulsePair,
+    Spectral,
+    Bits,
     Sampler,
     Drums,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [Kind::Fm, Kind::String, Kind::Phase, Kind::Dual, Kind::Sampler, Kind::Drums];
+    pub const ALL: [Kind; 11] = [
+        Kind::Fm,
+        Kind::String,
+        Kind::Phase,
+        Kind::Dual,
+        Kind::Stack,
+        Kind::Shaper,
+        Kind::PulsePair,
+        Kind::Spectral,
+        Kind::Bits,
+        Kind::Sampler,
+        Kind::Drums,
+    ];
     /// The engines that make their sound from a model, not from a recording.
-    pub const MODELLED: [Kind; 4] = [Kind::Fm, Kind::String, Kind::Phase, Kind::Dual];
+    pub const MODELLED: [Kind; 9] = [
+        Kind::Fm,
+        Kind::String,
+        Kind::Phase,
+        Kind::Dual,
+        Kind::Stack,
+        Kind::Shaper,
+        Kind::PulsePair,
+        Kind::Spectral,
+        Kind::Bits,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -38,6 +65,11 @@ impl Kind {
             Kind::String => "string",
             Kind::Phase => "phase",
             Kind::Dual => "dual-wave",
+            Kind::Stack => "wave-stack",
+            Kind::Shaper => "wave-shaper",
+            Kind::PulsePair => "pulse-pair",
+            Kind::Spectral => "spectral-wave",
+            Kind::Bits => "bit-pattern",
             Kind::Sampler => "sampler",
             Kind::Drums => "drum-sampler",
         }
@@ -53,17 +85,22 @@ impl Kind {
             Kind::String => ["tension", "impulse decay", "detune", "impulse type"],
             Kind::Phase => ["phase shift", "distortion", "phase filter", "phase tilt"],
             Kind::Dual => ["waveform", "modulation", "cutoff", "resonance"],
+            Kind::Stack => ["waves", "wave envelope", "spread", "unison"],
+            Kind::Shaper => ["shaper", "octave", "detune / ring", "bit crush"],
+            Kind::PulsePair => ["filter", "amplitude", "second pulse", "modulation"],
+            Kind::Spectral => ["wave", "filter", "phase", "chorus"],
+            Kind::Bits => ["filter", "wave number", "wave modifier", "noise"],
             Kind::Sampler => ["start", "loop in", "loop out", "end"],
             Kind::Drums => ["attack", "gain", "release", "timing"],
         }
     }
 
-    /// Internal rate as a multiple of the output rate. FM and Phase reach far above
-    /// Nyquist on high notes; the String loop is band-limited by its own filters.
+    /// Internal rate as a multiple of the output rate. FM, Phase and the wave shaper reach far
+    /// above Nyquist on high notes; the String loop is band-limited by its own filters.
     pub fn default_oversample(self) -> usize {
         match self {
-            Kind::Fm | Kind::Phase => 4,
-            Kind::Dual => 2,
+            Kind::Fm | Kind::Phase | Kind::Shaper => 4,
+            Kind::Dual | Kind::Stack | Kind::PulsePair | Kind::Spectral | Kind::Bits => 2,
             Kind::String | Kind::Sampler | Kind::Drums => 1,
         }
     }
@@ -234,6 +271,13 @@ impl Synth {
     /// How much velocity changes a note's level, 0 (not at all) to 1 (velocity 0 is silent).
     pub fn set_velocity_curve(&mut self, curve: f32) {
         self.curve = if curve.is_finite() { curve.clamp(0.0, 1.0) } else { VELOCITY_CURVE };
+    }
+
+    /// The number the bit pattern engine draws its rows from; each machine has its own.
+    pub fn set_machine(&mut self, machine: u64) {
+        for s in self.slots.iter_mut() {
+            s.osc.set_machine(machine);
+        }
     }
 
     /// New envelope times and sustain for sounding voices too, keeping where each one is.

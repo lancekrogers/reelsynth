@@ -115,7 +115,7 @@ Everything is kept as you go: quit, and the next start opens the same tape, mix 
 
 | | | |
 | --- | --- | --- |
-| <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Four engines**: four-operator FM, a plucked or bowed string, phase distortion, two spread waves through a resonant filter; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive, gated space; value, tremolo, velocity |
+| <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Nine engines**: four-operator FM, a plucked or bowed string, phase distortion, two spread waves through a resonant filter, up to six stacked waves, a wave shaper, a pulse pair, a coarse spectral wave, and bit patterns that differ on every machine; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive, gated space; value, tremolo, velocity |
 | <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Two samplers**: a chromatic sampler and a drum sampler that puts each hit on its own key | <img src="assets/features/sequencer.png" width="260" alt="Sequencer chooser"><br>**Sequencers and tempo**: a note loop and a step grid, tap tempo, MIDI clock, metronome | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
 | <img src="assets/features/help.png" width="260" alt="Help"><br>**Help on the panel**: hold the speech-bubble key to see every key's name and what each encoder does | <img src="assets/features/menu.png" width="260" alt="MENU"><br>**MENU**: every task in words, with the press that does it on the panel | <img src="assets/features/studio.png" width="260" alt="Studio look"><br>**Studio look**: the other look, and the only one in the build for sale |
 
@@ -167,7 +167,8 @@ What works as written:
 - **The keys and the synth** (pages 5 to 22): the mode keys, T1 to T4 in each mode, the encoders
   and their colours, keys 1 to 8 and their list with SHIFT, holding a key to save, the engine
   chooser (SHIFT then T1, blue, T1), the envelope and SHIFT for the play settings, and the
-  engines that are built (FM, phase, string, dual wave, sampler) with their encoders as named.
+  engines that are built (FM, phase, string, dual wave, wave stack,
+  wave shaper, pulse pair, spectral wave, bit pattern, sampler) with their encoders as named.
 - **Effects and modulators** (pages 23 to 34): T3 and T4 add and switch the module, SHIFT with
   them chooses; delay, reverb and drive, and the value, tremolo and velocity modulators.
 - **Mixer** (pages 43 to 46): levels, SHIFT and T1 to T4 to mute, pan, EQ, master effect and
@@ -216,7 +217,7 @@ plays, do on the hardware is not stated in its guide; both are marked unconfirme
 beat markers; SHIFT then STOP (grid resolution), SHIFT then DROP (merge drop), chop and the two
 memories (keys 6 to 8) are later. SHIFT then help opens MENU rather than a built-in guide. The count-in
 is switched in MENU (on the hardware in its settings). The input key with
-SHIFT lists WAV files rather than an input screen. Only four of the engines, four effects,
+SHIFT lists WAV files rather than an input screen. Only nine of the engines, four effects,
 three modulators and two sequencers are built; `PARITY.md` lists every behaviour with its status
 and the test that proves it. In a narrow window (portrait) the same keys are drawn in the
 studio arrangement, and the volume knob and output key are left to MENU.

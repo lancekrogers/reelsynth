@@ -11,7 +11,7 @@ fn at(r: Rect, x: f32, y: f32) -> Pos2 {
     pos2(r.left() + x * r.width(), r.top() + y * r.height())
 }
 
-fn line(p: &Painter, pts: Vec<Pos2>, w: f32, c: Color32) {
+pub(super) fn line(p: &Painter, pts: Vec<Pos2>, w: f32, c: Color32) {
     p.add(Shape::line(pts, Stroke::new(w, c)));
 }
 
@@ -45,6 +45,11 @@ pub fn draw(p: &Painter, r: Rect, v: &View, unit: f32) {
             Kind::Phase if super::paint::hardware() => phase(p, r, &s.params, t),
             Kind::Phase => studio_phase(p, r, &s.params, t),
             Kind::Dual => super::dual_pictures::draw(p, r, &s.params, &v.scope, unit),
+            Kind::Stack => super::oscillator_pictures::stack(p, r, &s.params, t, unit),
+            Kind::Shaper => super::oscillator_pictures::shaper(p, r, &s.params, t, unit),
+            Kind::PulsePair => super::oscillator_pictures::pulse_pair(p, r, &s.params, t),
+            Kind::Spectral => super::oscillator_pictures::spectral(p, r, &s.params, t),
+            Kind::Bits => super::oscillator_pictures::bits(p, r, &s.params, v.machine, t),
             Kind::Sampler | Kind::Drums => {}
         },
         (_, 1) if v.shift != Light::Off => play(p, r, s.play.mode, s.play.portamento, s.play.bend_range, s.play.volume),
@@ -194,7 +199,7 @@ fn panel(p: &Painter, r: Rect, title: &str, under: &str, under_col: Color32) -> 
     plot.shrink2(vec2(4.0, 2.0))
 }
 
-fn dashed(p: &Painter, pts: &[Pos2], w: f32, c: Color32) {
+pub(super) fn dashed(p: &Painter, pts: &[Pos2], w: f32, c: Color32) {
     p.extend(Shape::dashed_line(pts, Stroke::new(w, c), 4.0, 3.0));
 }
 

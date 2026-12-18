@@ -156,6 +156,13 @@ impl Instrument {
         }
     }
 
+    /// The number the bit pattern engine draws its rows from.
+    pub fn set_machine(&mut self, number: u64) {
+        for s in &mut self.synths {
+            s.set_machine(number);
+        }
+    }
+
     /// An instrument already playing `sound`.
     pub fn with_sound(rate: f32, sound: &crate::Sound) -> Self {
         let mut i = Instrument::new(rate);
