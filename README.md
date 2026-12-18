@@ -143,7 +143,7 @@ tape holds them.
 | Rewind, fast-forward, octave | the arrow keys, held or tapped | the same | Left and Right, or Z and X | |
 | Undo, redo a tape edit | the tape key, then the arrows | the same, or hold the tape key with an arrow | Ctrl or Cmd+Z, with Shift to redo; Alt+3 held with Left or Right | |
 | MENU and help | SHIFT then the speech bubble, or the square key; the speech bubble alone is help | the same | Tab, and the backtick for help | |
-| Mixdowns and settings | the output key (circle), with SHIFT for settings | the same | \\ | |
+| Mixdowns; with SHIFT, system settings, MIDI controller, devices | the output key (circle) | the same | \\ | |
 | Lessons | MENU, first row; Back, Skip step, Quit beside the top line | the same | F12; Page Up back a step, Page Down skip | |
 | What is this? | help on, then press any control | the same | backtick, then any key | |
 
@@ -204,7 +204,8 @@ undo and redo; REC held with PLAY, or REC held while you play a key, to record a
 then REC to arm and PLAY to count in; STOP held with an arrow to go to the start or the end of
 the last take (from the older model's guide), on any screen; SHIFT then LIFT for all tracks;
 SHIFT then PLAY to play backwards; SHIFT then T1 to T4 on the mixer to mute; the output key for
-mixdowns and SHIFT with it for settings; the metronome key for tempo: tap presses, blue, the sync mode on ochre, tape speed on
+mixdowns, and SHIFT with it for the system screen: settings on T1, this panel as a MIDI controller
+on T2, the MIDI devices on T3; the metronome key for tempo: tap presses, blue, the sync mode on ochre, tape speed on
 gray, and the arrows to nudge the beat. Click sync there puts a loud pulse on the left of the
 output for other machines and all sound on the right; it starts only with a tap on ochre, says so
 on every screen, and is off again after a restart.
@@ -288,6 +289,15 @@ The input is heard only while a key is held, because a microphone near loudspeak
 headphones on, the gray encoder of the input screen (SHIFT then SAMPLE) makes the input processor
 heard always. If the display says the input sends nothing or only silence, allow the app (or the
 terminal it was started from) to use the microphone in the system's privacy settings.
+
+**The keys play nothing.** If the display says KEYS PLAY NO SOUND HERE, the panel is a MIDI
+controller: press T2 or BACK. It is never one after a restart.
+
+**Playing other instruments.** Choose the MIDI output on the device list (T3 of the system
+screen) or in Settings. Notes and sequences then go to it on channel 1 unless another is set,
+and in beat match it also gets clock, start, stop and song position. Filters there keep clock,
+notes or the rest from going in, out or either way. A Bluetooth device is paired in the system
+first (on macOS in Audio MIDI Setup) and then listed as any other.
 
 **The MIDI keyboard is silent.** Choose it in MENU, then Settings. The chosen keyboard is
 followed when it is unplugged and plugged in again, even at another port, and a newly chosen

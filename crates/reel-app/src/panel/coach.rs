@@ -8,9 +8,14 @@ use super::types::{Chooser, Hue, Overlay};
 /// What a SHIFT just tapped does on the screen shown: a turn uses it up on the tape, the tempo
 /// and the mixer's middle pages, and leaves it on everywhere else.
 pub fn shift_status(m: &Model) -> &'static str {
-    let turns_keep_it = m.seq.screen
-        || m.mode.has_sounds() && !m.tempo.screen && m.sampling.is_none()
-        || m.mode == super::types::Mode::Mixer && !m.tempo.screen && matches!(m.page(), 0 | 3);
+    let turns_keep_it = match super::com::shown(m) {
+        Some(_) => super::com::controlling(m),
+        None => {
+            m.seq.screen
+                || m.mode.has_sounds() && !m.tempo.screen && m.sampling.is_none()
+                || m.mode == super::types::Mode::Mixer && !m.tempo.screen && matches!(m.page(), 0 | 3)
+        }
+    };
     if turns_keep_it && m.overlay.is_none() {
         "SHIFT stays on while you turn: tap it again to end it"
     } else {
@@ -31,6 +36,9 @@ pub fn line(m: &Model) -> String {
     }
     if let Some(o) = m.overlay {
         return overlay(m, o);
+    }
+    if let Some(line) = super::com::coach(m) {
+        return line;
     }
     if let Some(line) = super::sampling::coach(m) {
         return line;
@@ -187,6 +195,7 @@ fn overlay(m: &Model, o: Overlay) -> String {
                 | Row::KeyVelocity
                 | Row::TouchVelocity
                 | Row::Takeover
+                | Row::Item(_)
                 | Row::Ease(_) => {
                     format!("Left and Right, or a tap, change {}", r.label.to_lowercase())
                 }

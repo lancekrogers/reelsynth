@@ -252,7 +252,11 @@ pub fn sound_key_confirms(m: &mut Model, i: usize) -> bool {
 
 /// Another screen is over the sound's own, so the encoders are not its values.
 fn covered(m: &Model) -> bool {
-    m.tempo.screen || m.intake.screen || m.sampling.is_some() || m.seq.screen && !m.seq.entering
+    super::com::shown(m).is_some()
+        || m.tempo.screen
+        || m.intake.screen
+        || m.sampling.is_some()
+        || m.seq.screen && !m.seq.entering
 }
 
 /// Pressing an encoder confirms a chooser or uses the highlighted row of a list; on an engine's
@@ -262,7 +266,7 @@ pub fn encoder_press(m: &mut Model, i: usize, shift: bool) {
     let covered = covered(m);
     if m.overlay.is_some() {
         row(m, RowAction::Activate);
-    } else if super::tempo::tap_encoder(m, i) {
+    } else if super::com::tap(m, i) || super::tempo::tap_encoder(m, i) {
     } else if i == 1 && m.mode == super::types::Mode::Tape {
         super::tape_keys::zoom(m);
     } else if super::sequencer::tap(m, i) || !covered && super::sampler::tap(m, i, shift) {
@@ -494,7 +498,7 @@ pub fn save_sound(m: &mut Model, i: usize) {
 pub(super) fn back(m: &mut Model) {
     if m.help {
         m.help = false;
-    } else if m.overlay.is_none() && (super::sequencer::back(m) || super::intake::back(m)) {
+    } else if m.overlay.is_none() && (super::com::back(m) || super::sequencer::back(m) || super::intake::back(m)) {
     } else if m.overlay.is_none() && m.mixer.path {
         m.mixer.path = false;
         m.status = "Sound path closed".into();

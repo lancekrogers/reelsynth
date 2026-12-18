@@ -1,7 +1,7 @@
 //! What leaves for a MIDI output: notes let go on the channel they were started on, a clock
 //! compared with a count in whole numbers, and where it starts, stops and goes on.
 
-use reel_audio::{MidiEvent, NullBackend, Parser, Senders};
+use reel_audio::{MidiEvent, NullBackend, Parser, Senders, Sounding};
 use reel_core::midi_out::{CLOCK, CONTINUE, MidiCmd, MidiOut, MidiSend, Origin, POSITION, START, STOP, wire};
 use reel_core::seq::{Phrase, SeqCmd, SeqKind};
 use reel_core::{Command, Machine, Sounds};
@@ -180,7 +180,7 @@ fn with_no_port_nothing_is_kept_for_the_next_one() {
     r.off(60);
     r.on(62);
     r.send(Command::Midi(MidiCmd::Port(true)));
-    assert!(r.after(64).is_empty());
+    assert_eq!(r.after(64), vec![[0x80, 60, 0]], "only the release of the note sent before");
     r.on(64);
     assert_eq!(r.after(64), vec![[0x90, 64, 127]]);
 }
@@ -437,4 +437,17 @@ fn detune_moves_a_pitched_sound_by_cents_and_notes() {
     assert_eq!(pitch(3.0, 60), pitch(0.0, 63));
     let cents = 1_200.0 * (pitch(0.5, 72) / pitch(0.0, 72)).log2();
     assert!((cents - 50.0).abs() < 4.0, "{cents}");
+}
+
+#[test]
+fn a_port_that_closes_is_first_told_to_end_what_it_was_sent() {
+    let close = |sent: &[Message]| {
+        let (mut s, mut out) = (Sounding::default(), Vec::new());
+        sent.iter().for_each(|m| s.sent(m));
+        s.close(|m| out.push(m));
+        out
+    };
+    assert_eq!(close(&[]), vec![[0xB0, 123, 0]]);
+    let held = [[0x92, 60, 90], [0x92, 64, 90], [0x82, 60, 0], [0x95, 100, 1], [START, 0, 0], [CLOCK, 0, 0]];
+    assert_eq!(close(&held), vec![[STOP, 0, 0], [0x82, 64, 0], [0x85, 100, 0], [0xB2, 123, 0], [0xB5, 123, 0]]);
 }

@@ -177,8 +177,10 @@ impl MidiOut {
         match c {
             MidiCmd::Port(on) => {
                 if !on {
-                    for n in &mut self.notes {
-                        *n = if matches!(n, Note::On(_)) { Note::Gone } else { Note::Idle };
+                    // Another port may be reading the ring already, with one of these started.
+                    self.release(Note::Gone);
+                    for n in self.notes.iter_mut().filter(|n| matches!(n, Note::Owed(_))) {
+                        *n = Note::Gone;
                     }
                     self.owed = 0;
                     self.clock.joined = false;

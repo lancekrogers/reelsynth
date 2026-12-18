@@ -71,6 +71,8 @@ pub struct View {
     pub wave: Option<super::wave::WaveView>,
     /// The key whose sound is edited, where every key has one, and its name.
     pub key: Option<(usize, String)>,
+    /// The system settings, controller or devices on screen.
+    pub com: Option<super::com::ComView>,
     pub seq: Option<super::sequencer::SeqView>,
     pub tempo: Option<super::tempo::TempoView>,
     /// Click sync splits the output, and this screen is not the one that ends it.
@@ -97,7 +99,8 @@ impl View {
         let shift = m.shift();
         let page = m.page();
         let s = m.sound().clone();
-        let screen = super::sampling::encoders(m)
+        let screen = super::com::encoders(m, shift)
+            .or_else(|| super::sampling::encoders(m))
             .or_else(|| super::intake::encoders(m))
             .or_else(|| super::tempo::encoders(m))
             .or_else(|| super::sequencer::encoders(m, shift))
@@ -115,6 +118,7 @@ impl View {
         });
         let sounds = m.mode.has_sounds();
         let s_keyed = s.engine.keyed();
+        let com = super::com::view(m);
         View {
             volume: m.mixer.mix.volume / reel_dsp::mix::MAX_LEVEL,
             tape_combo: m.tape.combo,
@@ -125,7 +129,8 @@ impl View {
             status: m.status.clone(),
             title: if m.sampling.is_some() && m.overlay.is_none() {
                 format!("Sampling into the {}", super::params::engine_label(s.engine).to_lowercase())
-            } else if let Some(t) = super::intake::title(m)
+            } else if let Some(t) = super::com::title(m)
+                .or_else(|| super::intake::title(m))
                 .or_else(|| super::tempo::title(m))
                 .or_else(|| super::sequencer::title(m))
                 .or_else(|| super::mixer::title(m))
@@ -143,7 +148,7 @@ impl View {
             ),
             mode: m.mode,
             page,
-            page_names: super::intake::pages(m),
+            page_names: if com.is_some() { super::com::PAGES } else { super::intake::pages(m) },
             help: m.help.then(|| encoders.clone().map(|e| e.help)),
             encoders,
             shift: if m.shift_held {
@@ -181,7 +186,7 @@ impl View {
             lights: tape_lights(m),
             oct_labels: if let Some(l) = super::tempo::arrow_labels(m).or_else(|| super::sequencer::arrow_labels(m)) {
                 l
-            } else if m.mode == Mode::Tape {
+            } else if m.mode == Mode::Tape && !super::com::controlling(m) {
                 ["<< REW".into(), "FWD >>".into()]
             } else {
                 ["OCT -".into(), "OCT +".into()]
@@ -190,6 +195,7 @@ impl View {
             naming: m.naming.clone(),
             wave: super::wave::of(m),
             key: (sounds && s_keyed).then(|| (m.slice, super::sampler::key_name(m, m.slice))),
+            com,
             seq: super::sequencer::view(m),
             tempo: super::tempo::view(m),
             split: m.tempo.click() && !m.tempo.screen,
@@ -222,7 +228,8 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
     let t = &m.tape;
     let l = &t.live;
     let on = |b: bool| if b { Light::Lit } else { Light::Off };
-    let mut v = vec![
+    let mut v = super::com::lights(m);
+    v.extend([
         (
             Control::Rec,
             if l.recording.is_some() {
@@ -235,7 +242,7 @@ fn tape_lights(m: &Model) -> Vec<(Control, Light)> {
         ),
         (Control::Play, on(l.rolling())),
         (Control::Stop, if t.stop_latched { Light::Armed } else { Light::Off }),
-    ];
+    ]);
     let tape_mode = m.mode == Mode::Tape;
     for c in [Control::Lift, Control::Drop, Control::Split] {
         v.push((c, if tape_mode || m.mode.has_sounds() && c != Control::Split { Light::Off } else { Light::Dim }));

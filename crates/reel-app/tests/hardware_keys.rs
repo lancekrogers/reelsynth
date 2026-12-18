@@ -96,11 +96,18 @@ fn a_mixdown_is_made_before_the_volume() {
 }
 
 #[test]
-fn shift_and_the_output_key_open_settings() {
+fn shift_and_the_output_key_lead_to_the_settings_and_the_controller() {
     let mut g = Glue::new("hw-output");
     g.press(Control::Shift);
     g.press(Control::Output);
+    assert!(g.shows("controller") || g.shows("control"), "{}", g.status());
+    g.press(Control::T(0));
+    g.app.panel.model.act(reel_app::panel::Action::Turn { encoder: 0, steps: 9 });
+    common::press(&mut g.app.panel.model, Control::Encoder(3));
+    g.frame(vec![]);
     assert!(g.shows("Sound output"), "{}", g.status());
+    g.tap_key(Key::Escape);
+    g.tap_key(Key::Escape);
     g.tap_key(Key::Escape);
     g.tap_key(Key::Backslash);
     assert!(g.app.panel.model.overlay.is_some(), "\\ is the output key: {}", g.status());

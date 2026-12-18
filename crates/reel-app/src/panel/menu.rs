@@ -25,6 +25,7 @@ pub enum Cmd {
     Randomise,
     Help,
     Settings,
+    Com(super::com::Page),
     TapeErase,
     SoundPath,
     Tape(Control),
@@ -108,6 +109,9 @@ impl Cmd {
             Cmd::Randomise,
             Cmd::Help,
             Cmd::Settings,
+            Cmd::Com(super::com::Page::System),
+            Cmd::Com(super::com::Page::Control),
+            Cmd::Com(super::com::Page::Devices),
             Cmd::TapeErase,
             Cmd::SoundPath,
             Cmd::RecStill,
@@ -154,10 +158,10 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     let head = |out: &mut Vec<(Cmd, ListRow)>, t: &str| out.push((Cmd::Help, ListRow::heading(t)));
     let sounds = m.mode.has_sounds();
     let output_key = m.skin() != super::types::Skin::Studio;
-    let (settings_key, mixdowns_key) = if output_key {
-        ("SHIFT then the output key, or Shift+\\", "the output key, or \\")
-    } else {
-        ("MENU only", "MENU only")
+    let mixdowns_key = if output_key { "the output key, or \\" } else { "MENU only" };
+    let settings_key = "MENU only";
+    let com_key = |t: usize| {
+        if output_key { format!("SHIFT, the output key, T{t}") } else { format!("Shift+\\ then T{t}") }
     };
     let done = super::learn::done(m).len();
     let learn = format!("Lessons: play, record, edit, mix ({done} of {} done)", super::learn::LESSONS.len());
@@ -264,6 +268,15 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
         out.push((Cmd::OctaveDown, row("Keyboard an octave down", "OCT -, or Z or Left")));
         out.push((Cmd::OctaveUp, row("Keyboard an octave up", "OCT +, or X or Right")));
     }
+    head(&mut out, "MIDI and system");
+    let com = [
+        (super::com::Page::System, "System: keyboard, MIDI, the MIDI monitor"),
+        (super::com::Page::Control, "Play other instruments over MIDI (controller)"),
+        (super::com::Page::Devices, "MIDI devices: which play here, which are played"),
+    ];
+    for (i, (page, label)) in com.into_iter().enumerate() {
+        out.push((Cmd::Com(page), row(label, &com_key(i + 1))));
+    }
     head(&mut out, "Modes");
     for (k, mode) in Mode::ALL.into_iter().enumerate() {
         let what = format!("{} mode", mode.label());
@@ -313,6 +326,9 @@ fn row(label: &str, detail: &str) -> ListRow {
 /// Does what a MENU entry says, by the same presses a hand would make.
 pub fn run(m: &mut Model, cmd: Cmd) {
     m.overlay = None;
+    if !matches!(cmd, Cmd::Settings | Cmd::Help | Cmd::ShiftLatch) {
+        m.com.on.page = None;
+    }
     let arrows = [Cmd::OctaveDown, Cmd::OctaveUp, Cmd::Rewind, Cmd::Forward, Cmd::MoveLoop];
     if arrows.contains(&cmd) || matches!(cmd, Cmd::MarkerBack | Cmd::MarkerOn) {
         m.tempo.screen = false;
@@ -376,6 +392,7 @@ pub fn run(m: &mut Model, cmd: Cmd) {
         Cmd::Input => super::intake::open_screen(m),
         Cmd::Help => press(m, Control::Help),
         Cmd::Settings => super::settings_page::open(m),
+        Cmd::Com(page) => super::com::open(m, page),
         Cmd::Learn => super::learn::nav(m, super::learn::Nav::List),
         Cmd::TapeErase => super::tape_keys::erase_prompt(m),
         Cmd::SoundPath => shifted(m, Control::Mode(Mode::Mixer)),

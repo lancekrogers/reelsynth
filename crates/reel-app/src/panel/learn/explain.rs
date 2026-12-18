@@ -134,6 +134,6 @@ fn shifted(c: Control, mode: Mode) -> &'static str {
         }
         Control::Tempo => "the same as without SHIFT",
         Control::Seq => "the sequencer list: choose which one plays",
-        Control::Output => "the settings: sound output, MIDI, input and more",
+        Control::Output => "system settings, this panel as a MIDI controller, and the MIDI devices",
     }
 }
