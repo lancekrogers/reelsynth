@@ -86,34 +86,50 @@ fn every_done_row_names_tests_that_exist() {
     assert!(missing.is_empty(), "proofs that are not tests:\n{}", missing.join("\n"));
 }
 
-#[test]
-fn the_counts_tables_match_the_rows() {
+/// Each table row of PARITY.md as (id, status, notes).
+fn rows(parity: &str) -> Vec<(String, String, String)> {
+    parity
+        .lines()
+        .filter(|l| l.starts_with("| "))
+        .map(|l| l.split('|').map(str::trim).collect::<Vec<_>>())
+        .filter(|c| c.len() >= 6 && c[1] != "Id" && !c[1].starts_with("---"))
+        .map(|c| (c[1].to_string(), c[3].to_string(), c[5].to_string()))
+        .collect()
+}
+
+fn parity() -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let parity = std::fs::read_to_string(root.join("PARITY.md")).expect("PARITY.md");
-    let mut rows: std::collections::HashMap<String, usize> = Default::default();
-    let mut tables: Vec<(String, usize)> = Vec::new();
-    for line in parity.lines().filter(|l| l.starts_with("| ")) {
-        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-        if cells.len() == 4 {
-            let n = cells[2].trim_matches('*').parse::<usize>();
-            if let Ok(n) = n {
-                tables.push((cells[1].trim_matches('*').to_string(), n));
-            }
-        } else if cells.len() >= 6 && cells[1] != "Id" && !cells[1].starts_with("---") {
-            *rows.entry(cells[3].to_string()).or_default() += 1;
+    std::fs::read_to_string(root.join("PARITY.md")).expect("PARITY.md")
+}
+
+/// Every guide procedure the app does not do as written ends with the row it belongs to.
+#[test]
+fn every_open_guide_procedure_names_a_row_that_exists() {
+    let rows = rows(&parity());
+    let ids: HashSet<&str> = rows.iter().map(|r| r.0.as_str()).filter(|id| !id.starts_with('G')).collect();
+    let mut wrong = Vec::new();
+    for (id, status, note) in rows.iter().filter(|r| r.0.starts_with('G') && !["same", "done"].contains(&r.1.as_str()))
+    {
+        let named = note.strip_suffix(']').and_then(|n| n.rsplit_once('[')).map(|(_, r)| r);
+        if !named.is_some_and(|r| ids.contains(r)) {
+            wrong.push(format!("{id} ({status}): {note}"));
         }
     }
-    assert!(!tables.is_empty(), "the counts tables are read");
-    for (status, n) in &tables {
-        if status == "total" {
-            continue;
+    assert!(wrong.is_empty(), "open procedures without an existing row in brackets:\n{}", wrong.join("\n"));
+}
+
+/// The counts `just parity` prints: rows, then guide procedures, by status.
+#[test]
+fn parity_counts() {
+    let rows = rows(&parity());
+    for (what, guide) in [("rows", false), ("guide procedures", true)] {
+        let mut by: std::collections::BTreeMap<&str, usize> = Default::default();
+        for r in rows.iter().filter(|r| r.0.starts_with('G') == guide) {
+            *by.entry(r.1.as_str()).or_default() += 1;
         }
-        assert_eq!(rows.get(status).copied().unwrap_or(0), *n, "PARITY.md counts {n} rows {status}");
-    }
-    let totals: Vec<usize> = tables.iter().filter(|t| t.0 == "total").map(|t| t.1).collect();
-    let groups = [["done", "later", "out", ""], ["same", "differs", "not built", "unconfirmed"]];
-    for (total, group) in totals.iter().zip(groups) {
-        let sum: usize = group.iter().map(|s| rows.get(*s).copied().unwrap_or(0)).sum();
-        assert_eq!(sum, *total, "PARITY.md's total for {group:?}");
+        let total: usize = by.values().sum();
+        assert!(total > 100, "only {total} {what} read; is the table format still the one parsed here?");
+        let list: Vec<String> = by.iter().map(|(s, n)| format!("{s} {n}")).collect();
+        println!("{what}: {} (total {total})", list.join(", "));
     }
 }
