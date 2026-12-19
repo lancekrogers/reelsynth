@@ -209,15 +209,24 @@ impl Walk {
         self.texts.iter().any(|t| t.text.contains(hint))
     }
 
+    /// Takes the window to `size` with a list scrolled by hand to `scroll`, as a resize brings the
+    /// highlighted row back.
+    fn resize(&mut self, size: [f32; 2], scroll: f32) {
+        if scroll != 0.0 || self.p.input.list_scroll != 0.0 {
+            let _ = render::render(size, 1.0, &[], |ui| self.p.show(ui));
+            self.p.input.list_scroll = scroll;
+        }
+    }
+
     fn pictures(&mut self, name: &str) {
         let scroll = self.p.input.list_scroll;
         for (size_name, size) in SIZES {
+            self.resize(size, scroll);
             let (texts, _) =
                 shot(&mut self.p, size, vec![], self.dir.as_deref(), &format!("{:02}-{name}-{size_name}", self.n));
             assert_fits(&texts, &format!("step {} {name} at {size_name}", self.n));
         }
-        shot(&mut self.p, WALK_SIZE, vec![], None, "");
-        self.p.input.list_scroll = scroll;
+        self.resize(WALK_SIZE, scroll);
         let (texts, layout) = shot(&mut self.p, WALK_SIZE, vec![], None, "");
         self.texts = texts;
         self.layout = layout;
