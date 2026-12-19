@@ -24,6 +24,8 @@ pub struct ListRow {
     pub choice: bool,
     /// A heading that may need up to three lines, such as a file's full path.
     pub tall: bool,
+    /// A heading that only says what the rows are; a low sheet leaves it out.
+    pub spare: bool,
 }
 
 impl ListRow {

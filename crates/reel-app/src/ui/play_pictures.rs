@@ -2,7 +2,7 @@
 //! the drawn line and the container with its bouncing notes. Each part takes the colour of the
 //! encoder that changes it.
 
-use super::key_pictures::{fitted, frame, note_name};
+use super::key_pictures::{fitted, frame, hint, note_name};
 use super::paint::{DIM, KEY, TEXT, hue};
 use crate::panel::{Hue, SeqView};
 use egui::{Align2, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
@@ -44,10 +44,7 @@ pub fn pairs(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
                 one_loop(p, strip, l, (&note_name(*k), at, cursor, pairs.swing), unit);
             }
             None => {
-                let text = "a second white key plays here";
-                if let Some(font) = fitted(text, unit * 0.9, strip.width() * 0.9) {
-                    p.text(strip.center(), Align2::CENTER_CENTER, text, font, DIM);
-                }
+                hint(p, strip, "a second white key plays here", unit * 0.9);
             }
         }
     }
@@ -143,11 +140,7 @@ pub fn line(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     p.line_segment([c - vec2(0.0, arm), c + vec2(0.0, arm)], Stroke::new(1.5, hue(Hue::Violet)));
     p.line_segment([c - vec2(arm, 0.0), c + vec2(arm, 0.0)], Stroke::new(1.5, hue(Hue::Orange)));
     if d.points.is_empty() && !d.can_bring_back() {
-        let text = "Turn the first two encoders to draw";
-        if let Some(font) = fitted(text, unit, page.width() * 0.9) {
-            let at = pos2(page.center().x, page.top() + page.height() * 0.22);
-            p.text(at, Align2::CENTER_CENTER, text, font, DIM);
-        }
+        hint(p, page.shrink2(vec2(unit, 0.0)), "Turn the first two encoders to draw", unit);
     }
 }
 
@@ -227,10 +220,8 @@ pub fn bounce(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
             p.text(at, Align2::LEFT_CENTER, note_name(*note), font, DIM);
         }
     }
-    if s.balls.is_empty()
-        && let Some(font) = fitted("press keys", unit * 0.9, size * 1.2)
-    {
-        p.text(c, Align2::CENTER_CENTER, "press keys", font, DIM);
+    if s.balls.is_empty() {
+        hint(p, Rect::from_center_size(c, vec2(size * 1.3, size)), "press keys", unit * 0.9);
     }
     let side = Rect::from_min_max(r.min, pos2(c.x - size - 8.0, r.bottom()));
     pull(p, side.center(), side.height() * 0.8, t.weight as f32 / 100.0, unit);

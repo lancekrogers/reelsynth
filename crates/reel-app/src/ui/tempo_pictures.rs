@@ -1,16 +1,14 @@
 //! The tempo screen's picture: the tempo, its link to the tape's speed, the beat, and the two
 //! sides of the output while click sync splits it.
 
-use super::paint::{ARMED, DIM, KEY, SCREEN, TEXT, hue};
+use super::paint::{ARMED, DIM, KEY, MIN_SIZE, SCREEN, TEXT, hue};
 use crate::panel::{Hue, Link, TempoView};
 use egui::{Align2, Color32, CornerRadius, FontId, Painter, Rect, Stroke, StrokeKind, pos2, vec2};
 
-/// The smallest a word is drawn; one that still does not fit is left out.
-const SMALLEST: f32 = 7.0;
-
-/// Draws `text` on one line inside `r`, smaller if it must be, and returns what it covers.
+/// Draws `text` on one line inside `r`, smaller if it must be, and returns what it covers;
+/// text that does not fit at `MIN_SIZE` is left out.
 fn word(p: &Painter, r: Rect, text: &str, size: f32, c: Color32, align: Align2) -> Rect {
-    let mut s = size.max(SMALLEST);
+    let mut s = size.max(MIN_SIZE);
     loop {
         let g = p.layout_no_wrap(text.to_string(), FontId::proportional(s), c);
         if g.size().x <= r.width() && g.size().y <= r.height() + 1.0 {
@@ -18,10 +16,10 @@ fn word(p: &Painter, r: Rect, text: &str, size: f32, c: Color32, align: Align2) 
             p.galley(at.min, g, c);
             return at;
         }
-        if s <= SMALLEST {
+        if s <= MIN_SIZE {
             return Rect::from_min_size(r.min, vec2(0.0, 0.0));
         }
-        s = (s - 0.5).max(SMALLEST);
+        s = (s - 0.5).max(MIN_SIZE);
     }
 }
 
@@ -34,10 +32,22 @@ fn rows(r: Rect, shares: [f32; 3]) -> [Rect; 3] {
     })
 }
 
+fn low(r: Rect) -> bool {
+    r.height() < 7.0 * MIN_SIZE
+}
+
 pub fn draw(p: &Painter, r: Rect, t: &TempoView, unit: f32) {
     let r = r.shrink(4.0);
-    let [top, middle, bottom] =
-        rows(r, if t.split.is_some() || t.offer { [0.3, 0.18, 0.52] } else { [0.42, 0.2, 0.38] });
+    // A low display gives the rows of words the height they need before the number's.
+    let [top, middle, bottom] = rows(
+        r,
+        match (t.split.is_some() || t.offer, low(r)) {
+            (true, false) => [0.3, 0.18, 0.52],
+            (false, false) => [0.42, 0.2, 0.38],
+            (true, true) => [0.26, 0.23, 0.51],
+            (false, true) => [0.36, 0.23, 0.41],
+        },
+    );
     word(
         p,
         top,
@@ -84,7 +94,7 @@ fn link(p: &Painter, r: Rect, t: &TempoView, unit: f32) {
 }
 
 fn beat(p: &Painter, r: Rect, t: &TempoView, unit: f32) {
-    let [lights, words, _] = rows(r, [0.48, 0.52, 0.0]);
+    let [lights, words, _] = rows(r, if r.height() < 3.0 * MIN_SIZE { [0.42, 0.58, 0.0] } else { [0.48, 0.52, 0.0] });
     let rad = (lights.height() * 0.4).min(r.width() / 18.0);
     for i in 0..4u64 {
         let c = pos2(r.left() + r.width() * (0.2 + 0.2 * i as f32), lights.center().y);
@@ -112,14 +122,15 @@ fn sides(p: &Painter, r: Rect, t: &TempoView, unit: f32) {
     }
     let words =
         [("LEFT", t.split.map_or("loud pulse".into(), |s| format!("pulse {s}"))), ("RIGHT", "all sound".into())];
+    let inside = |b: Rect| b.shrink2(vec2(4.0, if b.height() < 4.0 * MIN_SIZE { 1.0 } else { 4.0 }));
     for (b, (side, what)) in boxes.into_iter().zip(words) {
-        let [name, carries, _] = rows(b.shrink(4.0), [0.5, 0.5, 0.0]);
+        let [name, carries, _] = rows(inside(b), [0.5, 0.5, 0.0]);
         word(p, name, side, unit * 0.95, TEXT, Align2::CENTER_CENTER);
         word(p, carries, &what, unit * 0.85, if on { lead } else { DIM }, Align2::CENTER_CENTER);
     }
     let Some(note) = t.split else { return };
     let n = if note == "1/16" { 4 } else { 2 };
-    let name = rows(boxes[0].shrink(4.0), [0.5, 0.5, 0.0])[0];
+    let name = rows(inside(boxes[0]), [0.5, 0.5, 0.0])[0];
     for k in 0..n {
         let edge = (k as f32 + 0.5) / n as f32 * name.width() * 0.22;
         for x in [name.left() + edge, name.right() - edge] {

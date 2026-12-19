@@ -2,9 +2,11 @@
 //! keyboard the note latch keeps keys on. Each part takes the colour of the encoder that
 //! changes it.
 
-use super::paint::{DIM, KEY, TEXT, hue};
+use super::paint::{DIM, KEY, MIN_SIZE, TEXT, hue};
 use crate::panel::{Hue, SeqView};
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
+use egui::{
+    Align, Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, text::LayoutJob, vec2,
+};
 use reel_core::seq::{ARP_MAX, ArpOrder, Gaps, PULSES_PER_STEP, arp_notes};
 
 /// Arpeggiator steps drawn at most.
@@ -14,10 +16,35 @@ pub(super) fn note_name(n: u8) -> String {
     crate::panel::note_name(n as i32)
 }
 
+/// The smallest a note's name is drawn inside its own step or bar.
+const NOTE_SIZE: f32 = 6.0;
+
+fn at_least(least: f32, text: &str, size: f32, width: f32) -> Option<FontId> {
+    let s = size.max(least).min(width / (text.chars().count().max(1) as f32 * 0.55));
+    (s >= least).then(|| FontId::proportional(s))
+}
+
 /// A font for `text` no wider than `width`, at most `size`; `None` when it would be unreadable.
 pub(super) fn fitted(text: &str, size: f32, width: f32) -> Option<FontId> {
-    let s = size.min(width / (text.chars().count().max(1) as f32 * 0.55));
-    (s >= 6.0).then(|| FontId::proportional(s))
+    at_least(MIN_SIZE, text, size, width)
+}
+
+/// What to do next, in the middle of `r` on as many lines as it takes, or nothing where those do
+/// not fit.
+pub(super) fn hint(p: &Painter, r: Rect, text: &str, size: f32) {
+    let mut s = size.max(MIN_SIZE);
+    let g = loop {
+        let mut job = LayoutJob::simple(text.into(), FontId::proportional(s), DIM, r.width());
+        job.halign = Align::Center;
+        let g = p.layout_job(job);
+        if g.size().y <= r.height() || s <= MIN_SIZE {
+            break g;
+        }
+        s = (s - 1.0).max(MIN_SIZE);
+    };
+    if g.rows.len() == 1 || g.size().y <= r.height() {
+        p.galley(r.center() - vec2(0.0, g.size().y / 2.0), g, DIM);
+    }
 }
 
 /// The picture split into a strip of text along the top, when there is height for it, the
@@ -107,10 +134,7 @@ pub fn arpeggiator(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     let body = frame(p, r, unit, a.hold, (a.trigger.name(), Hue::Green), right);
     let (cols, lit) = page(columns(s), s);
     if cols.is_empty() {
-        let text = "Hold a chord: its keys play one after another";
-        if let Some(font) = fitted(text, unit * 1.1, body.width()) {
-            p.text(body.center(), Align2::CENTER_CENTER, text, font, DIM);
-        }
+        hint(p, body, "Hold a chord: its keys play one after another", unit * 1.1);
         return;
     }
     let ticks = 5.0;
@@ -157,7 +181,7 @@ pub fn arpeggiator(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
             p.line_segment([bar.right_top(), bar.right_bottom()], Stroke::new(2.0, hue(Hue::Blue)));
             let text_col = if playing { super::paint::DARK_TEXT } else { TEXT };
             let name = note_name(*n);
-            if let Some(font) = fitted(&name, (unit * 0.7).min(h * 0.85), bar.width() - 5.0) {
+            if let Some(font) = at_least(NOTE_SIZE, &name, (unit * 0.7).min(h * 0.85), bar.width() - 5.0) {
                 p.text(pos2(bar.left() + 3.0, y), Align2::LEFT_CENTER, name, font, text_col);
             }
         }

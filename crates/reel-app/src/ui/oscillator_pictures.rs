@@ -1,7 +1,7 @@
 //! The screens of the stacked, shaped, pulse, spectral and bit-pattern engines, drawn with the
 //! engines' own functions so that each shows what is heard.
 
-use super::paint::{DIM, TEXT, hue};
+use super::paint::{DIM, MIN_SIZE, TEXT, hue};
 use super::pictures::{dashed, line};
 use crate::panel::Hue;
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, pos2, vec2};
@@ -62,7 +62,7 @@ pub(super) fn stack(p: &Painter, r: Rect, params: &Params, t: f32, unit: f32) {
     let r = r.shrink2(vec2(10.0, 4.0));
     let n = stack_waves(params[0]);
     let (spread, wander, entry) = (stack_spread(params[2]), stack_wander(params[3]), stack_entry(params[1]));
-    let font = FontId::proportional((unit * 0.75).clamp(7.0, 12.0));
+    let font = FontId::proportional((unit * 0.75).clamp(MIN_SIZE, 12.0));
     let times = Rect::from_min_max(pos2(r.left(), r.bottom() - 8.0), r.max);
     let plot = Rect::from_min_max(pos2(r.left(), r.top() + 6.0), pos2(r.right(), times.top() - 10.0));
     let x = |cents: f64| plot.center().x + (cents / 100.0) as f32 * plot.width() * 0.86;
@@ -118,14 +118,15 @@ pub(super) fn shaper(p: &Painter, r: Rect, params: &Params, t: f32, unit: f32) {
     line(p, curve(plot.shrink(2.0), 160, bend), if bits.is_some() { 1.0 } else { 2.0 }, hue(Hue::Blue));
 
     let (ladder, rest) = right.split_top_bottom_at_fraction(0.2);
-    let font = FontId::proportional((unit * 0.7).clamp(7.0, 11.0).min(ladder.height()));
+    let font = FontId::proportional((unit * 0.7).clamp(MIN_SIZE, 11.0));
     let chosen = octave(params[1]);
     for (i, o) in OCTAVES.iter().enumerate() {
         let x = ladder.left() + ladder.width() * (i as f32 + 0.5) / OCTAVES.len() as f32;
         let at = pos2(x, ladder.center().y);
         let lit = *o == chosen;
         if lit {
-            let cell = Rect::from_center_size(at, vec2(ladder.width() / OCTAVES.len() as f32 - 3.0, ladder.height()));
+            let size = vec2(ladder.width() / OCTAVES.len() as f32 - 3.0, ladder.height().max(font.size * 1.3));
+            let cell = Rect::from_center_size(at, size);
             p.rect_stroke(cell, 2.0, Stroke::new(1.5, hue(Hue::Green)), egui::StrokeKind::Inside);
         }
         let label = if *o > 0 { format!("+{o}") } else { o.to_string() };

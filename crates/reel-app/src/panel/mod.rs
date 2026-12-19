@@ -30,6 +30,7 @@ pub mod onto_tape;
 mod oscillators;
 pub mod outs;
 mod params;
+pub mod path;
 pub mod record;
 mod sampler;
 mod sampling;

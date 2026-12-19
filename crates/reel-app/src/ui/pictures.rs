@@ -205,7 +205,7 @@ fn phase(p: &Painter, r: Rect, params: &[f32; 4], t: f32) {
 /// A panel's frame: its name at the top, an axis along the bottom and up the left with arrow
 /// heads, and the name of what the orange or ochre encoder sets under it; returns the plot area.
 fn panel(p: &Painter, r: Rect, title: &str, under: &str, under_col: Color32) -> Rect {
-    let font = egui::FontId::proportional((r.height() * 0.11).clamp(7.0, 12.0));
+    let font = egui::FontId::proportional((r.height() * 0.11).clamp(super::paint::MIN_SIZE, 12.0));
     let h = font.size * 1.3;
     p.text(r.left_top(), egui::Align2::LEFT_TOP, title, font.clone(), DIM);
     p.text(pos2(r.center().x, r.bottom()), egui::Align2::CENTER_BOTTOM, under, font, under_col);

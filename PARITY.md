@@ -5,9 +5,10 @@ One row per behaviour of the hardware model this instrument follows (the newer m
 Status:
 
 - `done`: built and proven by the test or measurement named in the proof column.
-- `later`: not built in the first version; the note says why, and what of it is built.
-- `out`: no equivalent on a computer, or outside an instrument app; the note says why.
+- `same`: in the guide's table, done as the guide says, and proven the same way.
 - `differs`: done another way than the hardware; the note says how.
+- `unconfirmed`: in the guide's table, the guide leaves it unclear; the note says what the app does.
+- `out`: no equivalent on a computer, or outside an instrument app; the note says why.
 
 Where the hardware's behaviour is not known, the note gives the choice made (see the decisions). Proofs are test function names in `crates/*/tests`; the test `every_done_row_names_tests_that_exist` checks that each one exists.
 
@@ -21,7 +22,7 @@ here, so changes to the rows never collide over them.
 Every procedure in the hardware's official field guide for the newer model, chapter by chapter, in function
 words: the presses and what the guide says happens. **same** means the app does what the guide
 says and a test drives those presses through the window in the hardware layout; **differs** says
-how and why; **not built** names what is missing; **unconfirmed** marks presses the guide leaves
+how and why; **unconfirmed** marks presses the guide leaves
 unclear, with what the app does; **out** marks presses that need a part a computer lacks (battery,
 radio, power switch, USB modes, bootloader, tilt sensor). Every open procedure ends with the row
 it belongs to in brackets. Page numbers are the guide's.
@@ -79,7 +80,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | G49 | Synth p.20: hold SHIFT (sampler main view) → shows play direction, tuning, loop fade, gain and whole stereo waveform | same | `basics_each_built_engine_names_and_turns_its_encoders_as_in_the_guide` |  |
 | G50 | Synth p.20: tap any encoder (sampler) → zoomed view around that point for exact zero positions; tap again to exit | same | `sample_a_sound_and_play_it_on_keys` |  |
 | G51 | Sampling and input p.21: synth key with sampler engine, then input key → recording standby screen with microphone as input | same | `sample_a_sound_and_play_it_on_keys` | The computer's chosen input in place of the microphone |
-| G52 | Sampling and input p.21: gray / orange encoder (standby) → set threshold and gain | differs |  | The input screen sets gain; there is no threshold [A5] |
+| G52 | Sampling and input p.21: gray / orange encoder (standby) → set threshold and gain | differs | `sampling_says_why_a_take_is_empty` | The sampling screen has both, one encoder further left: ochre is the threshold and gray the gain; orange shows the longest take [A5] |
 | G53 | Sampling and input p.21: hold any keyboard key and speak into mic → records a sample; recording banner with seconds scale 0-6 (unclear limit) | same | `sample_a_sound_and_play_it_on_keys` |  |
 | G54 | Sampling and input p.21: release key, then play keyboard → sample plays across the keyboard | same | `sample_a_sound_and_play_it_on_keys` |  |
 | G55 | Sampling and input p.21: encoders after sampling → trim start and end points | same | `sample_a_sound_and_play_it_on_keys` |  |
@@ -138,7 +139,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | G108 | Tape p.40: DROP → place the last lifted take stored in memory | same | `tape_lift_drop_split_and_their_shift_presses` |  |
 | G109 | Tape p.40: SPLIT → split a take | same | `tape_lift_drop_split_and_their_shift_presses` |  |
 | G110 | Tape p.40: tape key + left arrow (unclear: may be SHIFT) → undo | unconfirmed | `tape_key_and_the_arrows_undo_and_redo` | The picture leaves it unclear whether the tape key or SHIFT goes with the arrow; the tape key does here [T24] |
-| G111 | Tape p.40: tape key + right arrow (unclear: may be SHIFT) → redo | unconfirmed | `tape_key_and_the_arrows_undo_and_redo` | As above [T24] |
+| G111 | Tape p.40: tape key + right arrow (unclear: may be SHIFT) → redo | unconfirmed | `tape_key_and_the_arrows_undo_and_redo` | As for undo, the picture leaves unclear which key goes with the arrow; the tape key does here [T24] |
 | G112 | Tape p.40: key 1 → loop in: sets loop in point | same | `tape_keys_1_2_3_and_5_loop_and_reverse` |  |
 | G113 | Tape p.40: key 2 → loop out: sets loop out point | same | `tape_keys_1_2_3_and_5_loop_and_reverse` |  |
 | G114 | Tape p.40: key 3 → loop on/off toggle | same | `tape_keys_1_2_3_and_5_loop_and_reverse` |  |
@@ -157,16 +158,16 @@ it belongs to in brackets. Page numbers are the guide's.
 | G127 | Tape p.41: SHIFT + left / right arrow → jump between beat markers | differs | `tape_shift_and_stop_step_the_grid_and_shift_and_the_arrows_jump_on_it` | The same while the loop is off. While it is on they move the loop by its length instead, which the guide does not mention: unconfirmed; chosen [T28] |
 | G128 | Tape p.41: SHIFT + synth key / SHIFT + drum key → revert preset: discard changes to the active sound | same | `tape_shift_and_a_mode_key_reverts_the_sound` |  |
 | G129 | Tape p.42: SHIFT + tape key → tape browser: blue tape style, ochre tape (up to 8 tapes) | differs | `tape_shift_and_tape_open_the_tapes` | The tapes are a list: tap one to load it; New, Rename, Erase and the style are rows, not encoder taps [T38] |
-| G130 | Tape p.42: tap blue / ochre / gray / orange (tape browser) → rename / load / new / erase-delete tape | differs | `tape_shift_and_tape_open_the_tapes` | As above [T38] |
+| G130 | Tape p.42: tap blue / ochre / gray / orange (tape browser) → rename / load / new / erase-delete tape | differs | `tape_shift_and_tape_open_the_tapes` | These are rows of the list, not encoder taps: tap a tape to load it, and New, Rename and Erase below [T38] |
 | G131 | Tape p.42: tape style choice → studio 4-track, vintage 4-track (slowest speed), portable cassette 4-track, small magneto-optical disc; each 6 min, 4 stereo tracks | differs |  | Tape styles are named for their sound, not for machines; one length [T6] |
-| G132 | Mixer p.43: mixer key, then T1 → mixer: blue/ochre/gray/orange = track 1-4 level; tap = mute track | same | `basics_mixer_encoders_set_track_levels_and_shift_mutes` | A tap does not mute; SHIFT and T1-T4 do |
+| G132 | Mixer p.43: mixer key, then T1 → mixer: blue/ochre/gray/orange = track 1-4 level; tap = mute track | differs | `basics_mixer_encoders_set_track_levels_and_shift_mutes` | The levels are the same; a tap on an encoder does not mute, SHIFT and T1-T4 do [K2] |
 | G133 | Mixer p.43: SHIFT + mixer encoders → track 1-4 pan | same | `basics_shift_and_the_mixer_encoders_pan_the_tracks` |  |
 | G134 | Mixer p.43: SHIFT + T1-T4 (mixer) → mute the track | same | `basics_mixer_encoders_set_track_levels_and_shift_mutes` |  |
 | G135 | Mixer p.44: T2 (mixer) → 3-band EQ: blue low, ochre mid, gray high, orange EQ amount | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
-| G136 | Mixer p.44: tap blue / ochre / gray / orange (EQ) → toggle low / mid / high / whole EQ | differs |  | A tap does not switch an EQ band; the amount turns the whole EQ [K4] |
+| G136 | Mixer p.44: tap blue / ochre / gray / orange (EQ) → toggle low / mid / high / whole EQ | differs |  | A tap on an encoder does not switch a band: SHIFT and T1-T3 do, or MENU; the amount turned fully down takes the whole EQ out [K4] |
 | G137 | Mixer p.44: T3 (mixer) → master effect, same effects as synth/drum, on main mix | same | `basics_t1_to_t4_change_meaning_with_the_mode` |  |
 | G138 | Mixer p.45: T4 (mixer) → master out: blue left volume, ochre right volume, gray drive, orange release | same | `mixer_track_and_master_levels_change_what_is_heard` |  |
-| G139 | Mixer p.45: SHIFT + blue / ochre (master out) → stereo link left/right | differs |  | No stereo link [K6] |
+| G139 | Mixer p.45: SHIFT + blue / ochre (master out) → stereo link left/right | differs |  | SHIFT and blue moves both sides together; SHIFT and ochre does nothing. SHIFT and orange links the two sides of the drive [K6] |
 | G140 | Mixer p.46: SHIFT + mixer key → sound path overview; warning symbol where a critical level is zero | same | `basics_shift_and_the_mixer_key_show_the_sound_path` |  |
 | G141 | Sequencers p.47: sequencer key → toggle the selected sequencer on/off | same | `run_a_sequencer_and_record_it_to_tape` |  |
 | G142 | Sequencers p.47: SHIFT + sequencer key, blue encoder, tap blue or sequencer key → sequencer browser, select type, enable it | same | `run_a_sequencer_and_record_it_to_tape` |  |
@@ -239,7 +240,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | M7 | A tuner for an external sound | done | `the_tuner_reads_plain_tones_within_a_twentieth_of_a_cent`; `the_tuner_reads_rich_tones_and_ones_with_a_weak_fundamental`; `the_tuner_says_nothing_for_silence_noise_or_too_little_sound`; `the_tuner_names_the_note_and_how_far_off_it_is`; `tune_an_instrument_and_play_it_through_the_processor` | T2 on the input processor: the nearest key, how many cents off, the frequency and the level of the sound input, from B0 to B7. The guide names the key only; the rest is unconfirmed; chosen |
 | M8 | Revert a sound to its last saved version | done | `revert_restores_the_last_save_and_load`; `holding_a_sound_key_saves_and_revert_returns_to_the_save`; `play_a_sound_and_change_it` | SHIFT then SYNTH or DRUM, Shift+F5/F6, or the MENU |
 | M9 | Erase a track, confirmed first | done | `undo_then_redo_is_sample_identical`; `lift_drop_split_join_erase_undo_and_redo_from_the_panel` | MENU, then "Erase a track" asks which track; the erase can be undone here (the newer model has undo; accepted as ease). SHIFT then TAPE opens the tape browser, as on the hardware |
-| M10 | A signal path screen | done | `the_sound_path_names_every_level_at_zero`; `mix_four_tracks` | SHIFT then MIXER, or MENU 'Show the sound path' |
+| M10 | A signal path screen | done | `the_sound_path_names_every_level_at_zero`; `with_everything_at_zero_every_level_is_still_named_whole`; `mix_four_tracks` | SHIFT then MIXER, or MENU 'Show the sound path' |
 | M11 | Randomise the loaded sound | done | `randomise_stays_in_range_and_keeps_envelope_and_play`; `every_menu_task_runs_and_leaves_a_status` | A MENU row; the key the hardware uses for it is DROP here, which tape mode needs |
 | M12 | Change only the engine, keeping envelope, effect and modulator | done | `swapping_the_engine_keeps_envelope_effect_modulator_and_play`; `play_a_sound_and_change_it`; `drums_with_a_sound_per_key_ring_out_and_the_old_envelope_comes_back_after_them` | SHIFT then T1 opens the engine chooser. The drum synth takes an envelope that lets its hits ring; the old one comes back with another engine |
 | M13 | Load a whole sound into a slot | done | `the_sound_chooser_loads_a_whole_sound_into_the_key`; `save_and_load_round_trip_exactly` | SHIFT then a sound key lists the starting and saved sounds and the user's folders |
@@ -282,7 +283,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | E11 | Newer-model engine: waveform, modulation, resonant filter | done | `a4_plays_within_a_cent_of_440_hz`; `the_cutoff_cuts_twelve_db_an_octave_above_it_and_leaves_the_notes_below`; `resonance_lifts_the_harmonic_at_the_cutoff`; `modulation_spreads_the_two_waves_in_pitch_and_across_the_field`; `the_dual_wave_screen_shows_what_is_playing_and_changes_as_it_plays` | Dual wave: two waves that morph through sine, triangle, saw and square; modulation spreads them up to 14 cents apart and out to the left and right; a resonant two-pole low-pass. Its screen plots the output's left against its right beside the waveforms and the filter's response |
 | E12 | Vocoder with the input as modulator | done | `the_bands_follow_the_inputs_spectrum`; `silence_in_gives_silence_out_at_every_setting`; `formant_moves_the_bands_up_and_down_by_up_to_an_octave`; `more_bands_follow_the_input_more_finely`; `mix_runs_from_the_input_itself_to_only_the_vocoded_sound`; `every_wave_and_band_count_comes_out_about_as_loud_as_the_input`; `the_vocoder_speaks_only_with_both_a_key_and_an_input`; `speak_through_the_vocoder`; `each_encoder_moves_its_own_part_of_the_input_engines_pictures` | Channel vocoder: 4 to 32 bands of the sound input shape a saw, square, pulse or noise played on the keys; formant moves the bands up to an octave either way; mix runs from the input itself to only the vocoded sound. SAMPLE chooses the input and turns it on and off; it closes with another sound. The output is not offered as an input. The guide names the controls only; the rest is unconfirmed; chosen |
 | E13 | Input processor: volume, compressor, tone, overdrive | done | `at_rest_the_processor_passes_the_input_through_unchanged`; `the_compressor_holds_its_threshold_and_ratio_and_keeps_a_middling_tone_as_loud`; `tone_tilts_either_way_around_the_middle_and_is_flat_at_the_centre`; `the_overdrive_adds_odd_harmonics_more_the_further_it_is_turned`; `nothing_passes_the_ceiling_and_nothing_passes_when_shut`; `the_processor_is_heard_with_a_key_and_always_only_when_chosen`; `each_way_the_input_can_fail_is_said_on_screen`; `tune_an_instrument_and_play_it_through_the_processor`; `each_encoder_moves_its_own_part_of_the_input_engines_pictures` | Input processor: a compressor with one control, then overdrive, a tone that tilts around 700 Hz, volume and a limiter. The input is heard only while a key is held, as a microphone near loudspeakers howls; the gray encoder of the input screen makes it heard always, until the output changes or the app closes. Opening it needs a second press of SAMPLE. The guide names the controls only; the rest is unconfirmed; chosen |
-| E14 | Number of engines | done | `fm_sidebands_sit_at_carrier_plus_minus_n_times_modulator`; `play_a_sound_and_change_it`; `sample_a_sound_and_play_it_on_keys` | Three engines and the two samplers in the first version; the rest are later rows |
+| E14 | Number of engines | done | `fm_sidebands_sit_at_carrier_plus_minus_n_times_modulator`; `play_a_sound_and_change_it`; `sample_a_sound_and_play_it_on_keys` | Fourteen engines and two samplers: E1 to E13, the two-tone drums (D7) and the samplers (A1, D1) |
 | E15 | The phase engine's picture in two panels: the bent wave, and the levels of its harmonics | done | `the_phase_picture_has_a_phase_panel_and_a_filter_panel`; `the_filter_response_moves_with_the_filter_and_the_tilt`; `an_undistorted_untilted_wave_shows_only_its_first_harmonic`; `the_studio_look_keeps_one_phase_plot` | Hardware layout; the studio look keeps one plot. PHASE: one cycle of the engine's own wave over a dim sine, dashed guides at full level and at the knee the amount sets, DIST under it. FILTER: the first sixteen harmonics of that wave on a 40 dB scale, dashed where a note starts and solid where the filter closes the distortion to, a dot at the tilt's resonance, TILT under it |
 
 ## Sampling and the synth sampler
@@ -443,7 +444,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | K5 | Master effect: not on the tape, included in a mixdown | done | `a_recorded_mixdown_equals_the_offline_one`; `master_and_export` | The master effect is after the tape; exported tracks are the raw tape |
 | K6 | Master out: left, right, drive, release, linked stereo | done | `drive_reduces_more_as_it_rises_holds_the_ceiling_and_pumps_with_a_long_release`; `the_master_drive_and_eq_reach_the_output`; `mix_four_tracks` | SHIFT row: both levels and the link |
 | K7 | How the master drive works | done | `drive_reduces_more_as_it_rises_holds_the_ceiling_and_pumps_with_a_long_release` | Chosen (device unconfirmed): a lift of up to 24 dB into a peak limiter with a ceiling of -1 dB and a 20 ms to 2 s release, so long releases pump |
-| K8 | Signal path screen warns when a level on the path is zero | done | `the_sound_path_names_every_level_at_zero`; `mix_four_tracks` | The stages from the keys to the output; each one at zero is red and named in the top line |
+| K8 | Signal path screen warns when a level on the path is zero | done | `the_sound_path_names_every_level_at_zero`; `mix_four_tracks` | A box per stage from the keys to the output. Under them each level at zero is named in red, or a short summary when none is |
 | K9 | The mixer screen: a needle meter per track, the pan between L and R, the level as a number | done | `each_needle_rests_left_when_silent_and_swings_with_its_track`; `each_track_shows_its_level_as_a_number`; `the_studio_look_keeps_its_bar_meters` | Hardware layout; the studio look keeps its bar meters and faders. Each needle rests at the left when its track is silent and swings with the track's level on a -48 to +6 dB scale, red past 0 dB; the level reads 00 to 99 in the track's colour; the sound's name stays under each strip |
 
 ## Mixdown and export
@@ -497,7 +498,7 @@ it belongs to in brackets. Page numbers are the guide's.
 | U5 | Parameter names and values always shown | done | `each_screen_names_its_four_encoders`; `every_screen_renders_at_three_sizes_and_its_text_fits` | Each encoder shows its name and value, the shifted value beneath |
 | U6 | Rename a sound in the app; saved state shown | done | `a_sound_is_named_and_saved_by_touch_alone`; `a_tape_is_renamed_by_touch_and_cancel_keeps_the_old_name`; `file_names_stay_in_the_folder_and_never_collide` | MENU 'Name and save this sound' opens an on-screen keyboard with large keys (the computer's keys type too); the display marks a sound edited since its save |
 | U7 | Different words for changing the engine and loading a sound | done | `every_command_is_in_a_menu_sheet_with_a_way_to_do_it` | 'Change the engine, keep the rest' and 'Load another sound' |
-| U8 | A visible sequencer chooser | done | `run_a_sequencer_and_record_it_to_tape` | SEQ the first time lists the two sequencers; SHIFT then SEQ or the MENU later |
+| U8 | A visible sequencer chooser | done | `run_a_sequencer_and_record_it_to_tape` | SEQ the first time lists the seven sequencers; SHIFT then SEQ or the MENU later |
 | U9 | Larger edit targets in the step sequencer | done | `run_a_sequencer_and_record_it_to_tape` | The step grid's sixteen steps are tapped on the screen picture itself |
 | U10 | Show what each encoder memory holds | done | `what_a_memory_holds_is_shown_and_can_be_cleared`; `a_full_memory_fits_every_window` | The line over the display names the three values turned last and counts the rest while a memory is on; the encoders show each held value on its own screen; SHIFT and its key clears it |
 | U11 | Feedback on every encoder step | done | `turning_past_a_limit_says_so_and_stepped_values_move_one_state` | Every step shows the new value; a turn at a limit says so |

@@ -1,7 +1,7 @@
 use super::layout::Layout;
 use super::paint::*;
 use super::pictures;
-use crate::panel::{Control, Light, ListView, Mode, View, note_name};
+use crate::panel::{Control, Light, ListRow, ListView, Mode, View, note_name};
 use egui::{Align2, Color32, CornerRadius, Rect, Stroke, pos2, vec2};
 
 fn colours(l: Light) -> (Color32, Color32) {
@@ -159,14 +159,23 @@ pub(super) fn display(pen: &mut Pen, l: &Layout, v: &View) {
     let mut pic = l.picture();
     let recording = v.wave.is_some() && v.tempo.is_none() && v.seq.is_none();
     let com = v.com.as_ref();
-    if l.grid() && (recording || v.tempo.is_some() || com.is_some()) {
-        // The recording's label and the tempo take the empty strip under the picture.
+    let path = v.mixer.as_ref().and_then(|m| m.path.as_ref());
+    let labelled = match v.mode {
+        Mode::Mixer => v.mixer.as_ref().is_some_and(|m| m.page < 2),
+        Mode::Tape => false,
+        _ => v.picture_page == 0 && v.sound.engine == reel_dsp::Kind::Phase,
+    };
+    let cramped = labelled && pic.height() < 5.0 * MIN_SIZE;
+    if l.grid() && (recording || v.tempo.is_some() || com.is_some() || path.is_some() || cramped) {
+        // These take the empty strip under the picture.
         pic.max.y = inner.bottom();
     }
     if let Some(f) = v.folders.as_ref().filter(|_| l.grid()) {
         super::folder_pictures::draw(pen, Rect::from_min_max(pic.min, inner.max), f, l.unit);
     } else if let Some(c) = com {
         super::com_pictures::draw(pen, pic, c, l.unit);
+    } else if let Some(stages) = path {
+        super::path_pictures::draw(pen, pic, stages, l.unit);
     } else if let Some(t) = v.tape.as_ref().filter(|_| l.grid() && v.tempo.is_none() && v.seq.is_none()) {
         let top = Rect::from_min_max(pic.min, pos2(pic.right(), l.lanes().top() - 2.0));
         let end = if v.audio_ok { head.right() } else { head.right() - l.unit * 4.0 - 4.0 };
@@ -257,69 +266,101 @@ fn sheet(pen: &mut Pen, l: &Layout, list: &ListView, scroll: f32) {
     let inside = s.contains_rect(l.sheet_close);
     let right = if inside { l.sheet_close.left() - 6.0 } else { s.right() - 12.0 };
     let title = Rect::from_min_max(s.min + vec2(12.0, 0.0), pos2(right, s.top() + l.sheet_title()));
-    pen.text(title, &list.title, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, 1);
+    if !l.place_on_top {
+        pen.text(title, &list.title, l.unit * 1.1, TEXT, Align2::LEFT_CENTER, 1);
+    } else if let Some(place) = list.rows.first() {
+        row(pen, l, place, title.with_min_x(s.left() + 6.0).shrink2(vec2(0.0, 2.0)), KEY);
+    }
     if inside {
         pen.button(l.sheet_close.shrink(4.0), "Close", KEY, TEXT, l.unit);
     }
     let body = Rect::from_min_max(pos2(s.left(), body_top(l)), s.max);
     let painter = pen.painter.with_clip_rect(body);
     let mut inner = Pen { painter: &painter, log: &mut *pen.log };
-    for (i, (row, cell)) in list.rows.iter().zip(row_rects(l, list)).enumerate() {
+    for (i, (item, cell)) in list.rows.iter().zip(row_rects(l, list)).enumerate().skip(usize::from(l.place_on_top)) {
         let cell = cell.translate(vec2(body.left(), body.top() - scroll));
         if cell.bottom() < body.top() || cell.top() > body.bottom() {
             continue;
         }
         let r = Rect::from_min_max(cell.min + vec2(6.0, 0.0), cell.max - vec2(6.0, 4.0));
-        if row.heading {
-            let (colour, rows) = if row.tall { (TEXT, 3) } else { (DIM, 1) };
-            inner.text(r.shrink2(vec2(6.0, 0.0)), &row.label, l.unit * 0.95, colour, Align2::LEFT_BOTTOM, rows);
+        if left_out(l, item) {
+            continue;
+        }
+        if item.heading {
+            let (colour, rows) = if item.tall { (TEXT, 3) } else { (DIM, 1) };
+            inner.text(r.shrink2(vec2(6.0, 0.0)), &item.label, l.unit * 0.95, colour, Align2::LEFT_BOTTOM, rows);
             continue;
         }
         let fill = if i == list.sel { Color32::from_rgb(64, 74, 96) } else { KEY };
-        painter.rect_filled(r, CornerRadius::same(6), fill);
-        let dot = pos2(r.left() + 14.0, r.center().y);
-        if row.mark {
-            painter.circle_filled(dot, 6.0, if row.dim { WARN } else { hue(crate::panel::Hue::Green) });
-        } else if row.choice {
-            painter.circle_stroke(dot, 6.0, Stroke::new(1.5, DIM));
-        }
-        let text_r = Rect::from_min_max(pos2(r.left() + 28.0, r.top() + 2.0), pos2(r.right() - 8.0, r.bottom() - 2.0));
-        let colour = if row.dim { DIM } else { TEXT };
-        if row.detail.is_empty() {
-            inner.text(text_r, &row.label, l.unit, colour, Align2::LEFT_CENTER, 2);
-        } else {
-            let split = text_r.left() + text_r.width() * 0.55;
-            let left = Rect::from_min_max(text_r.min, pos2(split - 6.0, text_r.bottom()));
-            let right = Rect::from_min_max(pos2(split, text_r.top()), text_r.max);
-            inner.text(left, &row.label, l.unit, colour, Align2::LEFT_CENTER, 2);
-            let detail_colour = if row.value { hue(crate::panel::Hue::Green) } else { DIM };
-            inner.text(right, &row.detail, l.unit * 0.85, detail_colour, Align2::RIGHT_CENTER, 2);
-        }
+        row(&mut inner, l, item, r, fill);
     }
 }
 
+/// One row of a list: its mark, its words, and its detail at the right.
+fn row(pen: &mut Pen, l: &Layout, row: &ListRow, r: Rect, fill: Color32) {
+    pen.painter.rect_filled(r, CornerRadius::same(6), fill);
+    let dot = pos2(r.left() + 14.0, r.center().y);
+    if row.mark {
+        pen.painter.circle_filled(dot, 6.0, if row.dim { WARN } else { hue(crate::panel::Hue::Green) });
+    } else if row.choice {
+        pen.painter.circle_stroke(dot, 6.0, Stroke::new(1.5, DIM));
+    }
+    let text_r = Rect::from_min_max(pos2(r.left() + 28.0, r.top() + 2.0), pos2(r.right() - 8.0, r.bottom() - 2.0));
+    let colour = if row.dim { DIM } else { TEXT };
+    if row.detail.is_empty() {
+        pen.text(text_r, &row.label, l.unit, colour, Align2::LEFT_CENTER, 2);
+        return;
+    }
+    let split = text_r.left() + text_r.width() * 0.55;
+    let left = Rect::from_min_max(text_r.min, pos2(split - 6.0, text_r.bottom()));
+    let right = Rect::from_min_max(pos2(split, text_r.top()), text_r.max);
+    pen.text(left, &row.label, l.unit, colour, Align2::LEFT_CENTER, 2);
+    let detail_colour = if row.value { hue(crate::panel::Hue::Green) } else { DIM };
+    pen.text(right, &row.detail, l.unit * 0.85, detail_colour, Align2::RIGHT_CENTER, 2);
+}
+
+fn left_out(l: &Layout, r: &ListRow) -> bool {
+    l.place_on_top && r.spare
+}
+
 /// Where each row of a list sits, relative to the top left of the list's body before scrolling.
-/// Headings span the sheet; other rows fill the columns left to right.
+/// Headings span the sheet; other rows fill the columns left to right. A place kept in the title's
+/// row is above that corner.
 pub fn row_rects(l: &Layout, list: &ListView) -> Vec<Rect> {
     let cols = l.sheet_columns();
     let w = l.sheet.width();
     let cw = w / cols as f32;
     let (mut y, mut col) = (0.0, 0);
     let mut out = Vec::with_capacity(list.rows.len());
-    for r in &list.rows {
+    for (i, r) in list.rows.iter().enumerate() {
+        if i == 0 && l.place_on_top {
+            let h = l.sheet_title() + 2.0;
+            out.push(Rect::from_min_size(pos2(0.0, -h), vec2(w, h)));
+            continue;
+        }
         if r.heading {
             if col > 0 {
                 y += l.row_height();
                 col = 0;
             }
-            let h = if r.tall { l.unit * 3.8 } else { l.unit * 1.8 };
+            let h = match r {
+                _ if left_out(l, r) => 0.0,
+                r if r.tall => l.unit * 3.8,
+                _ => l.unit * 1.8,
+            };
             out.push(Rect::from_min_size(pos2(0.0, y), vec2(w, h)));
             y += h;
             continue;
         }
-        out.push(Rect::from_min_size(pos2(col as f32 * cw, y), vec2(cw, l.row_height())));
+        // In a low sheet's narrow columns, a row with something to say takes the whole width.
+        let wide = l.place_on_top && !r.detail.is_empty();
+        if wide && col > 0 {
+            y += l.row_height();
+            col = 0;
+        }
+        out.push(Rect::from_min_size(pos2(col as f32 * cw, y), vec2(if wide { w } else { cw }, l.row_height())));
         col += 1;
-        if col == cols {
+        if wide || col == cols {
             col = 0;
             y += l.row_height();
         }
@@ -341,8 +382,11 @@ fn total(l: &Layout, list: &ListView) -> f32 {
 
 /// The list row under `p`, given the scroll offset.
 pub fn row_at(l: &Layout, list: &ListView, scroll: f32, p: egui::Pos2) -> Option<usize> {
-    if !l.sheet.contains(p) || p.y < body_top(l) {
+    if !l.sheet.contains(p) {
         return None;
+    }
+    if p.y < body_top(l) {
+        return l.place_on_top.then_some(0);
     }
     let q = pos2(p.x - l.sheet.left(), p.y - body_top(l) + scroll);
     row_rects(l, list).iter().position(|r| r.contains(q))
@@ -350,6 +394,9 @@ pub fn row_at(l: &Layout, list: &ListView, scroll: f32, p: egui::Pos2) -> Option
 
 /// Where row `i` is on screen now, if any of it is in view.
 pub fn row_on_screen(l: &Layout, list: &ListView, scroll: f32, i: usize) -> Option<Rect> {
+    if i == 0 && l.place_on_top {
+        return Some(Rect::from_min_max(l.sheet.min, pos2(l.sheet_close.left(), body_top(l))));
+    }
     let r = row_rects(l, list).get(i)?.translate(vec2(l.sheet.left(), body_top(l) - scroll));
     let body = Rect::from_min_max(pos2(l.sheet.left(), body_top(l)), l.sheet.max);
     let seen = r.intersect(body);

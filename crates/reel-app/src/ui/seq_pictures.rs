@@ -1,6 +1,6 @@
 //! The sequencers' pictures: the step grid (tapped to set steps) and the note loop's notes.
 
-use super::paint::{DIM, KEY, TEXT, hue};
+use super::paint::{DIM, KEY, MIN_SIZE, TEXT, hue};
 use crate::panel::{Hue, SeqView};
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
 use reel_core::seq::{NOTE_VALUES, STEPS, SeqKind, TRIGGERS};
@@ -54,12 +54,15 @@ pub fn draw(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     }
 }
 
+fn cell_size(c: Rect, unit: f32) -> f32 {
+    (unit * 0.95).min(c.height() * 0.4)
+}
+
 fn cell(p: &Painter, c: Rect, text: &str, fill: Color32, edge: Color32, unit: f32) {
     p.rect_filled(c, 4.0, fill);
     p.rect_stroke(c, 4.0, Stroke::new(1.5, edge), StrokeKind::Inside);
     if !text.is_empty() {
-        let size = (unit * 0.95).min(c.height() * 0.4);
-        p.text(c.center(), Align2::CENTER_CENTER, text, FontId::proportional(size), TEXT);
+        p.text(c.center(), Align2::CENTER_CENTER, text, FontId::proportional(cell_size(c, unit)), TEXT);
     }
 }
 
@@ -88,7 +91,9 @@ fn grid(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
                 p.circle_filled(pos2(l, y - 3.0), 3.0, mark);
             }
         }
-        if i % 4 == 0 {
+        // The number gives way to a note's name where a low cell has no room for both.
+        let clear = c.height() * 0.5 - 0.6 * cell_size(c, unit) > 2.0 + 0.75 * unit;
+        if i % 4 == 0 && (text.is_empty() || clear) {
             let at = pos2(c.left() + 3.0, c.top() + 2.0);
             p.text(at, Align2::LEFT_TOP, (i + 1).to_string(), FontId::proportional(unit * 0.6), DIM);
         }
@@ -97,8 +102,7 @@ fn grid(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
 
 fn notes(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
     if s.cells.is_empty() {
-        let text = "No notes yet: hold SHIFT and play keys";
-        p.text(r.center(), Align2::CENTER_CENTER, text, FontId::proportional(unit * 1.2), DIM);
+        super::key_pictures::hint(p, r.shrink(4.0), "No notes yet: hold SHIFT and play keys", unit * 1.2);
         return;
     }
     let first = s.at.map_or(0, |a| a / SHOWN * SHOWN);
@@ -117,7 +121,7 @@ fn notes(p: &Painter, r: Rect, s: &SeqView, unit: f32) {
         cell(p, c, if rest { "rest" } else { text }, fill, DIM.gamma_multiply(0.8), unit);
     }
     let count = format!("{} notes{}", s.cells.len(), if s.cells.len() > SHOWN { ", shown in sixteens" } else { "" });
-    let small = FontId::proportional(unit * 0.7);
+    let small = FontId::proportional((unit * 0.7).max(MIN_SIZE));
     let base = r.bottom() - 2.0;
     let left = p.text(pos2(r.left() + 6.0, base), Align2::LEFT_BOTTOM, count, small.clone(), DIM);
     let value = if s.phrase.manual { "by hand" } else { NOTE_VALUES[s.phrase.value as usize % NOTE_VALUES.len()].0 };

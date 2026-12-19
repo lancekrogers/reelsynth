@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod legible;
+
 use egui::{Color32, Event, Shape};
 use reel_app::dirs::Dirs;
 use reel_app::host::{DeviceLists, FakeHost};
@@ -115,7 +117,18 @@ pub fn shot(
     if let Some(d) = dir {
         canvas.write_png(&d.join(format!("{name}.png"))).unwrap();
     }
-    (p.texts.clone(), p.layout.clone().unwrap())
+    let drawn = (p.texts.clone(), p.layout.clone().unwrap());
+    assert_legible(p, size, name);
+    drawn
+}
+
+/// Everything drawn at `size` is large enough to read and runs into nothing else.
+pub fn assert_legible(p: &mut Panel, size: [f32; 2], what: &str) {
+    let (scroll, layout) = (p.input.list_scroll, p.layout.clone());
+    let faults = legible::faults(p, size);
+    p.input.list_scroll = scroll;
+    p.layout = layout;
+    assert!(faults.is_empty(), "{what} at {size:?}:\n{}", faults.join("\n"));
 }
 
 /// Every piece of text fits its place and uses only characters the font has.
@@ -196,12 +209,24 @@ impl Walk {
         self.texts.iter().any(|t| t.text.contains(hint))
     }
 
+    /// Takes the window to `size` with a list scrolled by hand to `scroll`, as a resize brings the
+    /// highlighted row back.
+    fn resize(&mut self, size: [f32; 2], scroll: f32) {
+        if reel_app::panel::View::of(&self.p.model).list.is_some() {
+            let _ = render::render(size, 1.0, &[], |ui| self.p.show(ui));
+            self.p.input.list_scroll = scroll;
+        }
+    }
+
     fn pictures(&mut self, name: &str) {
+        let scroll = self.p.input.list_scroll;
         for (size_name, size) in SIZES {
+            self.resize(size, scroll);
             let (texts, _) =
                 shot(&mut self.p, size, vec![], self.dir.as_deref(), &format!("{:02}-{name}-{size_name}", self.n));
             assert_fits(&texts, &format!("step {} {name} at {size_name}", self.n));
         }
+        self.resize(WALK_SIZE, scroll);
         let (texts, layout) = shot(&mut self.p, WALK_SIZE, vec![], None, "");
         self.texts = texts;
         self.layout = layout;

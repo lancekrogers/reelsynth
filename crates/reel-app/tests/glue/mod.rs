@@ -234,6 +234,7 @@ impl Glue {
         }
         crate::common::assert_fits(&p.texts, name);
         let layout = p.layout.clone().unwrap();
+        crate::common::assert_legible(p, size, name);
         p.layout = None;
         (canvas, layout)
     }

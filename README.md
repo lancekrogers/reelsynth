@@ -115,8 +115,8 @@ Everything is kept as you go: quit, and the next start opens the same tape, mix 
 
 | | | |
 | --- | --- | --- |
-| <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Fourteen engines**: four-operator FM, a plucked or bowed string, phase distortion, two spread waves through a resonant filter, up to six stacked waves, a wave shaper, a pulse pair, a coarse spectral wave, bit patterns that differ on every machine, two layers with an envelope each, noisy detuned saws, a channel vocoder an input processor with a tuner for a microphone or an instrument, and two-oscillator drums; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive, gated space, dynamic low-pass, coil reverb, feedback plate, dual filter, voice codec, sideband delay, phaser, bit reducer; value, tremolo, velocity, a follower of the input, the envelope or the main out, a randomiser, four MIDI controllers |
-| <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Samplers and drums**: a chromatic sampler, a drum sampler that puts each hit on its own key with its own pan, fade and gain, and two-tone drums with a sound made for every key; a kit browser by engine, and your own folders for kits and sounds | <img src="assets/features/sequencer.png" width="260" alt="Sequencer chooser"><br>**Sequencers and tempo**: a note loop, a step grid, an arpeggiator, a note latch, paired loops, a drawn line and bouncing notes, tap tempo, metronome, MIDI clock the tape can follow, click sync out, beats nudged by ear | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
+| <img src="assets/features/engine.png" width="260" alt="FM engine"><br>**Fourteen engines**: four-operator FM, a plucked or bowed string, phase distortion, two spread waves through a resonant filter, up to six stacked waves, a wave shaper, a pulse pair, a coarse spectral wave, bit patterns that differ on every machine, two layers with an envelope each, noisy detuned saws, a channel vocoder, an input processor with a tuner for a microphone or an instrument, and two-oscillator drums; eight voices | <img src="assets/features/envelope.png" width="260" alt="Envelope"><br>**Envelope and play modes**: ADSR, poly, mono, legato, unison, glide, bend | <img src="assets/features/effect.png" width="260" alt="Delay effect"><br>**Effect and modulator per sound**: delay, reverb, low-pass drive, gated space, dynamic low-pass, coil reverb, feedback plate, dual filter, voice codec, sideband delay, phaser, bit reducer; value, tremolo, velocity, a follower of the input, the envelope or the main out, a randomiser, four MIDI controllers |
+| <img src="assets/features/sampler.png" width="260" alt="Sampling"><br>**Samplers and drums**: a chromatic sampler, a drum sampler that puts each hit on its own key with its own pan, fade and gain, and two-tone drums with a sound made for every key; a kit browser by engine, and your own folders for kits and sounds | <img src="assets/features/sequencer.png" width="260" alt="The note loop sequencer"><br>**Sequencers and tempo**: a note loop, a step grid, an arpeggiator, a note latch, paired loops, a drawn line and bouncing notes, tap tempo, metronome, MIDI clock the tape can follow, click sync out, beats nudged by ear | <img src="assets/features/mixer.png" width="260" alt="Mixer"><br>**Mixer and master**: level, pan, mute, three-band EQ, master effect, drive |
 | <img src="assets/features/help.png" width="260" alt="Help"><br>**Help on the panel**: hold the speech-bubble key to see every key's name and what each encoder does | <img src="assets/features/menu.png" width="260" alt="MENU"><br>**MENU**: every task in words, with the press that does it on the panel | <img src="assets/features/studio.png" width="260" alt="Studio look"><br>**Studio look**: the other look, and the only one in the build for sale |
 
 The tape is four stereo tracks of six minutes at 44.1 kHz in 32-bit float. Speed changes any
@@ -155,9 +155,10 @@ shown or written, not by the model alone.
 ## Using the official guide
 
 The hardware layout follows the official field guide of the hardware it is modelled on (the
-newer model), so that guide's pages can be read as this app's manual. `PARITY.md` goes through it procedure by procedure, with the page,
-the presses, and whether the app does the same, differs, does not have it yet, or the guide is
-unclear; every "same" row names a test that makes those presses through the window.
+newer model), so that guide's pages can be read as this app's manual. `PARITY.md` goes through it
+procedure by procedure, with the page, the presses, and whether the app does the same, differs,
+has no use for it on a computer, or the guide is unclear; every "same" row names a test that makes
+those presses through the window.
 
 What works as written:
 
@@ -167,22 +168,21 @@ What works as written:
   speed, record level), SHIFT then PLAY backwards, SHIFT then SYNTH or DRUM to revert, chop on
   key 6, the memories on 7 and 8, the beat grid (SHIFT then STOP), beat markers (SHIFT with the
   arrows; with the loop on they move the loop), and merge drop (SHIFT then DROP). The memories
-  cover the mixer's screens, the tape speed and the record level, not a sound's own values. Not
-  here yet: record pan. Unclear in the guide: what REC alone does, and
-  whether undo is the tape key or SHIFT with the arrows (the tape key here).
+  cover the mixer's screens, the tape speed and the record level, not a sound's own values. There
+  is no record pan. Unclear in the guide: what REC alone does, and whether undo is the tape key or
+  SHIFT with the arrows (the tape key here).
 - **The keys and the synth** (pages 5 to 22): the mode keys, T1 to T4 in each mode, the encoders
   and their colours, keys 1 to 8 and their list with SHIFT, holding a key to save, folders
   for saved sounds in that list (SHIFT then T1 makes one, LIFT then DROP copies a sound into it;
   the guide leaves open which of T1 to T4 renames or deletes what, so here T1 names and T2 deletes
-  the folder, T3 names and T4 deletes the sound), the engine
-  chooser (SHIFT then T1, blue, T1), the envelope and SHIFT for the play settings, and the
-  engines that are built (FM, phase, string, dual wave, wave stack,
-  wave shaper, pulse pair, spectral wave, bit pattern, two-layer, noisy saws, channel vocoder, input processor, sampler) with their
-  encoders as named.
+  the folder, T3 names and T4 deletes the sound), the engine chooser (SHIFT then T1, blue, T1),
+  the envelope and SHIFT for the play settings, and the engines (FM, phase, string, dual wave,
+  wave stack, wave shaper, pulse pair, spectral wave, bit pattern, two-layer, noisy saws, channel
+  vocoder, input processor, sampler) with their encoders as named.
 - **Effects and modulators** (pages 23 to 34): T3 and T4 add and switch the module, SHIFT with
-  them chooses; every effect with each encoder doing what the guide names, and the value, tremolo, velocity,
-  follower, randomiser and MIDI controller modulators with their taps and SHIFT presses. The
-  follower has no tilt source: a computer has no such sensor.
+  them chooses; every effect with each encoder doing what the guide names, and the value,
+  tremolo, velocity, follower, randomiser and MIDI controller modulators with their taps and
+  SHIFT presses. The follower has no tilt source: a computer has no such sensor.
 - **Drums** (pages 35 to 38): keys 1 to 8 and the kit browser with SHIFT, the drum sampler's
   encoders, their taps (cents, and zoom on the in and out points) and its SHIFT row with the
   channels and the fade's end on taps, its hit shaper on T2 (T2 again shows the envelope a follower
@@ -192,27 +192,28 @@ What works as written:
 - **Mixer** (pages 43 to 46): levels, SHIFT and T1 to T4 to mute, pan, EQ, master effect and
   master out, SHIFT then MIXER for the sound path.
 
-Help with another key works as written (help on, then a press says what that key does); SHIFT then help opens MENU rather than a built-in guide, and the radio, USB,
-battery and firmware pages are about the hardware itself.
+Help with another key works as written (help on, then a press says what that key does); SHIFT then
+help opens MENU rather than a built-in guide, and the radio, USB, battery and firmware pages are
+about the hardware itself.
 
 ## For users of the hardware
 
-**The same.** Every key sits where the hardware has it on its grid: speaker, volume knob, help
-and metronome, the display, four encoders (blue, ochre, gray, orange), the input and output
-keys, the mode keys, T1 to T4, keys 1 to 8 with the tape's tricks above them, the sequencer
-key, lift, drop and split, record, play and stop, the arrows and SHIFT, and the keyboard of
-fourteen white keys from F to E. The presses are the guide's: T1 to T4 per mode; SHIFT then T1,
-T3 or T4 for the engine, effect and modulator choosers; the tape's tricks on 1 to 8 (loop in,
-loop out, loop, break, reverse, chop, two memories); SHIFT then TAPE for the tapes; the tape key with the arrows to
-undo and redo; REC held with PLAY, or REC held while you play a key, to record at once; SHIFT
-then REC to arm and PLAY to count in; STOP held with an arrow to go to the start or the end of
-the last take (from the older model's guide), on any screen; SHIFT then LIFT for all tracks;
-SHIFT then PLAY to play backwards; SHIFT then T1 to T4 on the mixer to mute; the output key for
+**The same.** Every key sits where the hardware has it on its grid: speaker, volume knob, help and
+metronome, the display, four encoders (blue, ochre, gray, orange), the input and output keys, the
+mode keys, T1 to T4, keys 1 to 8 with the tape's tricks above them, the sequencer key, lift, drop
+and split, record, play and stop, the arrows and SHIFT, and the keyboard of fourteen white keys
+from F to E. The presses are the guide's: T1 to T4 per mode; SHIFT then T1, T3 or T4 for the
+engine, effect and modulator choosers; the tape's tricks on 1 to 8 (loop in, loop out, loop,
+break, reverse, chop, two memories); SHIFT then TAPE for the tapes; the tape key with the arrows
+to undo and redo; REC held with PLAY, or REC held while you play a key, to record at once; SHIFT
+then REC to arm and PLAY to count in; STOP held with an arrow to go to the start or the end of the
+last take (from the older model's guide), on any screen; SHIFT then LIFT for all tracks; SHIFT
+then PLAY to play backwards; SHIFT then T1 to T4 on the mixer to mute; the output key for
 mixdowns, and SHIFT with it for the system screen: settings on T1, this panel as a MIDI controller
-on T2, the MIDI devices on T3; the metronome key for tempo: tap presses, blue, the sync mode on ochre, tape speed on
-gray, and the arrows to nudge the beat. Click sync there puts a loud pulse on the left of the
-output for other machines and all sound on the right; it starts only with a tap on ochre, says so
-on every screen, and is off again after a restart.
+on T2, the MIDI devices on T3; the metronome key for tempo: tap presses, blue, the sync mode on
+ochre, tape speed on gray, and the arrows to nudge the beat. Click sync there puts a loud pulse on
+the left of the output for other machines and all sound on the right; it starts only with a tap on
+ochre, says so on every screen, and is off again after a restart.
 
 **Tracks on outputs of their own.** With an output of eight channels or more, chosen by name in
 Settings, orange on the last page of the system settings (SHIFT, the output key, T1, then blue
@@ -252,13 +253,13 @@ sampling anything gives the sound back its engine. What REC tapped alone, and RE
 plays, do on the hardware is not stated in its guide; both are marked unconfirmed in
 `PARITY.md`.
 
-**Not here yet, or different.** The two memories (keys 7 and 8) do not cover a sound's own
-values. SHIFT then help opens MENU rather than a built-in guide. The count-in
-is switched in MENU (on the hardware in its settings). The input key with
-SHIFT lists WAV files, except on the vocoder, the input processor and a sound whose modulator
-follows the input, where it opens the input screen. `PARITY.md` lists every behaviour with its status
-and the test that proves it. In a narrow window (portrait) the same keys are drawn in the
-studio arrangement, and the volume knob and output key are left to MENU.
+**Different.** The two memories (keys 7 and 8) do not cover a sound's own values. SHIFT then help
+opens MENU rather than a built-in guide. The count-in is switched in MENU (on the hardware in its
+settings). The input key with SHIFT lists WAV files, except on the vocoder, the input processor
+and a sound whose modulator follows the input, where it opens the input screen. `PARITY.md` lists
+every behaviour with its status and the test that proves it. In a narrow window (portrait) the
+same keys are drawn in the studio arrangement, and the volume knob and output key are left to
+MENU.
 
 ## Install and build
 
@@ -278,14 +279,14 @@ just run            # the private build, hardware layout first
 just run-release    # the build for sale: the studio look only
 just check          # format check, clippy, every test, and the build for sale's tests
 just media <dir>    # repaint the README's pictures and films (no window, no sound device)
-just demos <dir>    # render the demo WAVs and print measurements
+just demos <dir>    # render the engines and the tape as WAVs and print measurements
+just listen <dir>   # render the effects, modulators, samplers, sequencers and a mixdown as WAVs
 just cost           # what the audio callback costs on this machine
 ```
 
-Settings live in the platform's config
-folder and sounds in its data folder; `REELSYNTH_CONFIG_DIR` and `REELSYNTH_DATA_DIR` move
-them. Tests never touch either: they use temporary folders and a null audio backend, and open no
-window.
+Settings live in the platform's config folder and sounds in its data folder;
+`REELSYNTH_CONFIG_DIR` and `REELSYNTH_DATA_DIR` move them. Tests never touch either: they use
+temporary folders and a null audio backend, and open no window.
 
 ## Troubleshooting
 

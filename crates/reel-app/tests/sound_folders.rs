@@ -270,6 +270,7 @@ fn deleting_asks_first_and_a_folder_with_anything_in_it_stays() {
     press(m, Control::T(1));
     assert!(m.status.contains("late.txt") && dir.join("late.txt").is_file(), "looked at again: {}", m.status);
     std::fs::remove_file(dir.join("late.txt")).unwrap();
+    std::fs::write(dir.join(".DS_Store"), "left by the Mac's file browser").unwrap();
     press(m, Control::T(1));
     press(m, Control::T(1));
     assert!(!dir.exists(), "{}", m.status);

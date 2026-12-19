@@ -27,6 +27,7 @@ mod module_pictures;
 mod oscillator_pictures;
 mod outs_pictures;
 mod paint;
+mod path_pictures;
 mod pictures;
 mod play_pictures;
 pub mod render;
@@ -46,6 +47,9 @@ pub use paint::TextLog;
 use crate::panel::{Action, Chooser, Model, Overlay, View};
 use egui::Ui;
 
+/// What a list was last scrolled for: its title, the row highlighted, where it is and its text size.
+type ListKey = (String, usize, egui::Rect, f32);
+
 /// The panel on screen over a model.
 pub struct Panel {
     pub model: Model,
@@ -59,7 +63,7 @@ pub struct Panel {
     pub clock: bool,
     /// The touchscreen read directly; None reads touches from the window only.
     pub direct: Option<DirectTouch>,
-    list_key: Option<(String, usize)>,
+    list_key: Option<ListKey>,
 }
 
 impl Panel {
@@ -127,20 +131,22 @@ impl Panel {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
 
-    /// Keeps the highlighted row of a list in view; a new list starts at its top.
+    /// Keeps the highlighted row of a list in view when it or the window changes, and the rows on
+    /// the sheet; a new list starts at its top.
     fn follow_list(&mut self, l: &Layout, v: &View) {
         let Some(list) = &v.list else {
             self.list_key = None;
             self.input.list_scroll = 0.0;
             return;
         };
-        let key = (list.title.clone(), list.sel);
+        let key = (list.title.clone(), list.sel, l.sheet, l.unit);
         if self.list_key.as_ref().is_some_and(|k| k.0 != key.0) || self.list_key.is_none() {
             self.input.list_scroll = 0.0;
         }
         if self.list_key.as_ref() != Some(&key) {
             self.input.list_scroll = draw::follow(l, list, self.input.list_scroll);
         }
+        self.input.list_scroll = draw::clamp_scroll(l, list, self.input.list_scroll);
         self.list_key = Some(key);
     }
 }

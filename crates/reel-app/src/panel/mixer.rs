@@ -532,58 +532,6 @@ pub fn open_path(m: &mut Model) {
     };
 }
 
-/// A stage of the sound path as shown.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Stage {
-    /// A word or two for the chain on small screens.
-    pub short: String,
-    pub name: String,
-    pub value: String,
-    /// Nothing gets past this stage.
-    pub stops: bool,
-}
-
-pub fn stages(m: &Model) -> Vec<Stage> {
-    let st = |name: String, value: String, stops: bool| {
-        let short = match name.split(':').next().unwrap_or("") {
-            "keys" => "keys".into(),
-            "record level" => "rec".into(),
-            "master effect" => "effect".into(),
-            "master out" => "out".into(),
-            "sound output" => "output".into(),
-            t if t.starts_with("track ") => t.replace("track ", "T"),
-            other => other.to_string(),
-        };
-        Stage { short, name, value, stops }
-    };
-    let now = super::memories::now(m);
-    let mix = &now.mix;
-    let s = m.sound();
-    let mut v =
-        vec![st(format!("keys: {}", s.name), format!("volume {:.0}", s.play.volume * 100.0), s.play.volume <= 0.0)];
-    v.push(st("record level".into(), format!("{:.0}", now.level * 100.0), now.level <= 0.0));
-    for (t, tr) in mix.tracks.iter().enumerate() {
-        let value = if tr.mute { "muted".into() } else { format!("{:.0}, {}", tr.level, pan_text(tr.pan)) };
-        let stops = tr.mute || tr.level <= 0.0;
-        v.push(st(format!("track {}: {}", t + 1, track_label(m, t)), value, stops));
-    }
-    let eq = if mix.eq.amount <= 0.0 { "out".into() } else { format!("{:.0} %", mix.eq.amount * 100.0) };
-    v.push(st("EQ".into(), eq, false));
-    let fx = if mix.fx.on { "on".into() } else { "off".into() };
-    v.push(st(format!("master effect: {}", effect_label(mix.fx.kind).to_lowercase()), fx, false));
-    let o = &mix.out;
-    let out = format!("left {:.0}, right {:.0}", o.left, o.right);
-    v.push(st("master out".into(), out, o.left <= 0.0 && o.right <= 0.0));
-    v.push(st("volume".into(), format!("{:.0}", mix.volume), mix.volume <= 0.0));
-    let device = match &m.audio {
-        Ok(info) if super::outs::laid(m) == Layout::Main => info.device.clone(),
-        Ok(info) => format!("{}, {} channels", info.device, super::outs::text(m)),
-        Err(_) => "none chosen".into(),
-    };
-    v.push(st("sound output".into(), device, m.audio.is_err()));
-    v
-}
-
 /// What stops sound, in words, from the keys to the output.
 pub fn problems(m: &Model) -> Vec<String> {
     let now = super::memories::now(m);
@@ -692,7 +640,7 @@ pub struct MixerView {
     /// Each band's gain in dB as heard (0 when off), and whether it is on.
     pub eq: [(f32, bool); 3],
     pub fx: Sound,
-    pub path: Option<Vec<Stage>>,
+    pub path: Option<Vec<super::path::Stage>>,
 }
 
 pub fn view(m: &Model) -> Option<MixerView> {
@@ -717,6 +665,6 @@ pub fn view(m: &Model) -> Option<MixerView> {
         drive: mix.out.drive,
         eq: std::array::from_fn(|i| (if e.on[i] { band_db(e.values[i]) * e.amount } else { 0.0 }, e.on[i])),
         fx: effect_of(m, mix),
-        path: m.mixer.path.then(|| stages(m)),
+        path: m.mixer.path.then(|| super::path::stages(m)),
     })
 }

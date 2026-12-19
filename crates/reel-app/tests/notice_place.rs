@@ -4,6 +4,7 @@
 #![cfg(not(feature = "release"))]
 
 mod common;
+mod glue;
 use common::*;
 use egui::{Pos2, Rect, vec2};
 use reel_app::host::FakeHost;
@@ -99,5 +100,31 @@ fn in_the_tall_layout_a_notice_keeps_to_the_title_row_and_off_the_picture() {
         shot(&mut p, size, vec![], png_dir("notice").as_deref(), &name);
         let at = placed(&texts_in(&shapes_of(&mut p, size)), words);
         assert!(at.bottom() <= l.picture().top(), "{name}: {at:?} is above the picture {:?}", l.picture());
+    }
+}
+
+#[test]
+fn opening_the_mixdown_list_ends_the_notice_of_the_last_tape_edit() {
+    use reel_app::panel::{Control, Mode};
+    for size in [[1280.0, 800.0], [800.0, 480.0]] {
+        let mut g = glue::Glue::with("notice-dropped", FakeHost::with(lists()), size);
+        g.press(Control::Mode(Mode::Tape));
+        g.app.panel.model.tape.tape.record(
+            0,
+            0.0,
+            &vec![[0.25f32, 0.25]; 44_100],
+            |_| 1.0,
+            reel_tape::WriteModel::Resampled,
+        );
+        g.press(Control::Lift);
+        g.press(Control::Drop);
+        assert!(g.shows("DROPPED"), "{}", g.status());
+        g.press(Control::Output);
+        assert!(g.view().list.is_some(), "{}", g.status());
+        assert!(!g.shows("DROPPED"), "{size:?}: the notice is gone as the list opens");
+        g.press(Control::Menu);
+        g.press(Control::Rec);
+        g.press(Control::Output);
+        assert!(g.shows("ARMED"), "{size:?}: what the tape is doing still shows");
     }
 }

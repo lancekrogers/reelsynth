@@ -49,6 +49,11 @@ pub fn flash(m: &mut Model, title: impl Into<String>) {
     show(m, title.into(), sub, Tone::Info, false, SHORT);
 }
 
+/// Ends a short confirmation of a press on the tape, as a list opens over it.
+pub(super) fn settle(m: &mut Model) {
+    m.tape.flash = m.tape.flash.take().filter(|f| f.banner.big);
+}
+
 /// A large warning built from the status: a press that could not do its job.
 pub fn warn(m: &mut Model, title: impl Into<String>, short: Option<&str>) {
     let sub = short.map_or_else(|| m.status.clone(), str::to_string);

@@ -71,6 +71,7 @@ fn length(m: &Model, slot: usize) -> Option<String> {
 pub fn open(m: &mut Model) {
     m.help = false;
     m.mixdown.asking = false;
+    super::record::settle(m);
     m.overlay = Some(Overlay::Mixdown { sel: 0 });
     let first = entries(m).iter().position(|(i, r)| *i != Item::Info && !r.heading).unwrap_or(0);
     m.overlay = Some(Overlay::Mixdown { sel: first });
