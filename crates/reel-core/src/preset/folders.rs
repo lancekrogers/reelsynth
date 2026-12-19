@@ -57,11 +57,19 @@ fn entries(dir: &Path) -> Result<Vec<PathBuf>, PresetError> {
     fs::read_dir(dir).map_err(io_err(what()))?.map(|e| e.map(|e| e.path()).map_err(io_err(what()))).collect()
 }
 
+/// The file the Mac's file browser leaves in a folder it has shown.
+const BROWSED: &str = ".DS_Store";
+
+/// Whether `path` is that file itself, not a folder or a link of its name.
+fn left_by_browsing(path: &Path) -> bool {
+    path.file_name().is_some_and(|n| n == BROWSED) && path.symlink_metadata().is_ok_and(|m| m.is_file())
+}
+
 /// What the folder `dir` holds, in words, unless it is empty: its sounds, or else one of its
-/// other files by name.
+/// other files by name. The file the Mac's file browser leaves does not count.
 pub fn held_in(dir: &Path) -> Result<Option<String>, PresetError> {
     present(dir)?;
-    let all = entries(dir)?;
+    let all: Vec<PathBuf> = entries(dir)?.into_iter().filter(|p| !left_by_browsing(p)).collect();
     let ours = |p: &&PathBuf| p.extension().is_some_and(|x| x == EXTENSION) && p.is_file();
     let sounds = all.iter().filter(ours).count();
     let other = all.iter().find(|p| !ours(p)).map(|p| {
@@ -126,10 +134,15 @@ impl Library {
         Ok(Folder { name, dir: to })
     }
 
-    /// Removes an empty folder; one that holds anything at all stays.
+    /// Removes an empty folder, with the file the Mac's file browser may have left in it; one that
+    /// holds anything else stays, whole.
     pub fn delete(&self, dir: &Path) -> Result<(), PresetError> {
         if let Some(what) = held_in(dir)? {
             return Err(PresetError::NotEmpty(what));
+        }
+        let browsed = dir.join(BROWSED);
+        if left_by_browsing(&browsed) {
+            fs::remove_file(&browsed).map_err(io_err(format!("deleting {}", browsed.display())))?;
         }
         fs::remove_dir(dir).map_err(io_err(format!("deleting {}", dir.display())))
     }

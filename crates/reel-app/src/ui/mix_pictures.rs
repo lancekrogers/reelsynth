@@ -1,9 +1,9 @@
 //! The mixer's pictures: a strip per track with its meter, level and sound; the EQ's curve; the
-//! master out's meters and the drive's reduction; the sound path.
+//! master out's meters and the drive's reduction.
 
-use super::paint::{ARMED, DIM, KEY, TEXT, WARN, hue};
+use super::paint::{ARMED, DIM, KEY, MIN_SIZE, TEXT, WARN, hue};
 use crate::panel::Hue;
-use crate::panel::mixer::{MixerView, Stage};
+use crate::panel::mixer::MixerView;
 use egui::{Align2, Color32, FontId, Painter, Rect, Shape, Stroke, pos2, vec2};
 use reel_dsp::mix::{EQ_HZ, EQ_RANGE_DB, MAX_LEVEL, UNITY_LEVEL};
 
@@ -32,13 +32,10 @@ fn meter(p: &Painter, r: Rect, peak: f32, col: Color32) {
 }
 
 fn small(unit: f32) -> FontId {
-    FontId::proportional(unit * 0.62)
+    FontId::proportional((unit * 0.62).max(MIN_SIZE))
 }
 
 pub fn draw(p: &Painter, r: Rect, v: &MixerView, unit: f32, t: f32) {
-    if let Some(stages) = &v.path {
-        return path(p, r, stages, unit);
-    }
     match v.page {
         0 if super::paint::hardware() => strips(p, r, v, unit),
         0 => studio_strips(p, r, v, unit),
@@ -51,8 +48,9 @@ pub fn draw(p: &Painter, r: Rect, v: &MixerView, unit: f32, t: f32) {
 /// The hardware layout's strips: a needle meter, the pan and the level as a number.
 fn strips(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
     let r = r.shrink(6.0);
-    let name_h = unit * 0.9;
     let w = r.width() / 5.0;
+    let lines = if w < 5.0 * MIN_SIZE { 2 } else { 1 };
+    let name_h = if lines == 2 { 2.4 * MIN_SIZE } else { unit * 0.9 };
     for (i, s) in v.strips.iter().enumerate() {
         let col = if s.mute { DIM } else { hue(Hue::ALL[i]) };
         let x0 = r.left() + w * i as f32;
@@ -65,19 +63,24 @@ fn strips(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
         p.text(pos2(cell.right() - w * 0.12, pan_y), Align2::RIGHT_CENTER, "R", font, DIM);
         let pan_x = cell.center().x + s.pan * w * 0.24;
         p.circle_filled(pos2(pan_x, pan_y), unit * 0.18, col);
-        let num_h = (cell.bottom() - pan_y - unit * 0.4).min(w * 0.55).max(unit * 0.6);
+        let num_h = (cell.bottom() - pan_y - unit * 0.4).min(w * 0.55).max(MIN_SIZE);
         let number = format!("{:02.0}", s.level.clamp(0.0, MAX_LEVEL));
         p.text(pos2(cell.center().x, cell.bottom()), Align2::CENTER_BOTTOM, number, FontId::proportional(num_h), col);
         let label = if s.mute { format!("{} muted", i + 1) } else { format!("{} {}", i + 1, s.name) };
         let at = pos2(x0 + w * 0.5, r.bottom());
         let c = if s.mute { ARMED } else { TEXT };
         let mut job = egui::text::LayoutJob::simple_singleline(label, small(unit), c);
-        job.wrap =
-            egui::text::TextWrapping { max_width: w * 0.96, max_rows: 1, break_anywhere: true, ..Default::default() };
+        job.wrap = egui::text::TextWrapping {
+            max_width: w * 0.96,
+            max_rows: lines,
+            break_anywhere: lines == 1,
+            ..Default::default()
+        };
+        job.halign = egui::Align::Center;
         let text = p.layout_job(job);
-        p.galley(at - vec2(text.size().x / 2.0, text.size().y), text, c);
+        p.galley(at - vec2(0.0, text.size().y), text, c);
     }
-    out_meters(p, Rect::from_min_max(pos2(r.left() + w * 4.0, r.top() + name_h), r.max), v, unit);
+    out_meters(p, Rect::from_min_max(pos2(r.left() + w * 4.0, r.top() + unit * 0.9), r.max), v, unit);
 }
 
 /// The studio look's strips: a bar meter and a fader per track.
@@ -134,13 +137,10 @@ fn needle(p: &Painter, r: Rect, peak: f32, col: Color32, track: usize) {
         let f = k as f32 / 6.0;
         p.line_segment([at(f, rad * 0.9), at(f, rad * 0.78)], Stroke::new(1.0, TEXT.gamma_multiply(0.6)));
     }
-    p.text(
-        at(0.5, rad * 0.55),
-        Align2::CENTER_CENTER,
-        format!("{}", track + 1),
-        FontId::proportional((rad * 0.3).max(6.0)),
-        DIM,
-    );
+    if rad * 0.3 >= MIN_SIZE {
+        let font = FontId::proportional(rad * 0.3);
+        p.text(at(0.5, rad * 0.55), Align2::CENTER_CENTER, format!("{}", track + 1), font, DIM);
+    }
     let f = meter_frac(peak);
     let c = if peak >= 1.0 { WARN } else { col };
     p.line_segment([pivot, at(f, rad * 0.95)], Stroke::new(1.5, c));
@@ -181,7 +181,11 @@ fn eq(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
         let (db, on) = v.eq[b];
         let c = if on { hue(Hue::ALL[b]) } else { DIM };
         p.circle_filled(pos2(x_of(*hz), y_of(db)), unit * 0.3, c);
-        let label = format!("{:.0} Hz{}", hz, if on { "" } else { " off" });
+        let label = match *hz {
+            hz if r.width() >= 200.0 => format!("{hz:.0} Hz{}", if on { "" } else { " off" }),
+            hz if hz >= 1000.0 => format!("{}k", hz / 1000.0),
+            hz => format!("{hz:.0}"),
+        };
         p.text(pos2(x_of(*hz), r.bottom()), Align2::CENTER_BOTTOM, label, small(unit), c);
     }
 }
@@ -205,32 +209,4 @@ fn master(p: &Painter, r: Rect, v: &MixerView, unit: f32) {
     }
     let label = if v.drive <= 0.0 { "drive off".into() } else { format!("-{:.1} dB", v.reduction) };
     p.text(pos2(g.center().x, r.bottom()), Align2::CENTER_BOTTOM, label, small(unit), hue(Hue::Violet));
-}
-
-fn path(p: &Painter, r: Rect, stages: &[Stage], unit: f32) {
-    let r = r.shrink(6.0);
-    let chain_h = (r.height() * 0.3).min(unit * 1.6);
-    let chain = Rect::from_min_size(r.min, vec2(r.width(), chain_h));
-    let n = stages.len() as f32;
-    let gap = unit * 0.25;
-    let w = (chain.width() - gap * (n - 1.0)) / n;
-    let font = FontId::proportional((chain_h * 0.42).min(w * 0.3).max(8.0));
-    for (k, s) in stages.iter().enumerate() {
-        let cell = Rect::from_min_size(pos2(chain.left() + (w + gap) * k as f32, chain.top()), vec2(w, chain_h));
-        let (fill, text) = if s.stops { (WARN, TEXT) } else { (KEY, TEXT) };
-        p.rect_filled(cell, 3.0, fill);
-        p.text(cell.center(), Align2::CENTER_CENTER, &s.short, font.clone(), text);
-    }
-    let list = Rect::from_min_max(pos2(r.left(), chain.bottom() + gap * 2.0), r.max);
-    let shown: Vec<&Stage> = stages.iter().filter(|s| s.stops).collect();
-    let rows: Vec<&Stage> = if shown.is_empty() { stages.iter().collect() } else { shown };
-    let h = (list.height() / rows.len().max(1) as f32).min(unit * 1.1);
-    let font = FontId::proportional((h * 0.7).min(unit * 0.8));
-    for (k, s) in rows.iter().enumerate() {
-        let y = list.top() + h * (k as f32 + 0.5);
-        let col = if s.stops { WARN } else { DIM };
-        let words =
-            if s.stops { format!("{}: {} - no sound", s.name, s.value) } else { format!("{}: {}", s.name, s.value) };
-        p.text(pos2(list.left(), y), Align2::LEFT_CENTER, words, font.clone(), col);
-    }
 }

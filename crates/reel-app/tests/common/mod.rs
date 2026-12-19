@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod legible;
+
 use egui::{Color32, Event, Shape};
 use reel_app::dirs::Dirs;
 use reel_app::host::{DeviceLists, FakeHost};
@@ -115,7 +117,18 @@ pub fn shot(
     if let Some(d) = dir {
         canvas.write_png(&d.join(format!("{name}.png"))).unwrap();
     }
-    (p.texts.clone(), p.layout.clone().unwrap())
+    let drawn = (p.texts.clone(), p.layout.clone().unwrap());
+    assert_legible(p, size, name);
+    drawn
+}
+
+/// Everything drawn at `size` is large enough to read and runs into nothing else.
+pub fn assert_legible(p: &mut Panel, size: [f32; 2], what: &str) {
+    let (scroll, layout) = (p.input.list_scroll, p.layout.clone());
+    let faults = legible::faults(p, size);
+    p.input.list_scroll = scroll;
+    p.layout = layout;
+    assert!(faults.is_empty(), "{what} at {size:?}:\n{}", faults.join("\n"));
 }
 
 /// Every piece of text fits its place and uses only characters the font has.
@@ -197,11 +210,14 @@ impl Walk {
     }
 
     fn pictures(&mut self, name: &str) {
+        let scroll = self.p.input.list_scroll;
         for (size_name, size) in SIZES {
             let (texts, _) =
                 shot(&mut self.p, size, vec![], self.dir.as_deref(), &format!("{:02}-{name}-{size_name}", self.n));
             assert_fits(&texts, &format!("step {} {name} at {size_name}", self.n));
         }
+        shot(&mut self.p, WALK_SIZE, vec![], None, "");
+        self.p.input.list_scroll = scroll;
         let (texts, layout) = shot(&mut self.p, WALK_SIZE, vec![], None, "");
         self.texts = texts;
         self.layout = layout;

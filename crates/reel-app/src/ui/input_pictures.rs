@@ -2,7 +2,7 @@
 //! channel vocoder, and the list the input is chosen from.
 
 use super::oscillator_pictures::{curve, split_left};
-use super::paint::{DIM, KEY, TEXT, WARN, hue};
+use super::paint::{DIM, KEY, MIN_SIZE, TEXT, WARN, hue};
 use super::pictures::{dashed, line};
 use crate::panel::intake::InputView;
 use crate::panel::{Hue, note_name};
@@ -16,7 +16,7 @@ use reel_dsp::vocoder::{band_count, band_hz, carrier, formant_semitones};
 type Params = [f32; 4];
 
 fn small(unit: f32) -> f32 {
-    (unit * 0.8).clamp(8.0, 14.0)
+    (unit * 0.8).clamp(MIN_SIZE, 14.0)
 }
 
 /// One line of text, cut short with an ellipsis where it does not fit.
@@ -180,7 +180,7 @@ fn tuner(p: &Painter, r: Rect, pitch: Option<Pitch>, v: &InputView, unit: f32) {
     bar(p, level, (1.0 + v.level.max(1e-4).log10() / 4.0).min(1.0) * v.on as u8 as f32, hue(Hue::Orange));
     let Some(f) = pitch else {
         let text = if v.on { "play one note" } else { "press SAMPLE" };
-        return words(p, note, text, (size * 0.5).max(9.0), DIM, Align2::CENTER_CENTER);
+        return words(p, note, text, (size * 0.5).max(MIN_SIZE), DIM, Align2::CENTER_CENTER);
     };
     let cents = f.cents as f32;
     let near = cents.abs() < 2.0;

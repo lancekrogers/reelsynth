@@ -3,7 +3,7 @@
 
 use super::layered_pictures::cross_link;
 use super::oscillator_pictures::{curve, filter, wave_and_filter};
-use super::paint::{DIM, KEY, SCREEN, TEXT, hue};
+use super::paint::{DIM, KEY, MIN_SIZE, SCREEN, TEXT, hue};
 use super::pictures::line;
 use crate::panel::Hue;
 use egui::{Align2, FontId, Painter, Rect, Stroke, StrokeKind, pos2, vec2};
@@ -84,7 +84,7 @@ fn strip(p: &Painter, r: Rect, s: &Strip, lit: bool, unit: f32) {
     for side in [1.0, -1.0] {
         line(p, curve(r, 120, |x| side * level(x)), if lit { 2.0 } else { 1.0 }, col(Hue::Violet));
     }
-    let font = FontId::proportional((unit * 0.8).clamp(8.0, 13.0));
+    let font = FontId::proportional((unit * 0.8).clamp(MIN_SIZE, 13.0));
     let (at, col) = (r.right_top() + vec2(-3.0, 1.0), if lit { TEXT } else { DIM });
     let plate = p.text(at, Align2::RIGHT_TOP, &s.tag, font.clone(), col).expand(1.0);
     p.rect_filled(plate, 2.0, SCREEN);

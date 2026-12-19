@@ -36,6 +36,8 @@ pub struct Layout {
     pub chooser_sheet: Option<Rect>,
     /// Buttons under the list of sounds where it covers the panel's keys; else nothing.
     pub list_keys: Rect,
+    /// The list's first row, the place it shows, takes the title's row of a low sheet.
+    pub place_on_top: bool,
     /// Text size in points.
     pub unit: f32,
     pub portrait: bool,
@@ -98,7 +100,7 @@ impl Layout {
 
     /// Columns a list is drawn in: two where the sheet is wide.
     pub fn sheet_columns(&self) -> usize {
-        if self.sheet.width() >= 640.0 { 2 } else { 1 }
+        if self.sheet.width() >= 640.0 || self.place_on_top { 2 } else { 1 }
     }
 
     fn landscape(screen: Rect) -> Layout {
@@ -147,6 +149,7 @@ impl Layout {
             sheet_close: Rect::NOTHING,
             chooser_sheet: Some(display),
             list_keys: Rect::NOTHING,
+            place_on_top: false,
             unit,
             portrait: false,
             skin: Skin::Studio,
@@ -194,6 +197,7 @@ impl Layout {
             sheet_close: Rect::NOTHING,
             chooser_sheet: None,
             list_keys: Rect::NOTHING,
+            place_on_top: false,
             unit,
             portrait: true,
             skin: Skin::Studio,
@@ -335,7 +339,7 @@ impl Layout {
 
     /// This layout with the list of sounds open, which needs SHIFT, LIFT and DROP in reach: on the
     /// grid it lies over the keyboard alone, and where a list covers all keys, buttons for their
-    /// jobs go under it.
+    /// jobs go under it. A low sheet also takes the mode keys' place, for two columns of sounds.
     pub fn for_sounds(&self) -> Layout {
         let mut l = self.for_chooser();
         let mut s = l.sheet;
@@ -345,6 +349,9 @@ impl Layout {
             let (keys, rest) = cut_bottom(s, 2.0 * MIN_TARGET + LIST_KEY_GAP, 2.0 * LIST_KEY_GAP);
             l.list_keys = keys;
             s = rest;
+        } else if s.height() < l.sheet_title() + 4.0 * l.row_height() {
+            s.min.x = self.modes[0].left();
+            l.place_on_top = true;
         }
         l.sheet = s;
         l.sheet_close = Rect::from_min_size(pos2(s.right() - 96.0, s.top()), vec2(96.0, l.sheet_title()));

@@ -67,7 +67,7 @@ pub struct Pen<'a> {
 }
 
 /// Smallest text size a piece of text is shrunk to before it wraps.
-const MIN_SIZE: f32 = 10.0;
+pub(super) const MIN_SIZE: f32 = 10.0;
 
 impl Pen<'_> {
     /// Draws `text` inside `rect`, wrapping to its width and shrinking toward `MIN_SIZE` until
@@ -76,7 +76,7 @@ impl Pen<'_> {
         if text.is_empty() || rect.width() <= 1.0 {
             return;
         }
-        let mut s = size;
+        let mut s = size.max(MIN_SIZE);
         let galley = loop {
             let g = self.painter.layout(text.to_string(), FontId::proportional(s), color, rect.width());
             let fits =

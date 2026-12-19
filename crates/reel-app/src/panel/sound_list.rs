@@ -321,7 +321,8 @@ pub(super) fn rows(m: &Model, slot: usize) -> (String, Vec<ListRow>) {
         dim: k.trouble.is_some(),
         ..ListRow::default()
     });
-    (title, [first, ListRow::heading(what)].into_iter().chain(list).collect())
+    let heading = ListRow { spare: matches!(what, "Kits" | "Sounds"), ..ListRow::heading(what) };
+    (title, [first, heading].into_iter().chain(list).collect())
 }
 
 /// The key the list is open for, if it is open.

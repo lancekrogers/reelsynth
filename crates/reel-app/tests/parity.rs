@@ -71,14 +71,14 @@ fn every_done_row_names_tests_that_exist() {
                 assert!(!proofs.is_empty(), "{id} is done but names no test");
                 missing.extend(proofs.into_iter().filter(|p| !names.contains(*p)).map(|p| format!("{id}: {p}")));
             }
-            "later" | "out" | "differs" | "not built" | "unconfirmed" => {
+            "out" | "differs" | "unconfirmed" => {
                 assert!(!note.is_empty(), "{id} is {status} with no reason");
                 let proofs = proof.split("; ").map(|p| p.trim_matches('`')).filter(|p| !p.is_empty());
                 missing.extend(proofs.filter(|p| !names.contains(*p)).map(|p| format!("{id}: {p}")));
             }
             "" | "---" => {}
             other => panic!(
-                "{id} has the status {other}; rows end done, later, out, same, differs, not built or unconfirmed"
+                "{id} has the status {other}; every row is built, so rows end done, same, differs, unconfirmed or out"
             ),
         }
     }

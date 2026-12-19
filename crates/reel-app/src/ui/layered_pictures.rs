@@ -2,7 +2,7 @@
 //! that each shows what is heard.
 
 use super::oscillator_pictures::{curve, filter, split_left, wave_and_filter};
-use super::paint::{DIM, TEXT, hue};
+use super::paint::{DIM, MIN_SIZE, TEXT, hue};
 use super::pictures::{dashed, line};
 use crate::panel::Hue;
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
@@ -77,7 +77,7 @@ fn strip(p: &Painter, r: Rect, s: &Strip, other: &Strip, lit: bool, t: f32, unit
         return;
     }
     p.circle_filled(at, 3.0, col(Hue::Violet));
-    let font = FontId::proportional((unit * 0.8).clamp(8.0, 13.0));
+    let font = FontId::proportional((unit * 0.8).clamp(MIN_SIZE, 13.0));
     let tag = r.right_top() + vec2(-3.0, 1.0);
     let plate = p.text(tag, Align2::RIGHT_TOP, name, font.clone(), TEXT).expand(1.0);
     p.rect_filled(plate, 2.0, super::paint::SCREEN);

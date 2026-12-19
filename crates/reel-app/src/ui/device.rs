@@ -309,7 +309,7 @@ fn icon(pen: &mut Pen, l: &Layout, v: &View, c: Control, o: Pos2, d: f32, w: f32
         Control::Output => {
             p.circle_stroke(at(0.0, -0.15), d * 0.7, Stroke::new(w, ink));
             p.circle_filled(at(0.0, -0.15), d * 0.2, ink);
-            let r = Rect::from_center_size(at(0.0, 1.25), vec2(d * 3.0, l.unit * 0.8));
+            let r = Rect::from_center_size(at(0.0, 1.25), vec2(d * 3.0, (l.unit * 0.8).max(13.0)));
             pen.text(r, "COM", l.unit * 0.55, ink, Align2::CENTER_CENTER, 1);
         }
         Control::Menu => {

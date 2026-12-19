@@ -1,7 +1,7 @@
 //! The dual-wave engine's screen: the waveforms down the left with the chosen one boxed, the
 //! output's left channel against its right in the middle, and the filter's response below.
 
-use super::paint::{DIM, TEXT, hue};
+use super::paint::{DIM, MIN_SIZE, TEXT, hue};
 use crate::panel::Hue;
 use egui::{Align2, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use reel_dsp::Frame;
@@ -71,7 +71,7 @@ fn sidebar(p: &Painter, r: Rect, w: f32) {
 }
 
 fn scope_view(p: &Painter, r: Rect, frames: &[Frame], unit: f32) {
-    let font = FontId::proportional((unit * 0.7).clamp(7.0, 11.0));
+    let font = FontId::proportional((unit * 0.7).clamp(MIN_SIZE, 11.0));
     let marks = Rect::from_min_max(pos2(r.left(), r.bottom() - font.size * 1.2), r.max);
     let plot = Rect::from_min_max(r.min, pos2(r.right(), marks.top()));
     let c = plot.center();

@@ -2,7 +2,7 @@
 //! written over or removed with something in it.
 
 use reel_core::preset::to_text;
-use reel_core::{Bank, Library, NAME_LIMIT, PresetError, Presets, Sound, Stamp};
+use reel_core::{Bank, Library, NAME_LIMIT, PresetError, Presets, Sound, Stamp, held_in};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -87,9 +87,9 @@ fn only_an_empty_folder_is_deleted_and_the_refusal_says_what_it_holds() {
         let e = lib.delete(&f.dir).unwrap_err();
         assert!(matches!(&e, PresetError::NotEmpty(w) if w.contains(what)), "{e}: wanted {what}");
     };
-    fs::write(f.dir.join(".DS_Store"), "x").unwrap();
-    refused("the hidden file .DS_Store");
-    fs::remove_file(f.dir.join(".DS_Store")).unwrap();
+    fs::write(f.dir.join(".hidden"), "x").unwrap();
+    refused("the hidden file .hidden");
+    fs::remove_file(f.dir.join(".hidden")).unwrap();
     fs::create_dir(f.dir.join("inner")).unwrap();
     refused("inner");
     fs::remove_dir(f.dir.join("inner")).unwrap();
@@ -103,6 +103,37 @@ fn only_an_empty_folder_is_deleted_and_the_refusal_says_what_it_holds() {
     }
     lib.delete(&f.dir).unwrap();
     assert!(lib.folders().unwrap().is_empty());
+}
+
+#[test]
+fn a_folder_the_macs_file_browser_has_shown_is_still_empty_and_nothing_else_is() {
+    let t = TempDir::new("browsed");
+    let lib = Library::open(&t.0).unwrap();
+    fs::write(t.0.join(".DS_Store"), "the one above").unwrap();
+    let f = lib.create("Bass").unwrap();
+    let left = f.dir.join(".DS_Store");
+    fs::write(&left, "x").unwrap();
+    assert_eq!(held_in(&f.dir).unwrap(), None);
+    for other in ["notes.txt", ".hidden", ".ds_store2", "deep.sound"] {
+        fs::write(f.dir.join(other), "mine").unwrap();
+        let e = lib.delete(&f.dir).unwrap_err();
+        assert!(matches!(&e, PresetError::NotEmpty(w) if !w.contains("more")), "{other}: {e}");
+        assert!(left.is_file() && f.dir.join(other).is_file(), "{other}: nothing was removed");
+        fs::remove_file(f.dir.join(other)).unwrap();
+    }
+    lib.delete(&f.dir).unwrap();
+    assert!(!f.dir.exists());
+    assert_eq!(files(&t.0), [".DS_Store"], "only the folder's own is removed");
+
+    let f = lib.create("Bass").unwrap();
+    fs::create_dir(f.dir.join(".DS_Store")).unwrap();
+    assert!(matches!(lib.delete(&f.dir), Err(PresetError::NotEmpty(_))), "a folder of that name is kept");
+    fs::remove_dir(f.dir.join(".DS_Store")).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(t.0.join(".DS_Store"), f.dir.join(".DS_Store")).unwrap();
+        assert!(matches!(lib.delete(&f.dir), Err(PresetError::NotEmpty(_))), "a link of that name is kept");
+    }
 }
 
 #[test]
