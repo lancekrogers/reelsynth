@@ -11,8 +11,9 @@ Pick a sound. Twist it. Record it to tape. Do that four times and you have a son
 **[▶ Watch Moonlight Sonata built one track at a time, with sound](https://www.youtube.com/shorts/dSemaWw82is)** (1 minute)
 
 <p>
-  <a href="#try-it"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="Platform: macOS and Linux"></a>
+  <a href="#try-it"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-555" alt="Platform: macOS, Linux and Windows"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-DEA584?logo=rust&amp;logoColor=white" alt="Rust"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
 </p>
 
@@ -54,11 +55,13 @@ You need [Rust](https://rustup.rs) and [just](https://github.com/casey/just).
 ```
 git clone https://github.com/lancekrogers/reelsynth
 cd reelsynth
-just run
+just install
 ```
 
+Then open **reelsynth** like any other app: from Applications on a Mac, the app menu on Linux, or the
+Start menu on Windows. To try it without installing, use `just run`.
+
 On Linux, install the sound headers first: `sudo apt install build-essential pkg-config libasound2-dev`.
-Windows has not been tried yet.
 
 **Your first minute:**
 
@@ -80,6 +83,12 @@ differs, and the test behind each match. All the sounds are our own.
 - [Walkthroughs](docs/WORKFLOW.md): whole tasks, press by press
 - [Touchscreens and the Raspberry Pi](docs/target-bench.md)
 - [How the code is laid out](docs/MANUAL.md#the-code)
+
+## License
+
+Copyright (C) 2026 lancekrogers. reelsynth is free software under the [GNU General Public License,
+version 3](LICENSE): use it, change it and share it, and if you distribute your version, share its
+source under the same license. It comes with no warranty. The music you make with it is yours.
 
 <sub>The hands in the film are animated from a written score; the screen and the sound come from the
 app. Hand model: "Snow Rig" © Blender Foundation | <a href="https://studio.blender.org">studio.blender.org</a>,

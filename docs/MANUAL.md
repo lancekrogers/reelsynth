@@ -244,16 +244,22 @@ MENU.
 
 You need a current stable Rust (edition 2024) and [just](https://github.com/casey/just).
 
-- **macOS**: `just run`. The window uses the Mac's sound output; MENU, then Settings, picks
-  another one.
+`just install` builds the app and installs it for you alone, with no administrator needed.
+`just uninstall` removes it and leaves your tapes, sounds and settings. `just run` opens the app
+without installing it.
+
+- **macOS**: installs `reelsynth.app` in the Applications folder in your home folder. The window
+  uses the Mac's sound output; MENU, then Settings, picks another one.
 - **Linux**: install the ALSA headers first (`sudo apt install build-essential pkg-config
-  libasound2-dev` on Debian or Ubuntu), then `just run`. `just install-desktop` adds a menu entry
+  libasound2-dev` on Debian or Ubuntu). Installs the program in `~/.local/bin`, with a menu entry
   and icons; [target-bench.md](target-bench.md) covers touchscreen laptops and the
   Raspberry Pi.
-- **Windows**: not tried yet; it builds with `cargo build -p reel-app` where the Rust audio
-  crates build.
+- **Windows**: installs the program in `%LOCALAPPDATA%\Programs\reelsynth`, with a Start menu
+  shortcut. Close the app before installing a newer one.
 
 ```
+just install        # build the app and install it for you
+just uninstall      # remove it again; your tapes, sounds and settings stay
 just run            # the private build, hardware layout first
 just run-release    # the build for sale: the studio look only
 just check          # format check, clippy, every test, and the build for sale's tests

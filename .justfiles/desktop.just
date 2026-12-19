@@ -8,10 +8,11 @@ install-desktop *args:
     set -euo pipefail
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
     [ -n "$data" ] || { echo "no XDG data folder"; exit 1; }
-    if [ "${REELSYNTH_DESKTOP_SKIP_BUILD:-}" != 1 ]; then cargo build --release -p reel-app --bin reelsynth; fi
+    bin="${REELSYNTH_DESKTOP_BIN:-}"  # `just install` gives the copy it made
+    if [ -z "$bin" ] && [ "${REELSYNTH_DESKTOP_SKIP_BUILD:-}" != 1 ]; then cargo build --release -p reel-app --bin reelsynth; fi
     target="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
     [ -n "$target" ] || { echo "cargo did not say where it builds"; exit 1; }
-    bin="$target/release/reelsynth"
+    bin="${bin:-$target/release/reelsynth}"
     [ "${REELSYNTH_DESKTOP_SKIP_BUILD:-}" = 1 ] || [ -x "$bin" ] || { echo "no binary at $bin"; exit 1; }
     for s in 16 32 48 64 128 256 512; do
         d="$data/icons/hicolor/${s}x${s}/apps"

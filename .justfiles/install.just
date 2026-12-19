@@ -1,0 +1,64 @@
+# Install the app for this user, on each system's own terms; nothing needs an administrator.
+# REELSYNTH_INSTALL_DIR moves the app elsewhere (and, on Windows, the shortcut with it).
+
+# Build the app and install it: the Applications folder, the app menu, or the Start menu
+[macos]
+install:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --release -p reel-app --bin reelsynth
+    target="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
+    version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+    dir="${REELSYNTH_INSTALL_DIR:-$HOME/Applications}"
+    work="$(mktemp -d "${TMPDIR:-/tmp}/reelsynth-install.XXXXXX")"
+    trap 'rm -r "$work"' EXIT
+    app="$work/reelsynth.app"
+    icons="$work/reelsynth.iconset"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons" "$dir"
+    cp "$target/release/reelsynth" "$app/Contents/MacOS/reelsynth"
+    for s in 16 32 128 256 512; do cp "assets/icons/reelsynth-$s.png" "$icons/icon_${s}x${s}.png"; done
+    for s in 16 32 128 256; do cp "assets/icons/reelsynth-$((s * 2)).png" "$icons/icon_${s}x${s}@2x.png"; done
+    iconutil -c icns "$icons" -o "$app/Contents/Resources/reelsynth.icns"
+    sed "s/VERSION/$version/" assets/Info.plist > "$app/Contents/Info.plist"
+    codesign --force --sign - "$app" 2>/dev/null
+    old="$dir/reelsynth.app"
+    if [ -e "$old" ]; then mv "$old" "$work/old.app"; fi
+    mv "$app" "$old"
+    echo "installed $old"
+
+[linux]
+install:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --release -p reel-app --bin reelsynth
+    target="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
+    dir="${REELSYNTH_INSTALL_DIR:-$HOME/.local/bin}"
+    mkdir -p "$dir"
+    install -m 755 "$target/release/reelsynth" "$dir/reelsynth"
+    REELSYNTH_DESKTOP_BIN="$dir/reelsynth" just install-desktop
+    echo "installed $dir/reelsynth"
+
+[windows]
+install:
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
+
+# Remove what `just install` put there; your tapes, sounds and settings stay
+[macos]
+uninstall:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    app="${REELSYNTH_INSTALL_DIR:-$HOME/Applications}/reelsynth.app"
+    if [ -e "$app/Contents/MacOS/reelsynth" ]; then rm -r "$app"; echo "removed $app"; else echo "not installed at $app"; fi
+
+[linux]
+uninstall:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just uninstall-desktop
+    bin="${REELSYNTH_INSTALL_DIR:-$HOME/.local/bin}/reelsynth"
+    rm -f "$bin"
+    echo "removed $bin"
+
+[windows]
+uninstall:
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Remove

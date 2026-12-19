@@ -152,8 +152,8 @@ just install-desktop --fullscreen   # the same, opening fullscreen
 just uninstall-desktop              # removes exactly what install-desktop wrote
 ```
 
-The entry runs this checkout's release build. The install refreshes the menu and icon caches with
-whichever of `update-desktop-database`, `gtk-update-icon-cache`, `kbuildsycoca6` and
+The entry runs this checkout's release build (`just install` copies the program instead, so the
+checkout can go). The install refreshes the menu and icon caches with whichever of `update-desktop-database`, `gtk-update-icon-cache`, `kbuildsycoca6` and
 `xdg-desktop-menu` the system has. `just desktop-check` exercises both recipes against a scratch
 folder and touches nothing else.
 
