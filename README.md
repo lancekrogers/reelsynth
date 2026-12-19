@@ -79,10 +79,12 @@ differs, and the test behind each match. All the sounds are our own.
 
 ## Built with Festival
 
-AI agents took this synth from a working start to what it does now by following one plan: 9 phases,
-93 tasks, and sign-offs at the end of every phase.
-[Festival](https://github.com/Obedience-Corp/festival) kept the plan, handed out the next task, and
-sent work back when the evidence was thin. This is the real run, sped up:
+AI agents built this whole app with [Festival](https://github.com/Obedience-Corp/festival), inside a
+Festival camp, from the first line of code. Festival keeps the plan, hands out the next task, and
+sends work back when the evidence is thin.
+
+The first plan built the instrument. This is the second, which filled in the rest of the features:
+9 phases, 93 tasks, and sign-offs at the end of every phase, replayed from its own log and sped up.
 
 <div align="center">
 <img src="assets/festival.gif" alt="The plan filling in from 0 to 100%: phases, tasks and sign-offs, with a few sent back before they pass" width="560">
