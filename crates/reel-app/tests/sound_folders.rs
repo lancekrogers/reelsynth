@@ -374,6 +374,7 @@ fn a_sound_loads_as_its_file_is_now_and_not_at_all_when_it_is_gone() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_folder_that_cannot_be_written_and_a_file_that_cannot_be_read_say_so() {
     use std::os::unix::fs::PermissionsExt;

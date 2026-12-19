@@ -12,7 +12,7 @@ Pick a sound. Twist it. Record it to tape. Do that four times and you have a son
 
 <p>
   <a href="#try-it"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="Platform: macOS and Linux"></a>
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/built%20in-Rust-DEA584?logo=rust&amp;logoColor=white" alt="Built in Rust"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-DEA584?logo=rust&amp;logoColor=white" alt="Rust"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
 </p>
 

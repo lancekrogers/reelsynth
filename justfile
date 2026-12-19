@@ -2,6 +2,7 @@
 # reelsynth: four-track tape synthesizer. Run `just` for the recipes.
 
 set dotenv-load := false
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 [doc('Benches for the target machine: engine and measure (no device), list and device (at the machine)')]
 mod bench '.justfiles/bench.just'
