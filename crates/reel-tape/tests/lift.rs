@@ -115,11 +115,14 @@ fn a_merge_drop_that_cannot_be_stored_or_read_changes_nothing() {
     let chunks = t.folder().unwrap().join("chunks");
     let (tracks, steps, held) = (t.tracks.clone(), t.history_len(), t.lifted().cloned());
     let same = |t: &Tape| t.tracks == tracks && t.history_len() == steps && t.lifted() == held.as_ref();
-    let away = chunks.with_extension("away");
-    std::fs::rename(&chunks, &away).unwrap();
-    assert!(t.merge_drop_at(0, 1000).is_err(), "nowhere to store it");
-    assert!(same(&t));
-    std::fs::rename(&away, &chunks).unwrap();
+    // Windows does not let a folder in use be moved.
+    if cfg!(not(windows)) {
+        let away = chunks.with_extension("away");
+        std::fs::rename(&chunks, &away).unwrap();
+        assert!(t.merge_drop_at(0, 1000).is_err(), "nowhere to store it");
+        assert!(same(&t));
+        std::fs::rename(&away, &chunks).unwrap();
+    }
     let lost = held.as_ref().unwrap().parts[1].take.chunk;
     let file = chunks.join(format!("{}.chunk", lost.0));
     let bytes = std::fs::read(&file).unwrap();
