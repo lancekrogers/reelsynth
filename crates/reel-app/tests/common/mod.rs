@@ -212,7 +212,7 @@ impl Walk {
     /// Takes the window to `size` with a list scrolled by hand to `scroll`, as a resize brings the
     /// highlighted row back.
     fn resize(&mut self, size: [f32; 2], scroll: f32) {
-        if scroll != 0.0 || self.p.input.list_scroll != 0.0 {
+        if reel_app::panel::View::of(&self.p.model).list.is_some() {
             let _ = render::render(size, 1.0, &[], |ui| self.p.show(ui));
             self.p.input.list_scroll = scroll;
         }
