@@ -77,6 +77,17 @@ The default layout puts every key where a well-known one has it, so your hands a
 It follows the hardware closely, not perfectly: [PARITY.md](PARITY.md) lists every behaviour, what
 differs, and the test behind each match. All the sounds are our own.
 
+## Built with Festival
+
+AI agents took this synth from a working start to what it does now by following one plan: 9 phases,
+93 tasks, and sign-offs at the end of every phase.
+[Festival](https://github.com/Obedience-Corp/festival) kept the plan, handed out the next task, and
+sent work back when the evidence was thin. This is the real run, sped up:
+
+<div align="center">
+<img src="assets/festival.gif" alt="The plan filling in from 0 to 100%: phases, tasks and sign-offs, with a few sent back before they pass" width="560">
+</div>
+
 ## Go deeper
 
 - [The manual](docs/MANUAL.md): every control, feature and fix
