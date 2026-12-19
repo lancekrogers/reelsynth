@@ -133,7 +133,7 @@ fn master_and_export() {
     w.step("into-songs", "Open songs", Press::Row("Open songs"));
     w.step("export-here", "Export here", Press::Row("Export here"));
     let exported = songs.join("first song mixdown 1.wav");
-    assert!(w.shows(&exported.display().to_string()), "the full path is on screen: {}", w.p.model.status);
+    assert!(w.shows(&pretty(&exported)), "the full path is on screen: {}", w.p.model.status);
     w.step("close-export", "Close", Press::Control(Control::Menu));
     let (spec, mixdown) = read(&exported);
     assert_eq!((spec.channels, spec.sample_rate, spec.bits_per_sample), (2, RATE as u32, 24));
@@ -149,7 +149,7 @@ fn master_and_export() {
     menu_row(&mut w, "tracks", "Export the four tracks as WAV files");
     w.step("tracks-here", "Export here", Press::Row("Export here"));
     assert!(w.p.model.status.contains("Exported 4 files"), "{}", w.p.model.status);
-    assert!(w.shows(&songs.join("first song track 4.wav").display().to_string()), "each path is on screen");
+    assert!(w.shows(&pretty(&songs.join("first song track 4.wav"))), "each path is on screen");
     w.step("close-tracks", "Close", Press::Control(Control::Menu));
     let end = reel_core::bounce::tape_end(&w.p.model.tape.tape);
     for t in 0..4 {
@@ -162,7 +162,7 @@ fn master_and_export() {
     menu_row(&mut w, "bounce", "Mix down the tape and export it");
     w.step("bounce-here", "Export here", Press::Row("Export here"));
     let bounced = songs.join("first song mix.wav");
-    assert!(w.shows(&bounced.display().to_string()), "{}", w.p.model.status);
+    assert!(w.shows(&pretty(&bounced)), "{}", w.p.model.status);
     let (_, b) = read(&bounced);
     let err = error_db(&left(&b), &left(&offline[..b.len().min(offline.len())]));
     assert!(err < -100.0, "the one-press export is the offline mixdown: {err:.1} dB");
