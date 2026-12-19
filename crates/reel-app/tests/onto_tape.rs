@@ -29,11 +29,14 @@ fn sum_at(b: &Bench, pos: i64) -> Frame {
     })
 }
 
+#[cfg(unix)]
 fn chunks(b: &Bench) -> std::path::PathBuf {
     b.m.tape.tape.folder().unwrap().join("chunks")
 }
 
-/// Runs `f` with the tape's audio folder out of reach, as on a disk that takes no more.
+/// Runs `f` with the tape's audio folder out of reach, as on a disk that takes no more. Windows
+/// does not let a folder in use be moved.
+#[cfg(unix)]
 fn without_room(b: &mut Bench, f: impl FnOnce(&mut Bench)) {
     let (dir, away) = (chunks(b), chunks(b).with_extension("away"));
     std::fs::rename(&dir, &away).unwrap();
@@ -62,6 +65,7 @@ fn shift_and_drop_merge_all_that_is_lifted_onto_one_track() {
     assert_eq!((0..4).map(|t| b.takes(t).len()).sum::<usize>(), 4, "undo brings all four takes back");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_merge_drop_with_no_room_on_the_disk_leaves_the_tape_and_the_lift() {
     let mut b = four_tracks("ot-merge-full");
@@ -89,6 +93,7 @@ fn a_merge_drop_whose_tape_cannot_be_saved_says_so() {
     std::fs::remove_dir(&file).unwrap();
 }
 
+#[cfg(unix)]
 fn resample(b: &mut Bench, secs: f64) -> Vec<Frame> {
     run_cmd(&mut b.m, Cmd::Resample);
     b.pull(0.02);
@@ -171,6 +176,7 @@ fn the_clicks_and_the_volume_stay_out_of_a_resample() {
     assert!(worst < 0.01 * top.max(0.01), "{worst} against {top}");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_resample_the_disk_cannot_take_says_so_and_keeps_the_track() {
     let mut b = four_tracks("ot-resample-full");
@@ -246,6 +252,7 @@ fn a_sound_lifted_drops_on_tape_and_comes_back_into_a_slot() {
     assert_eq!(b.m.sound().name, old);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_sound_that_cannot_be_lifted_leaves_the_lift_buffer() {
     let mut b = tape_bench("ot-sound-full");

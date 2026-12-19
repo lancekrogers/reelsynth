@@ -6,9 +6,9 @@
 
 Pick a sound. Twist it. Record it to tape. Do that four times and you have a song.
 
-<img src="assets/hands.gif" alt="Two animated hands playing reelsynth on a tablet while the third track records" width="720">
+<a href="https://www.youtube.com/shorts/dSemaWw82is"><img src="assets/hands.gif" alt="Two animated hands playing reelsynth on a tablet while the third track records" width="720"></a>
 
-**[Watch Moonlight Sonata built one track at a time, with sound](docs/media/moonlight.mp4)** (1 minute)
+**[▶ Watch Moonlight Sonata built one track at a time, with sound](https://www.youtube.com/shorts/dSemaWw82is)** (1 minute)
 
 <p>
   <a href="#try-it"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="Platform: macOS and Linux"></a>

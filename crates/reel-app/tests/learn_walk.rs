@@ -248,7 +248,9 @@ fn files(root: &std::path::Path) -> Vec<(String, Vec<u8>)> {
                 if p.is_dir() {
                     stack.push(p);
                 } else {
-                    out.push((p.strip_prefix(root).unwrap().display().to_string(), std::fs::read(&p).unwrap()));
+                    let name =
+                        p.strip_prefix(root).unwrap().display().to_string().replace(std::path::MAIN_SEPARATOR, "/");
+                    out.push((name, std::fs::read(&p).unwrap()));
                 }
             }
         }

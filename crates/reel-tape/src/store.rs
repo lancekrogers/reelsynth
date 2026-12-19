@@ -129,7 +129,12 @@ pub struct DiskStore {
     handles: Mutex<HashMap<ChunkId, Handle>>,
 }
 
+/// Makes a rename in `dir` last through a power cut. Windows refuses to open a folder for this,
+/// and its file system keeps its own journal of renames, so there the folder need only exist.
 pub fn sync_dir(dir: &Path) -> io::Result<()> {
+    if cfg!(windows) {
+        return fs::metadata(dir).map(|_| ());
+    }
     File::open(dir)?.sync_all()
 }
 
