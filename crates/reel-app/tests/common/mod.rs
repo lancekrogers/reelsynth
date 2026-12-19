@@ -39,7 +39,9 @@ impl TempDir {
                 if p.is_dir() {
                     walk(&p, base, out);
                 } else {
-                    out.push(p.strip_prefix(base).unwrap().display().to_string());
+                    out.push(
+                        p.strip_prefix(base).unwrap().display().to_string().replace(std::path::MAIN_SEPARATOR, "/"),
+                    );
                 }
             }
         }

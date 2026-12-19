@@ -188,7 +188,7 @@ fn folder_name(m: &Model) -> String {
 pub fn pretty(p: &Path) -> String {
     let home = std::env::var_os("HOME").map(PathBuf::from).filter(|h| h.components().count() > 1);
     match home.as_deref().and_then(|h| p.strip_prefix(h).ok()) {
-        Some(rest) => format!("~/{}", rest.display()),
+        Some(rest) => Path::new("~").join(rest).display().to_string(),
         None => p.display().to_string(),
     }
 }
