@@ -221,6 +221,7 @@ fn slots_follow_a_renamed_file_and_folder_and_let_go_of_a_deleted_one() {
     assert_eq!(bank.slot(0), &others);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_folder_that_is_gone_is_not_made_again_and_one_that_is_read_only_says_so() {
     use std::os::unix::fs::PermissionsExt;

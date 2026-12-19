@@ -319,6 +319,7 @@ fn file_names_stay_in_the_folder_and_never_collide() {
     assert_eq!(bank.slot(1).sound.name.chars().count(), reel_core::NAME_LIMIT);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_failed_save_leaves_the_slot_as_it_was() {
     use std::os::unix::fs::PermissionsExt;
