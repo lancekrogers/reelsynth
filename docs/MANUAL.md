@@ -259,6 +259,9 @@ without installing it.
 - **Windows**: installs the program in `%LOCALAPPDATA%\Programs\reelsynth`, with a Start menu
   shortcut. Close the app before installing a newer one.
 
+- **Tablets**: `just install-ipad` ([ipad.md](ipad.md)) and `just install-android`
+  ([android.md](android.md)).
+
 ```
 just install        # build the app and install it for you
 just uninstall      # remove it again; your tapes, sounds and settings stay

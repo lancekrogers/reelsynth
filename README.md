@@ -11,7 +11,7 @@ Pick a sound. Twist it. Record it to tape. Do that four times and you have a son
 **[▶ Watch Moonlight Sonata built one track at a time, with sound](https://www.youtube.com/shorts/dSemaWw82is)** (1 minute)
 
 <p>
-  <a href="#try-it"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-555" alt="Platform: macOS, Linux and Windows"></a>
+  <a href="#try-it"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20iPad%20%7C%20Android-555" alt="Platform: macOS, Linux, Windows, iPad and Android"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-DEA584?logo=rust&amp;logoColor=white" alt="Rust"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
@@ -27,7 +27,7 @@ of presets, and a loop you never turn into a song.
 reelsynth gives you four tracks, four knobs and six minutes of tape. You play a part, commit to it,
 and play the next one on top. The limits are what get you to the end.
 
-People buy dedicated hardware to work this way. Now you can do it on the laptop or touchscreen you
+People buy dedicated hardware to work this way. Now you can do it on the laptop or tablet you
 already own.
 
 ## What you get
@@ -65,6 +65,9 @@ just install
 Then open **reelsynth** like any other app: from Applications on a Mac, the app menu on Linux, or the
 Start menu on Windows. To try it without installing, use `just run`.
 
+**On a tablet:** [iPad](docs/ipad.md) (built and installed from a Mac) and [Android](docs/android.md).
+Both are new and have only run in simulators so far, not yet on a real tablet.
+
 On Linux, install the sound headers first: `sudo apt install build-essential pkg-config libasound2-dev`.
 
 **Your first minute:**
@@ -98,6 +101,7 @@ The first plan built the instrument. This is the second, which filled in the res
 
 - [The manual](docs/MANUAL.md): every control, feature and fix
 - [Walkthroughs](docs/WORKFLOW.md): whole tasks, press by press
+- On a tablet: [iPad](docs/ipad.md) and [Android](docs/android.md)
 - [Touchscreens and the Raspberry Pi](docs/target-bench.md)
 - [How the code is laid out](docs/MANUAL.md#the-code)
 

@@ -71,3 +71,35 @@ package:
 [linux]
 package:
     scripts/package.sh linux
+
+# Build the app on this Mac and install it on your iPad (docs/ipad.md): [NAME] [--dry-run]
+[macos]
+[positional-arguments]
+install-ipad *args:
+    python3 -B crates/reel-mobile/ios/install.py "$@"
+
+# Install the app on a connected Android tablet (docs/android.md): [SERIAL] [--build] [--dry-run]
+[unix]
+[positional-arguments]
+install-android *args:
+    python3 -B crates/reel-mobile/android/install.py "$@"
+
+[windows]
+install-android *args:
+    python -B crates/reel-mobile/android/install.py {{args}}
+
+# Once ever: make the key Android updates are signed with, and give it to GitHub's builds
+[unix]
+android-key:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    umask 077
+    dir="$HOME/.reelsynth-release"
+    [ ! -e "$dir/android.p12" ] || { echo "$dir/android.p12 is already there; a new key could not update installed apps."; exit 1; }
+    mkdir -p "$dir"
+    openssl rand -hex 24 > "$dir/android.password"
+    keytool -genkeypair -keystore "$dir/android.p12" -storetype PKCS12 -alias reelsynth -dname CN=reelsynth \
+        -keyalg RSA -keysize 4096 -validity 18250 -storepass:file "$dir/android.password"
+    openssl base64 -A -in "$dir/android.p12" | gh secret set ANDROID_KEYSTORE
+    tr -d '\n' < "$dir/android.password" | gh secret set ANDROID_KEYSTORE_PASSWORD
+    echo "Back up $dir: without it, nobody can update the Android app without deleting it first."

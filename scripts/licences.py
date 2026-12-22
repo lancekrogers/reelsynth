@@ -24,7 +24,8 @@ def main(out):
     ).stdout  # fmt: skip
     crates = [p for p in json.loads(said)["packages"] if p["source"]]
     by_text = {}
-    lines = ["reelsynth is GPL-3.0-only. It contains these works under their own licences.", ""]
+    lines = ["reelsynth is GPL-3.0-only. It contains these works under their own licences.", "",
+             "androidx.core 1.17.0, in the Android app only: Apache-2.0"]
     for c in sorted(crates, key=lambda c: (c["name"], c["version"])):
         lines.append(f"{c['name']} {c['version']}: {c['license'] or 'see below'}")
         for t in texts(Path(c["manifest_path"]).parent):
