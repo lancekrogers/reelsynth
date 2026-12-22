@@ -62,3 +62,12 @@ uninstall:
 [windows]
 uninstall:
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Remove
+
+# Make this computer's release download in target/dist (docs/releasing.md)
+[macos]
+package:
+    scripts/package.sh mac
+
+[linux]
+package:
+    scripts/package.sh linux

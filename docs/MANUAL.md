@@ -242,7 +242,9 @@ MENU.
 
 ## Install and build
 
-You need a current stable Rust (edition 2024) and [just](https://github.com/casey/just).
+The [latest release](https://github.com/lancekrogers/reelsynth/releases/latest) has a download for
+macOS, Windows and Linux. To build it here instead, you need a current stable Rust (edition 2024)
+and [just](https://github.com/casey/just).
 
 `just install` builds the app and installs it for you alone, with no administrator needed.
 `just uninstall` removes it and leaves your tapes, sounds and settings. `just run` opens the app
