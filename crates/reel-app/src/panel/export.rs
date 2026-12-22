@@ -36,6 +36,8 @@ pub enum Item {
     Info,
     Rename,
     Here,
+    /// The system's share sheet, on a tablet.
+    Send,
     Name,
     Up,
     Into(PathBuf),
@@ -88,6 +90,8 @@ fn files(d: &ExportDialog) -> Vec<String> {
 pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
     let Some(d) = &m.export else { return Vec::new() };
     let row = |label: String, detail: &str| ListRow { label, detail: detail.into(), ..ListRow::default() };
+    let tablet = super::tablet::is(m);
+    let pretty = |p: &Path| super::tablet::shown(m, p);
     if !d.done.is_empty() {
         let kind = match d.format {
             Some(Format::Float) => "32-bit float WAV",
@@ -96,6 +100,10 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
         let mut out = vec![(Item::Info, ListRow::heading(&format!("Exported as {kind}; any player opens it:")))];
         for p in &d.done {
             out.push((Item::Info, ListRow::tall(&pretty(p))));
+        }
+        if tablet {
+            let what = if d.done.len() == 1 { "Send it to another app" } else { "Send them to another app" };
+            out.push((Item::Send, row(what.into(), "mail, a music app")));
         }
         if d.done.len() == 1 {
             out.push((Item::Rename, row("Rename it".into(), "type a new name")));
@@ -111,7 +119,8 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
     let new = if d.folder.is_dir() { "" } else { " (made when you tap)" };
     out.push((Item::Here, row(format!("Export here{new}"), &files(d).join(", "))));
     out.push((Item::Name, row(format!("Name: {}", d.name), "tap to change")));
-    if let Some(parent) = d.folder.parent() {
+    let top = m.dirs.as_ref().filter(|_| tablet).is_some_and(|dirs| d.folder == dirs.exports);
+    if let Some(parent) = d.folder.parent().filter(|_| !top) {
         out.push((Item::Up, row(format!("Up to {}", pretty(parent)), "")));
     }
     let subs = subfolders(&d.folder);
@@ -129,6 +138,10 @@ pub fn run(m: &mut Model, item: Item) {
     let Some(d) = m.export.as_mut() else { return };
     match item {
         Item::Info => {}
+        Item::Send => {
+            let files = d.done.clone();
+            super::tablet::share(m, &files);
+        }
         Item::Rename => super::naming::start(m, super::naming::NameTarget::RenameExport),
         Item::Up => {
             if let Some(p) = d.folder.parent() {

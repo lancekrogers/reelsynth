@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace = 'org.example.reelsynth'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.lancekrogers.reelsynth'
+        minSdk = 29
+        targetSdk = 36
+        versionName = (file("$rootDir/../../../Cargo.toml").text =~ /(?m)^version = "(.+)"/)[0][1]
+        def (major, minor, patch) = versionName.tokenize('.-+').take(3)*.toInteger()
+        versionCode = major * 1000000 + minor * 1000 + patch
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    def keystore = System.getenv('REELSYNTH_ANDROID_KEYSTORE')
+    if (keystore) {
+        signingConfigs {
+            published {
+                storeFile = file(keystore)
+                storePassword = System.getenv('REELSYNTH_ANDROID_KEYSTORE_PASSWORD')
+                keyAlias = 'reelsynth'
+                keyPassword = storePassword
+            }
+        }
+    }
+
+    buildTypes {
+        // Without the key of the published app, this computer's own debug key signs it.
+        release { signingConfig = keystore ? signingConfigs.published : signingConfigs.debug }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // Put there by install.py before Gradle runs.
+    sourceSets.main.jniLibs.srcDirs = ["$rootDir/../../../target/android/jniLibs"]
+
+    lint { abortOnError = true }
+}
+
+dependencies {
+    // FileProvider, for the share sheet.
+    implementation 'androidx.core:core:1.17.0'
+}

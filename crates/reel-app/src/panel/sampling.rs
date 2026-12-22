@@ -13,6 +13,8 @@ use reel_dsp::{Frame, Kind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// The source that is a file.
+pub(super) const FILES: usize = 2;
 pub const SOURCES: [&str; 3] = ["sound input", "the output", "a WAV file"];
 /// The shortest take kept, in seconds.
 const SHORTEST: f32 = 0.01;
@@ -133,22 +135,19 @@ pub fn close(m: &mut Model) {
     }
 }
 
-fn input_label(m: &Model, id: &str) -> String {
-    let label = m.devices.inputs.iter().find(|d| d.id == id).map(|d| d.label.clone());
-    label.or_else(|| m.settings.get("input.label").map(str::to_string)).unwrap_or_else(|| id.to_string())
-}
-
 fn open_source(m: &mut Model) {
     m.host.close_input();
     m.host.set_tapping(false);
     let Some(source) = m.sampling.as_ref().map(|s| s.source) else { return };
     let (open, label) = match source {
-        0 => match m.settings.get("input.device").map(str::to_string) {
+        0 => match super::tablet::input(m) {
             None => (Err("No sound input is chosen: MENU, then Settings, Sound input".to_string()), String::new()),
-            Some(id) => {
+            Some((id, label)) => {
                 let first = m.settings.number("input.first").unwrap_or(1.0) as u16;
-                let label = input_label(m, &id);
-                let r = m.host.open_input(&id, first).map_err(|e| format!("{label}: {e}; nothing else is used"));
+                let tablet = super::tablet::is(m);
+                let said = |e| if tablet { e } else { format!("{label}: {e}; nothing else is used") };
+                let r = m.host.open_input(&id, first).map_err(said);
+                super::tablet::input_tried(m);
                 (r, label)
             }
         },
@@ -364,7 +363,8 @@ pub fn encoders(m: &Model) -> Option<[Encoder; 4]> {
 
 /// The output was opened again: the source reopens with it (the output's tap, its rate).
 pub fn reopen(m: &mut Model) {
-    if m.sampling.as_ref().is_some_and(|s| s.source < 2) {
+    let asks = m.sampling.as_ref().is_some_and(|s| s.source == 0) && super::tablet::not_allowed(m);
+    if !asks && m.sampling.as_ref().is_some_and(|s| s.source < 2) {
         open_source(m);
     }
 }
@@ -414,6 +414,12 @@ pub fn turn(m: &mut Model, i: usize, steps: i32) {
     }
 }
 
+/// Shows `folder` in the file list.
+pub(super) fn show_folder(m: &mut Model, folder: PathBuf) {
+    stop_preview(m);
+    list_files(m, Some(folder));
+}
+
 fn list_files(m: &mut Model, folder: Option<PathBuf>) {
     let folder = folder
         .or_else(|| m.sampling.as_ref().and_then(|s| s.folder.clone()))
@@ -443,13 +449,36 @@ fn list_files(m: &mut Model, folder: Option<PathBuf>) {
     m.overlay = Some(Overlay::Files { sel: 0 });
 }
 
+/// The rows between the folder's name and what is in it.
+enum Place {
+    /// The system's file picker, on a tablet.
+    Pick,
+    Up,
+}
+
+fn places(m: &Model) -> Vec<Place> {
+    if !super::tablet::is(m) {
+        return vec![Place::Up];
+    }
+    let here = m.sampling.as_ref().and_then(|s| s.folder.as_deref());
+    let top = m.dirs.as_ref().is_some_and(|d| here == Some(d.data.as_path()));
+    if top { vec![Place::Pick] } else { vec![Place::Pick, Place::Up] }
+}
+
 /// What the file list shows: the folder, a way up, its folders, then its WAV files.
 pub fn file_rows(m: &Model) -> Vec<ListRow> {
     let Some(s) = m.sampling.as_ref() else { return Vec::new() };
     let folder = s.folder.as_deref().unwrap_or(Path::new(""));
     let name = |p: &Path| p.file_name().and_then(|n| n.to_str()).unwrap_or("?").to_string();
     let mut rows = vec![ListRow::heading(&format!("In {}", name(folder)))];
-    rows.push(ListRow { label: "Up one folder".into(), detail: "..".into(), ..ListRow::default() });
+    rows.extend(places(m).into_iter().map(|p| match p {
+        Place::Pick => ListRow {
+            label: "Get a WAV file from another app".into(),
+            detail: "copied into imports".into(),
+            ..ListRow::default()
+        },
+        Place::Up => ListRow { label: "Up one folder".into(), detail: "..".into(), ..ListRow::default() },
+    }));
     for (p, dir, detail) in &s.files {
         let detail = detail.clone();
         let mark = s.previewing.as_deref() == Some(p.as_path());
@@ -469,13 +498,18 @@ fn size(p: &Path) -> String {
 /// A file row used: a folder opens, a file plays, and a file playing loads.
 pub fn file_row(m: &mut Model, i: usize) {
     let Some(s) = m.sampling.as_ref() else { return };
-    if i == 1 {
-        let up = s.folder.as_ref().and_then(|f| f.parent()).map(Path::to_path_buf);
-        stop_preview(m);
-        list_files(m, up);
-        return;
+    let places = places(m);
+    match places.get(i.wrapping_sub(1)) {
+        Some(Place::Pick) => return super::tablet::pick(m),
+        Some(Place::Up) => {
+            let up = s.folder.as_ref().and_then(|f| f.parent()).map(Path::to_path_buf);
+            stop_preview(m);
+            list_files(m, up);
+            return;
+        }
+        None => {}
     }
-    let Some((path, dir, _)) = s.files.get(i.wrapping_sub(2)).cloned() else { return };
+    let Some((path, dir, _)) = s.files.get(i.wrapping_sub(1 + places.len())).cloned() else { return };
     if dir {
         stop_preview(m);
         list_files(m, Some(path));

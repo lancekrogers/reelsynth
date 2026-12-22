@@ -134,7 +134,7 @@ impl View {
         let sounds = m.mode.has_sounds();
         let s_keyed = s.engine.keyed();
         let com = super::com::view(m);
-        View {
+        let mut v = View {
             volume: m.mixer.mix.volume / reel_dsp::mix::MAX_LEVEL,
             tape_combo: m.tape.combo,
             banner: card(m).or_else(|| super::record::banner(m)),
@@ -226,6 +226,27 @@ impl View {
             input: super::intake::view(m),
             modulator: super::modulators::live(m),
             mixer: super::mixer::view(m),
+        };
+        if super::tablet::is(m) {
+            v.without_computer_keys();
+        }
+        v
+    }
+
+    fn without_computer_keys(&mut self) {
+        let clean = |t: &mut String| *t = super::tablet::words(std::mem::take(t));
+        clean(&mut self.coach);
+        clean(&mut self.status);
+        if let Some(l) = self.list.as_mut() {
+            clean(&mut l.title);
+            for r in &mut l.rows {
+                clean(&mut r.label);
+                clean(&mut r.detail);
+            }
+        }
+        if let Some(b) = self.banner.as_mut() {
+            clean(&mut b.title);
+            clean(&mut b.sub);
         }
     }
 

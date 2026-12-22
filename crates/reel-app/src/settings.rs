@@ -38,6 +38,16 @@ impl Settings {
         old.as_deref() != self.values.get(key).map(String::as_str)
     }
 
+    /// Values that are paths at or under `old` become the same paths under `new`.
+    pub fn rebase(&mut self, old: &Path, new: &Path) {
+        for v in self.values.values_mut() {
+            if let Ok(rest) = Path::new(v.as_str()).strip_prefix(old) {
+                let to = if rest.as_os_str().is_empty() { new.to_path_buf() } else { new.join(rest) };
+                *v = clean(&to.to_string_lossy());
+            }
+        }
+    }
+
     pub fn number(&self, key: &str) -> Option<f64> {
         self.get(key).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite())
     }

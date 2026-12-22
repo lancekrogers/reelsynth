@@ -17,5 +17,7 @@ pub mod machine_id;
 pub mod panel;
 pub mod session;
 pub mod settings;
+pub mod system;
+pub mod tablet;
 pub mod touch;
 pub mod ui;

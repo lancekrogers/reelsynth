@@ -1,6 +1,7 @@
 //! The devices behind the panel: audio output, device lists and MIDI input. The panel talks to
 //! them only through [`Host`]; the app uses [`DeviceHost`], tests use [`FakeHost`].
 
+use crate::system::System;
 use reel_audio::{DeviceEntry, MidiEvent, OutputInfo, OutputOptions, Sender, Senders};
 use reel_core::intake::{IntakeLink, IntakeShared, Live, intake_link};
 use reel_core::mixdown::{MixdownPanel, mixdown_link};
@@ -99,6 +100,14 @@ pub trait Host {
     fn scope(&mut self, out: &mut [Frame; reel_audio::SCOPE_FRAMES]) {
         out.fill([0.0; 2]);
     }
+    /// The tablet the panel runs on; None on a computer.
+    fn system(&self) -> Option<Rc<dyn System>> {
+        None
+    }
+    /// The system took the open output away; it stays silent until opened again.
+    fn output_lost(&self) -> bool {
+        false
+    }
     /// How the open output's callbacks keep time.
     fn timing(&self) -> Option<reel_audio::Timing> {
         None
@@ -179,6 +188,13 @@ pub struct DeviceHost {
     pub last_mix: Option<Command>,
     mixdown: Option<Rc<MixdownPanel>>,
     mixdown_thread: Option<std::thread::JoinHandle<()>>,
+    system: Option<Rc<dyn System>>,
+}
+
+impl DeviceHost {
+    pub fn on_tablet(system: Rc<dyn System>) -> DeviceHost {
+        DeviceHost { system: Some(system), ..DeviceHost::default() }
+    }
 }
 
 impl Host for DeviceHost {
@@ -188,7 +204,11 @@ impl Host for DeviceHost {
             Ok(v) => lists.outputs = v,
             Err(e) => lists.problems.push(format!("outputs: {e}")),
         }
-        match reel_audio::list_inputs() {
+        let inputs = match &self.system {
+            Some(s) => Ok(s.inputs()),
+            None => reel_audio::list_inputs(),
+        };
+        match inputs {
             Ok(v) => lists.inputs = v,
             Err(e) => lists.problems.push(format!("inputs: {e}")),
         }
@@ -351,6 +371,14 @@ impl Host for DeviceHost {
         out
     }
 
+    fn system(&self) -> Option<Rc<dyn System>> {
+        self.system.clone()
+    }
+
+    fn output_lost(&self) -> bool {
+        self.output.as_ref().is_some_and(|o| o.lost())
+    }
+
     fn machine(&self) -> u64 {
         crate::machine_id::machine()
     }
@@ -380,6 +408,9 @@ impl Host for DeviceHost {
 
     fn open_input(&mut self, id: &str, first: u16) -> Result<u32, String> {
         self.close_input();
+        if let Some(why) = self.system.as_deref().and_then(|s| crate::panel::tablet::refused(s, true)) {
+            return Err(why);
+        }
         let input = reel_audio::start_input(id, first)?;
         let rate = input.rate;
         self.input = Some(input);

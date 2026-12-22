@@ -289,7 +289,11 @@ pub fn entries(m: &Model) -> Vec<(Cmd, ListRow)> {
     head(&mut out, "Help");
     out.push((Cmd::ShiftLatch, row("Latch SHIFT for the next control", "tap SHIFT, or tap Shift")));
     out.push((Cmd::Help, row("Show what each encoder does", "hold ? or tap it, or the ` key")));
-    if output_key {
+    if super::tablet::is(m) {
+        for (cmd, r) in out.iter_mut().filter(|(_, r)| !r.heading) {
+            r.detail = super::tablet::menu_detail(*cmd, &r.detail);
+        }
+    } else if output_key {
         for (_, r) in &mut out {
             r.detail = alt_keys(&r.detail);
         }

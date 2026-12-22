@@ -128,7 +128,7 @@ pub fn entries(m: &Model) -> Vec<(Item, ListRow)> {
         let dir = p.parent().unwrap_or(Path::new("")).to_path_buf();
         let text = format!(
             "A mixdown holds what the master out plays, with the EQ, master effect and drive the tape never gets. Kept in {}",
-            super::export::pretty(&dir)
+            super::tablet::shown(m, &dir)
         );
         out.push((Item::Info, ListRow::tall(&text)));
     }

@@ -15,12 +15,15 @@ pub enum Platform {
     Linux,
     Mac,
     Windows,
+    Ios,
 }
 
 impl Platform {
     pub fn current() -> Platform {
         if cfg!(target_os = "macos") {
             Platform::Mac
+        } else if cfg!(target_os = "ios") {
+            Platform::Ios
         } else if cfg!(windows) {
             Platform::Windows
         } else {
@@ -56,6 +59,12 @@ impl Dirs {
         self.data.join("mixdowns")
     }
 
+    /// A tablet's folders: a person sees only `data`, so exports go into it.
+    pub fn on_tablet(config: PathBuf, data: PathBuf) -> Dirs {
+        let exports = data.join("exports");
+        Dirs { config, data, exports }
+    }
+
     /// Every folder under `root`, for tests and scratch runs.
     pub fn under(root: &Path) -> Dirs {
         Dirs { config: root.join("config"), data: root.join("data"), exports: root.join("exports") }
@@ -69,6 +78,10 @@ fn set(env: &dyn Fn(&str) -> Option<String>, key: &str) -> Option<PathBuf> {
 /// The folders for `platform` from the environment `env`; None when no home folder is known.
 pub fn resolve(platform: Platform, env: &dyn Fn(&str) -> Option<String>) -> Option<Dirs> {
     let home = set(env, "HOME").or_else(|| set(env, "USERPROFILE"));
+    if platform == Platform::Ios {
+        let home = home?;
+        return Some(Dirs::on_tablet(home.join("Library/Application Support").join(APP), home.join("Documents")));
+    }
     let (config, data) = match platform {
         Platform::Linux => (
             set(env, "XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|h| h.join(".config"))),
@@ -82,12 +95,13 @@ pub fn resolve(platform: Platform, env: &dyn Fn(&str) -> Option<String>) -> Opti
             let base = set(env, "APPDATA");
             (base.clone(), base)
         }
+        Platform::Ios => (home.clone(), home.clone()),
     };
     let config = set(env, CONFIG_ENV).or_else(|| config.map(|c| c.join(APP)))?;
     let data = set(env, DATA_ENV).or_else(|| data.map(|d| d.join(APP)))?;
     let music = match platform {
         Platform::Linux => set(env, "XDG_MUSIC_DIR").or_else(|| home.as_ref().map(|h| h.join("Music"))),
-        Platform::Mac | Platform::Windows => home.as_ref().map(|h| h.join("Music")),
+        Platform::Mac | Platform::Windows | Platform::Ios => home.as_ref().map(|h| h.join("Music")),
     };
     let exports = set(env, EXPORT_ENV).or_else(|| music.map(|m| m.join(APP))).unwrap_or_else(|| data.join("exports"));
     Some(Dirs { config, data, exports })
@@ -125,6 +139,9 @@ mod tests {
         assert_eq!(linux.sounds(), PathBuf::from("/h/.local/share/reelsynth/sounds"));
         let mac = resolve(Platform::Mac, &env(&[("HOME", "/u")])).unwrap();
         assert_eq!(mac.config, PathBuf::from("/u/Library/Application Support/reelsynth"));
+        let ipad = resolve(Platform::Ios, &env(&[("HOME", "/i")])).unwrap();
+        assert_eq!(ipad.config, PathBuf::from("/i/Library/Application Support/reelsynth"));
+        assert_eq!(ipad.exports, PathBuf::from("/i/Documents/exports"), "where the Files app shows it");
         assert!(resolve(Platform::Linux, &env(&[])).is_none());
         assert_eq!(linux.exports, PathBuf::from("/h/Music/reelsynth"), "exports start in the Music folder");
         let e = env(&[("HOME", "/h"), (EXPORT_ENV, "/x")]);

@@ -28,7 +28,18 @@ eframe.workspace = true
 egui.workspace = true
 png.workspace = true
 
+# The renderer: OpenGL everywhere but iOS, which has only Metal.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+eframe = { workspace = true, features = ["glow"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+eframe = { workspace = true, features = ["wgpu"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { workspace = true, features = ["android-native-activity"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
+eframe = { workspace = true, features = ["wayland", "x11"] }
 libc = "0.2.191"
 
 [dev-dependencies]

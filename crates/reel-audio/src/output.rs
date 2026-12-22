@@ -1,10 +1,11 @@
 use crate::engine::{Engine, Senders, Status, engine_pair};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
+use cpal::{BufferSize, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
 use reel_core::{MAX_BLOCK, Render};
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OutputOptions {
@@ -68,6 +69,14 @@ pub struct Output {
     _stream: cpal::Stream,
     pub info: OutputInfo,
     pub status: Arc<Status>,
+    lost: Arc<AtomicBool>,
+}
+
+impl Output {
+    /// The system closed the stream, as Android does when headphones come or go.
+    pub fn lost(&self) -> bool {
+        self.lost.load(Relaxed)
+    }
 }
 
 fn find_output(host: &cpal::Host, id: Option<&str>) -> Result<cpal::Device, AudioError> {
@@ -146,12 +155,13 @@ pub fn start_output<R: Render>(
         let (senders, engine) = engine_pair(make(config.sample_rate));
         let status = engine.status().clone();
         status.set_rate(config.sample_rate);
-        match build(&device, &config, format, engine, status.clone()) {
+        let lost = Arc::new(AtomicBool::new(false));
+        match build(&device, &config, format, engine, (status.clone(), lost.clone())) {
             Ok(stream) => {
                 stream.play().map_err(|e| AudioError::Play(e.to_string()))?;
                 (info.channels, info.widened) = (channels, channels != base.channels);
                 info.buffer_frames = stream.buffer_size().ok();
-                return Ok((senders, Output { _stream: stream, info, status }));
+                return Ok((senders, Output { _stream: stream, info, status, lost }));
             }
             Err(e) => {
                 if matches!(buffer_size, BufferSize::Fixed(_)) {
@@ -169,14 +179,14 @@ fn build<R: Render>(
     config: &StreamConfig,
     format: SampleFormat,
     engine: Engine<R>,
-    status: Arc<Status>,
+    watch: (Arc<Status>, Arc<AtomicBool>),
 ) -> Result<cpal::Stream, AudioError> {
     match format {
-        SampleFormat::F32 => build_typed::<f32, R>(device, config, engine, status),
-        SampleFormat::I16 => build_typed::<i16, R>(device, config, engine, status),
-        SampleFormat::I32 => build_typed::<i32, R>(device, config, engine, status),
-        SampleFormat::U16 => build_typed::<u16, R>(device, config, engine, status),
-        SampleFormat::F64 => build_typed::<f64, R>(device, config, engine, status),
+        SampleFormat::F32 => build_typed::<f32, R>(device, config, engine, watch),
+        SampleFormat::I16 => build_typed::<i16, R>(device, config, engine, watch),
+        SampleFormat::I32 => build_typed::<i32, R>(device, config, engine, watch),
+        SampleFormat::U16 => build_typed::<u16, R>(device, config, engine, watch),
+        SampleFormat::F64 => build_typed::<f64, R>(device, config, engine, watch),
         other => Err(AudioError::UnsupportedFormat(format!("{other}"))),
     }
 }
@@ -185,7 +195,7 @@ fn build_typed<T, R>(
     device: &cpal::Device,
     config: &StreamConfig,
     mut engine: Engine<R>,
-    status: Arc<Status>,
+    (status, lost): (Arc<Status>, Arc<AtomicBool>),
 ) -> Result<cpal::Stream, AudioError>
 where
     T: SizedSample + FromSample<f32> + 'static,
@@ -194,7 +204,12 @@ where
     let channels = config.channels as usize;
     let mut scratch = vec![0.0f32; MAX_BLOCK * channels.max(1)];
     let mut raised = false;
-    let on_error = move |_err: cpal::Error| status.note_stream_error();
+    let on_error = move |e: cpal::Error| {
+        status.note_stream_error();
+        if matches!(e.kind(), ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated) {
+            lost.store(true, Relaxed);
+        }
+    };
     device
         .build_output_stream(
             *config,

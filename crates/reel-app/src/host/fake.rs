@@ -1,4 +1,5 @@
 use super::{Arrived, DeviceLists, Ear, Gate, Heard, Host, Kinds, MIDI_OUT_RING};
+use crate::system::System;
 use reel_audio::{DeviceEntry, MidiEvent, NullBackend, OutputInfo, OutputOptions, Senders, Sounding, channels_to_open};
 use reel_core::intake::{IntakeLink, IntakeShared, Live, intake_link};
 use reel_core::midi_out::{Message, MidiCmd};
@@ -79,6 +80,9 @@ pub struct Fake {
     pub threaded: bool,
     threads: Option<Threads>,
     mix_thread: Option<std::thread::JoinHandle<()>>,
+    /// The tablet the panel thinks it runs on.
+    pub system: Option<Rc<dyn System>>,
+    pub lost: bool,
 }
 
 impl FakeHost {
@@ -455,6 +459,9 @@ impl Host for FakeHost {
             return Err("the chosen input is not connected".into());
         }
         f.inputs_opened.push(id.to_string());
+        if let Some(why) = f.system.as_deref().and_then(|s| crate::panel::tablet::refused(s, true)) {
+            return Err(why);
+        }
         f.input_open = Some(id.to_string());
         f.input_frames = 0;
         f.input_buf.clear();
@@ -512,6 +519,14 @@ impl Host for FakeHost {
 
     fn mixdown(&self) -> Option<Rc<MixdownPanel>> {
         self.0.borrow().mixdown.clone()
+    }
+
+    fn system(&self) -> Option<Rc<dyn System>> {
+        self.0.borrow().system.clone()
+    }
+
+    fn output_lost(&self) -> bool {
+        self.0.borrow().lost
     }
 
     fn timing(&self) -> Option<reel_audio::Timing> {
