@@ -50,7 +50,11 @@ untouched while you practise. Lost? Tap help, then press anything to see what it
 
 ## Try it
 
-You need [Rust](https://rustup.rs) and [just](https://github.com/casey/just).
+**[Download it](https://github.com/lancekrogers/reelsynth/releases/latest)** for macOS, Windows or
+Linux. The page says how to open each one; macOS and Windows warn the first time, because the app is
+not signed.
+
+Or build it yourself, with [Rust](https://rustup.rs) and [just](https://github.com/casey/just):
 
 ```
 git clone https://github.com/lancekrogers/reelsynth

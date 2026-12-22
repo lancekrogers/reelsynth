@@ -1,0 +1,116 @@
+# Builds the downloads. A version tag also makes a draft release with them (docs/releasing.md).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/package.sh
+      - scripts/licences.py
+      - assets/Info.plist
+      - Cargo.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, system: mac }
+          - { runner: ubuntu-22.04, system: linux }
+          - { runner: ubuntu-22.04-arm, system: linux }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: matrix.system == 'mac'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - if: matrix.system == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - run: scripts/package.sh ${{ matrix.system }}
+      - name: Unpack the download and start it
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked"
+          case ${{ matrix.system }} in
+            mac)
+              ditto -x -k target/dist/reelsynth-macos.zip "$RUNNER_TEMP/unpacked"
+              app="$RUNNER_TEMP/unpacked/reelsynth.app"
+              codesign --verify --strict "$app"
+              lipo "$app/Contents/MacOS/reelsynth" -verify_arch arm64 x86_64
+              "$app/Contents/MacOS/reelsynth" --version ;;
+            linux)
+              tar -C "$RUNNER_TEMP/unpacked" -xzf target/dist/reelsynth-linux-*.tar.gz
+              "$RUNNER_TEMP/unpacked/reelsynth/reelsynth" --version ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.runner }}
+          path: target/dist/*
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      # Built as a windowed program, as scripts/install.ps1 does, so no console opens beside it.
+      - run: cargo rustc --release --locked -p reel-app --bin reelsynth -- -C link-args='/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup'
+      - name: Pack it
+        run: |
+          New-Item -ItemType Directory -Force target\dist, target\pack | Out-Null
+          Copy-Item target\release\reelsynth.exe target\pack
+          Copy-Item LICENSE target\pack\LICENSE.txt
+          python scripts/licences.py target/pack/THIRD-PARTY.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive target\pack\* target\dist\reelsynth-windows.zip
+      - name: Unpack the download and start it
+        run: |
+          Expand-Archive target\dist\reelsynth-windows.zip target\unpacked
+          $p = Start-Process target\unpacked\reelsynth.exe --version -Wait -PassThru
+          if ($p.ExitCode) { throw "--version ended with $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: target/dist/*
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [desktop, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -- * > ../SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "reelsynth ${GITHUB_REF_NAME#v}" \
+            --notes-file docs/release-notes.md dist/* SHA256SUMS
