@@ -49,7 +49,10 @@ pub fn write_float(path: &Path, frames: &[Frame], rate: u32) -> io::Result<()> {
         }
     }
     let tmp = path.with_extension("wav.part");
-    std::fs::File::create(&tmp)?.write_all(&b)?;
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(&b)?;
+    // Before the rename: a power cut would otherwise leave an empty file under this name.
+    file.sync_all()?;
     std::fs::rename(&tmp, path)
 }
 
