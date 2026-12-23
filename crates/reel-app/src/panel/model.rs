@@ -111,6 +111,7 @@ pub struct Model {
     pub export: Option<super::export::ExportDialog>,
     /// The files the last export wrote.
     pub last_export: Vec<std::path::PathBuf>,
+    pub(super) tablet: super::tablet::Tablet,
 }
 
 impl Model {
@@ -179,6 +180,7 @@ impl Model {
             mixdown: Default::default(),
             export: None,
             last_export: Vec::new(),
+            tablet: Default::default(),
         }
     }
 
@@ -756,6 +758,7 @@ impl Model {
             super::settings_page::tell_ignored(self, c);
         }
         super::settings_page::follow_midi(self);
+        super::tablet::tick(self);
         super::com::tick(self);
         tape::tick(self);
         super::mixer::tick(self);

@@ -88,10 +88,10 @@ impl Panel {
 
     /// Reads this frame's input, passes the actions on, and draws.
     pub fn show(&mut self, ui: &mut Ui) {
-        let screen = ui.max_rect();
+        let screen = ui.max_rect().intersect(ui.ctx().content_rect());
         let base = match self.base.take() {
             Some(l) if l.screen == screen && l.skin == self.model.skin() => l,
-            _ => Layout::new(screen, self.model.skin()),
+            _ => Layout::sized(screen, self.model.skin(), crate::panel::tablet::is(&self.model)),
         };
         let chooser = match self.model.overlay {
             Some(Overlay::Choose { .. }) => true,

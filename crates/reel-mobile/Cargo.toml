@@ -1,0 +1,33 @@
+[package]
+name = "reel-mobile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+reel-app.workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+reel-audio.workspace = true
+eframe.workspace = true
+egui.workspace = true
+log = "0.4"
+block2 = "0.6.2"
+objc2 = "0.6.4"
+objc2-avf-audio = { version = "0.3.2", default-features = false, features = ["std", "block2", "AVAudioApplication", "AVAudioSession", "AVAudioSessionRoute", "AVAudioSessionTypes"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSError", "NSNotification", "NSOperation", "NSSet", "NSString", "NSTimer", "NSURL"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-uniform-type-identifiers = { version = "0.3.2", default-features = false, features = ["std", "UTType"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers", "UIActivity", "UIActivityViewController", "UIApplication", "UIDocumentPickerViewController", "UIPopoverPresentationController", "UIPresentationController", "UIResponder", "UIScene", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+reel-audio.workspace = true
+eframe.workspace = true
+egui.workspace = true
+log = "0.4"
+jni = "0.22"
+winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }

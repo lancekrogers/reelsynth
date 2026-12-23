@@ -6,6 +6,7 @@ members = [
     "crates/reel-core",
     "crates/reel-audio",
     "crates/reel-app",
+    "crates/reel-mobile",
 ]
 
 [workspace.package]
@@ -19,10 +20,11 @@ reel-dsp = { path = "crates/reel-dsp" }
 reel-tape = { path = "crates/reel-tape" }
 reel-core = { path = "crates/reel-core" }
 reel-audio = { path = "crates/reel-audio" }
+reel-app = { path = "crates/reel-app" }
 cpal = "0.18"
 rtrb = "0.4"
 midir = "0.11"
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts"] }
 egui = { version = "0.38", default-features = false, features = ["default_fonts"] }
 png = "0.18"
 hound = "3.5"

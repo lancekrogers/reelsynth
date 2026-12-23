@@ -39,6 +39,7 @@ pub mod sequencer;
 pub mod settings_page;
 mod sound_list;
 mod sync;
+pub mod tablet;
 mod takeover;
 pub mod tape;
 mod tape_keys;

@@ -80,12 +80,17 @@ fn cut_bottom(r: Rect, h: f32, gap: f32) -> (Rect, Rect) {
 
 impl Layout {
     pub fn new(screen: Rect, skin: Skin) -> Layout {
+        Layout::sized(screen, skin, false)
+    }
+
+    /// With `roomy`, as on a tablet, an upright panel's keys grow with the screen.
+    pub fn sized(screen: Rect, skin: Skin, roomy: bool) -> Layout {
         let wide = screen.width() >= screen.height();
         let mut l = match skin {
             #[cfg(not(feature = "release"))]
             Skin::Device if wide => super::grid::layout(screen),
             _ if wide => Layout::landscape(screen),
-            _ => Layout::portrait(screen),
+            _ => Layout::portrait(screen, roomy),
         };
         l.skin = skin;
         let s = l.sheet;
@@ -161,19 +166,22 @@ impl Layout {
         }
     }
 
-    fn portrait(screen: Rect) -> Layout {
+    fn portrait(screen: Rect, roomy: bool) -> Layout {
         let h = screen.height();
+        let (unit_most, row_most, display_most, encoders_most) =
+            if roomy { (22.0, 84.0, 380.0, 200.0) } else { (16.0, 48.0, 320.0, 160.0) };
         let g = 4.0;
         let inner = screen.shrink(g);
-        let unit = (h / 60.0).clamp(12.0, 16.0);
+        let unit = (h / 60.0).clamp(12.0, unit_most);
+        let row = (h * 0.06).clamp(48.0, row_most);
         let (coach, rest) = cut_top(inner, unit * 3.4, g);
-        let (mode_row, rest) = cut_top(rest, 48.0, g);
-        let (display, rest) = cut_top(rest, (h * 0.26).clamp(140.0, 320.0), g);
-        let (t_row, rest) = cut_top(rest, 48.0, g);
-        let (enc_row, rest) = cut_top(rest, (h * 0.14).clamp(96.0, 160.0), g);
-        let (row_a, rest) = cut_top(rest, 48.0, g);
-        let (row_b, rest) = cut_top(rest, 48.0, g);
-        let (tape_row, rest) = cut_top(rest, 48.0, g);
+        let (mode_row, rest) = cut_top(rest, row, g);
+        let (display, rest) = cut_top(rest, (h * 0.26).clamp(140.0, display_most), g);
+        let (t_row, rest) = cut_top(rest, row, g);
+        let (enc_row, rest) = cut_top(rest, (h * 0.14).clamp(96.0, encoders_most), g);
+        let (row_a, rest) = cut_top(rest, row, g);
+        let (row_b, rest) = cut_top(rest, row, g);
+        let (tape_row, rest) = cut_top(rest, row, g);
         let (readout, keyboard) = cut_top(rest, unit * 1.6, g);
         let a: [Rect; 8] = across(row_a, g);
         Layout {
@@ -431,4 +439,17 @@ pub struct TypeKey {
     pub ch: char,
     pub label: String,
     pub rect: Rect,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_upright_panel_grows_on_a_tablet_only() {
+        let tall = Rect::from_min_size(pos2(0.0, 0.0), vec2(1024.0, 1366.0));
+        let (computer, tablet) = (Layout::new(tall, Skin::Studio), Layout::sized(tall, Skin::Studio, true));
+        assert_eq!((computer.modes[0].height(), computer.unit), (48.0, 16.0));
+        assert!(tablet.modes[0].height() > 80.0);
+    }
 }

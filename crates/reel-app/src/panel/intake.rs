@@ -149,6 +149,7 @@ pub(super) fn second_page(m: &Model) -> String {
 fn choices(m: &Model) -> Vec<(String, String)> {
     let mut all: Vec<_> = m.devices.inputs.iter().map(|d| (d.id.clone(), d.label.clone())).collect();
     if let Some(id) = m.settings.get("input.device")
+        && !super::tablet::is(m)
         && !all.iter().any(|c| c.0 == id)
     {
         let label = m.settings.get("input.label").unwrap_or("the chosen input");
@@ -192,8 +193,8 @@ pub(super) fn open_screen(m: &mut Model) {
     m.devices = m.host.list();
     m.intake.screen = true;
     let all = choices(m);
-    let chosen = m.settings.get("input.device");
-    m.intake.picked = all.iter().position(|c| Some(c.0.as_str()) == chosen).unwrap_or(0);
+    let chosen = super::tablet::input(m).map(|(id, _)| id);
+    m.intake.picked = all.iter().position(|c| Some(&c.0) == chosen.as_ref()).unwrap_or(0);
     m.status = match all.get(m.intake.picked) {
         None => "No sound input was found: plug one in, then press SAMPLE to look again".into(),
         Some(_) if m.intake.on => format!("{} stays on until another input is confirmed", m.intake.name),
@@ -227,11 +228,12 @@ fn confirm(m: &mut Model) {
 
 /// Opens the input the settings name and lets the engines hear it.
 fn start(m: &mut Model) {
-    let Some(id) = m.settings.get("input.device").map(str::to_string) else { return };
+    let Some((id, name)) = super::tablet::input(m) else { return };
     let first = m.settings.number("input.first").unwrap_or(1.0) as u16;
-    let known = m.devices.inputs.iter().find(|d| d.id == id).map(|d| d.label.clone());
-    let name = known.or_else(|| m.settings.get("input.label").map(str::to_string)).unwrap_or(id.clone());
-    let opened = m.host.open_input(&id, first);
+    let tablet = super::tablet::is(m);
+    let said = |why: String| if tablet { why } else { format!("{}: {why}; no other input is used", short(&name)) };
+    let opened = m.host.open_input(&id, first).map_err(said);
+    super::tablet::input_tried(m);
     let now = m.now;
     let i = &mut m.intake;
     (i.on, i.came, i.zeros, i.level, i.opened_at) = (opened.is_ok(), false, 0, 0.0, now);
@@ -239,7 +241,7 @@ fn start(m: &mut Model) {
     i.recent.clear();
     match opened {
         Ok(rate) => i.rate = rate,
-        Err(why) => i.trouble = Some(format!("{}: {why}; no other input is used", short(&name))),
+        Err(why) => i.trouble = Some(why),
     }
     i.name = name;
     if m.intake.on {
@@ -280,6 +282,16 @@ pub(super) fn reopen(m: &mut Model) {
     if m.intake.on {
         m.host.close_input();
         start(m);
+    }
+}
+
+/// The person answered whether the app may record.
+pub(super) fn answered(m: &mut Model) {
+    if uses(m) && m.sampling.is_none() && m.intake.trouble.is_some() {
+        start(m);
+        if m.intake.on {
+            m.status = format!("Listening to {}", m.intake.name);
+        }
     }
 }
 

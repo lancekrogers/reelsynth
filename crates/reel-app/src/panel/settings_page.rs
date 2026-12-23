@@ -175,7 +175,9 @@ pub fn rows(m: &Model) -> Vec<(Row, ListRow)> {
         out.push((Row::Ease(i), value(e.label, format!("{state}: {}", e.detail))));
     }
     out.push((Row::Heading, ListRow::heading("Sound input (to sample, or to play through an engine)")));
-    let input = s.get("input.device");
+    let first = super::tablet::is(m).then(|| super::tablet::input(m)).flatten();
+    let input =
+        first.as_ref().map(|(id, _)| id.as_str()).or(s.get("input.device")).filter(|id| *id != super::tablet::NO_INPUT);
     device_rows(
         &mut out,
         &m.devices.inputs,
@@ -230,11 +232,8 @@ fn channels(m: &Model) -> String {
 /// Opens the output the settings name. A chosen device that is missing is reported, never
 /// replaced by another.
 pub fn apply_output(m: &mut Model) {
-    let opts = OutputOptions {
-        device: m.settings.get("output.device").map(str::to_string),
-        buffer_frames: buffer(m),
-        channels: super::outs::asked(m),
-    };
+    let opts =
+        OutputOptions { device: super::tablet::output(m), buffer_frames: buffer(m), channels: super::outs::asked(m) };
     super::mixdown::output_changing(m);
     m.audio = m.host.open_output(&opts);
     m.sent_slices = [None; reel_dsp::sampler::SLICES];
@@ -314,6 +313,7 @@ pub fn follow_midi(m: &mut Model) {
         return;
     }
     m.midi_looked = Some(m.now);
+    super::tablet::first_keyboard(m);
     follow_midi_out(m);
     let Some(id) = m.settings.get("midi.input").filter(|v| *v != "off").map(str::to_string) else { return };
     let Ok(list) = m.host.list_midi() else { return };
@@ -377,6 +377,7 @@ pub(super) fn choose_midi(m: &mut Model, to: Option<(String, String)>) -> bool {
         m.settings.set("midi.channel", Some("all"));
     }
     m.settings.set("midi.input", Some(id));
+    m.settings.set("midi.auto", None);
     m.settings.set("midi.label", to.as_ref().map(|t| t.1.as_str()));
     apply_midi(m);
     reset
@@ -449,7 +450,8 @@ pub fn activate(m: &mut Model, i: usize) {
             };
         }
         Row::Input(id) => {
-            m.settings.set("input.device", id.as_deref());
+            let none = super::tablet::is(m).then_some(super::tablet::NO_INPUT);
+            m.settings.set("input.device", id.as_deref().or(none));
             m.settings.set("input.label", id.as_ref().map(|_| r.label.as_str()));
             m.settings.set("input.first", Some("1"));
             m.status = match id {

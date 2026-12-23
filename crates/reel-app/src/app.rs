@@ -24,9 +24,14 @@ impl ReelApp {
     /// Keeps time, MIDI, the tape, sampling and saving going every pass, drawn or not: a
     /// minimised or covered window gets passes that do not draw.
     fn tick(&mut self, ctx: &egui::Context) {
+        self.advance();
+        ctx.request_repaint_after(std::time::Duration::from_millis(33));
+    }
+
+    /// Brings the model up to now.
+    pub(crate) fn advance(&mut self) {
         let now = (self.clock)();
         self.panel.model.act(crate::panel::Action::Tick(now));
-        ctx.request_repaint_after(std::time::Duration::from_millis(33));
     }
 
     pub fn with_touch(mut self, options: crate::touch::Options) -> ReelApp {
@@ -51,7 +56,13 @@ impl eframe::App for ReelApp {
         }
     }
 
+    #[cfg(not(target_os = "ios"))]
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.close();
+    }
+
+    #[cfg(target_os = "ios")]
+    fn on_exit(&mut self) {
         self.close();
     }
 }

@@ -3,3 +3,7 @@
 .DS_Store
 *.swp
 /*.wav
+/crates/reel-mobile/ios/reelsynth.xcodeproj/
+/crates/reel-mobile/ios/Info.plist
+/crates/reel-mobile/android/.gradle/
+/crates/reel-mobile/android/local.properties

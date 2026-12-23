@@ -58,6 +58,9 @@ pub fn open_with(host: Box<dyn Host>, dirs: Option<Dirs>, now: f64, set: &[(Stri
     if let Some(d) = &dirs {
         let (settings, loaded) = Settings::load(&d.settings_file());
         m.settings = settings;
+        if crate::panel::tablet::is(&m) {
+            crate::panel::tablet::moved_home(&mut m.settings, &d.data);
+        }
         if let Loaded::Quarantined { moved, reason } = loaded {
             notes.push(format!("Settings file unreadable ({reason}); kept as {}; using defaults", moved.display()));
         }
